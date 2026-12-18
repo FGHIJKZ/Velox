@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme.dart';
+import '../../app/theme_v3.dart';
 
 class PosterImage extends StatelessWidget {
   const PosterImage({
@@ -50,11 +50,11 @@ class PosterImage extends StatelessWidget {
 
   Widget _placeholder() {
     return Container(
-      color: KinoColors.elevated,
+      color: VeloxColors.elevated,
       alignment: Alignment.center,
       child: Icon(
         placeholderIcon,
-        color: KinoColors.mutedForeground.withValues(alpha: 0.45),
+        color: VeloxColors.mutedForeground.withValues(alpha: 0.45),
         size: 32,
       ),
     );

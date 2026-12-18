@@ -7,25 +7,37 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import '../../app/theme.dart';
+import '../../app/theme_v3.dart';
 import '../../core/api/media_server_api_v2.dart';
 import '../../core/models/download_task.dart';
 import '../../core/models/media_item_v2.dart';
 import '../../core/providers.dart';
+import '../../shared/widgets/glass_components_v3.dart';
 import '../downloads/download_controller.dart';
 import 'player_args.dart';
 
-class VideoPlayerScreenV2 extends ConsumerStatefulWidget {
-  const VideoPlayerScreenV2({super.key, required this.args});
+enum SubtitleSizePreset {
+  small('เล็ก', 22.0),
+  medium('กลาง (Yamby)', 28.0),
+  large('ใหญ่', 34.0);
+
+  const SubtitleSizePreset(this.label, this.fontSize);
+
+  final String label;
+  final double fontSize;
+}
+
+class VideoPlayerScreenV3 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV3({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreenV2> createState() =>
-      _VideoPlayerScreenV2State();
+  ConsumerState<VideoPlayerScreenV3> createState() =>
+      _VideoPlayerScreenV3State();
 }
 
-class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
+class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
   late final Player _player;
   late final VideoController _videoController;
 
@@ -34,6 +46,7 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
   MediaSource? _activeSource;
   String _playSessionId = '';
   QualityPreset _quality = QualityPreset.autoDirect;
+  SubtitleSizePreset _subSize = SubtitleSizePreset.medium;
   bool _isTranscoding = false;
   bool _triedHlsFallback = false;
 
@@ -135,19 +148,18 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
     }));
   }
 
-  /// Android's bundled libmpv does not ship a system CA bundle, so setting
-  /// `tls-verify=yes` breaks all HTTPS streams. Server TLS verification is
-  /// already enforced by Dio on login/API calls unless the user opted into
-  /// self-signed certificates.
   Future<void> _configureMpvProperties() async {
     final platform = _player.platform;
     if (platform is NativePlayer) {
       await platform.setProperty('hwdec', 'auto-safe');
       await platform.setProperty('sub-ass', 'yes');
+      await platform.setProperty('sub-back-color', '0/0/0/0');
+      await platform.setProperty('sub-border-size', '2.2');
+      await platform.setProperty('sub-shadow-offset', '1.2');
       await platform.setProperty('tls-verify', 'no');
       await platform.setProperty('ytdl', 'no');
       await platform.setProperty('network-timeout', '30');
-      await platform.setProperty('user-agent', 'Velox/1.0');
+      await platform.setProperty('user-agent', 'Velox/1.1');
     }
   }
 
@@ -255,12 +267,10 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
     _pendingSeek = resumeOverride ??
         (_currentArgs.startFromBeginning ? null : item.resumePosition);
 
-    // Keep libmpv headers minimal (auth is passed via api_key query param)
-    // so 302 cloud/STRM redirects never fail on forwarded auth headers.
     await _player.open(
       Media(
         streamUrl,
-        httpHeaders: const {'User-Agent': 'Velox/1.0'},
+        httpHeaders: const {'User-Agent': 'Velox/1.1'},
       ),
     );
 
@@ -526,7 +536,7 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: KinoColors.surface,
+      backgroundColor: VeloxColors.surface,
       builder: (ctx) => ListView(
         shrinkWrap: true,
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -545,8 +555,8 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
                     ? Icons.check_circle_rounded
                     : Icons.audiotrack_rounded,
                 color: t.id == current.id
-                    ? KinoColors.accent
-                    : KinoColors.mutedForeground,
+                    ? VeloxColors.accent
+                    : VeloxColors.mutedForeground,
               ),
               title: Text(
                 [
@@ -581,94 +591,121 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: KinoColors.surface,
-      builder: (ctx) => ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        children: [
-          const ListTile(
-            title: Text(
-              'Subtitles (ASS / SRT / PGS)',
-              style: TextStyle(fontWeight: FontWeight.w700),
+      backgroundColor: VeloxColors.surface,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          children: [
+            const ListTile(
+              title: Text(
+                'Subtitles (ASS / SRT / PGS)',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
-          ),
-          ListTile(
-            leading: Icon(
-              current.id == 'no'
-                  ? Icons.check_circle_rounded
-                  : Icons.subtitles_off_outlined,
-              color: current.id == 'no'
-                  ? KinoColors.accent
-                  : KinoColors.mutedForeground,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Wrap(
+                spacing: 8,
+                children: SubtitleSizePreset.values.map((preset) {
+                  final selected = preset == _subSize;
+                  return GestureDetector(
+                    onTap: () {
+                      setState(() => _subSize = preset);
+                      setSheetState(() {});
+                    },
+                    child: PillTag(
+                      label: preset.label,
+                      color:
+                          selected ? VeloxColors.accent : VeloxColors.elevated,
+                    ),
+                  );
+                }).toList(),
+              ),
             ),
-            title: const Text('Off'),
-            onTap: () {
-              _player.setSubtitleTrack(SubtitleTrack.no());
-              Navigator.pop(ctx);
-            },
-          ),
-          for (final t in embedded)
+            const Divider(height: 1),
             ListTile(
               leading: Icon(
-                t.id == current.id
+                current.id == 'no'
                     ? Icons.check_circle_rounded
-                    : Icons.subtitles_rounded,
-                color: t.id == current.id
-                    ? KinoColors.accent
-                    : KinoColors.mutedForeground,
+                    : Icons.subtitles_off_outlined,
+                color: current.id == 'no'
+                    ? VeloxColors.accent
+                    : VeloxColors.mutedForeground,
               ),
-              title: Text(
-                [
-                  if (t.title != null && t.title!.isNotEmpty) t.title!,
-                  if (t.language != null && t.language!.isNotEmpty)
-                    t.language!.toUpperCase(),
-                  if (t.codec != null && t.codec!.isNotEmpty)
-                    t.codec!.toUpperCase(),
-                ].join(' • ').ifEmpty('Subtitle #${t.id}'),
+              title: const Text('Off'),
+              onTap: () {
+                _player.setSubtitleTrack(SubtitleTrack.no());
+                Navigator.pop(ctx);
+              },
+            ),
+            for (final t in embedded)
+              ListTile(
+                leading: Icon(
+                  t.id == current.id
+                      ? Icons.check_circle_rounded
+                      : Icons.subtitles_rounded,
+                  color: t.id == current.id
+                      ? VeloxColors.accent
+                      : VeloxColors.mutedForeground,
+                ),
+                title: Text(
+                  [
+                    if (t.title != null && t.title!.isNotEmpty) t.title!,
+                    if (t.language != null && t.language!.isNotEmpty)
+                      t.language!.toUpperCase(),
+                    if (t.codec != null && t.codec!.isNotEmpty)
+                      t.codec!.toUpperCase(),
+                  ].join(' • ').ifEmpty('Subtitle #${t.id}'),
+                ),
+                onTap: () {
+                  _player.setSubtitleTrack(t);
+                  Navigator.pop(ctx);
+                },
               ),
-              onTap: () {
-                _player.setSubtitleTrack(t);
-                Navigator.pop(ctx);
-              },
-            ),
-          for (final ext in externalOnline)
-            ListTile(
-              leading: const Icon(Icons.cloud_download_outlined,
-                  color: KinoColors.mutedForeground),
-              title: Text('${ext.label} (External)'),
-              onTap: () {
-                final url = _api!.buildExternalSubtitleUrl(
-                  _currentArgs.item!.id,
-                  _activeSource!.id,
-                  ext,
-                );
-                _player.setSubtitleTrack(
-                  SubtitleTrack.uri(
-                    url,
-                    title: ext.label,
-                    language: ext.language,
-                  ),
-                );
-                Navigator.pop(ctx);
-              },
-            ),
-          for (final ext in externalOffline)
-            ListTile(
-              leading: const Icon(Icons.subtitles_outlined,
-                  color: KinoColors.mutedForeground),
-              title: Text('${ext.title} (Offline)'),
-              onTap: () {
-                _player.setSubtitleTrack(
-                  SubtitleTrack.uri(
-                    ext.localPath,
-                    title: ext.title,
-                    language: ext.language,
-                  ),
-                );
-                Navigator.pop(ctx);
-              },
-            ),
-        ],
+            for (final ext in externalOnline)
+              ListTile(
+                leading: const Icon(
+                  Icons.cloud_download_outlined,
+                  color: VeloxColors.mutedForeground,
+                ),
+                title: Text('${ext.label} (External)'),
+                onTap: () {
+                  final url = _api!.buildExternalSubtitleUrl(
+                    _currentArgs.item!.id,
+                    _activeSource!.id,
+                    ext,
+                  );
+                  _player.setSubtitleTrack(
+                    SubtitleTrack.uri(
+                      url,
+                      title: ext.label,
+                      language: ext.language,
+                    ),
+                  );
+                  Navigator.pop(ctx);
+                },
+              ),
+            for (final ext in externalOffline)
+              ListTile(
+                leading: const Icon(
+                  Icons.subtitles_outlined,
+                  color: VeloxColors.mutedForeground,
+                ),
+                title: Text('${ext.title} (Offline)'),
+                onTap: () {
+                  _player.setSubtitleTrack(
+                    SubtitleTrack.uri(
+                      ext.localPath,
+                      title: ext.title,
+                      language: ext.language,
+                    ),
+                  );
+                  Navigator.pop(ctx);
+                },
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -677,7 +714,7 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
     if (_currentArgs.isOffline) return;
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: KinoColors.surface,
+      backgroundColor: VeloxColors.surface,
       builder: (ctx) => ListView(
         shrinkWrap: true,
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -695,8 +732,8 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
                     ? Icons.check_circle_rounded
                     : Icons.high_quality_outlined,
                 color: preset == _quality
-                    ? KinoColors.accent
-                    : KinoColors.mutedForeground,
+                    ? VeloxColors.accent
+                    : VeloxColors.mutedForeground,
               ),
               title: Text(preset.label),
               subtitle: Text(
@@ -705,7 +742,7 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
                     : 'Server HLS transcode',
                 style: const TextStyle(
                   fontSize: 12,
-                  color: KinoColors.mutedForeground,
+                  color: VeloxColors.mutedForeground,
                 ),
               ),
               onTap: () {
@@ -722,7 +759,7 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
     const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: KinoColors.surface,
+      backgroundColor: VeloxColors.surface,
       builder: (ctx) => ListView(
         shrinkWrap: true,
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -740,8 +777,8 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
                     ? Icons.check_circle_rounded
                     : Icons.speed_rounded,
                 color: s == _playbackRate
-                    ? KinoColors.accent
-                    : KinoColors.mutedForeground,
+                    ? VeloxColors.accent
+                    : VeloxColors.mutedForeground,
               ),
               title: Text('${s}x'),
               onTap: () {
@@ -803,6 +840,38 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
         _duration.inMilliseconds > 0 ? _duration.inMilliseconds.toDouble() : 1.0;
     final posMs = _position.inMilliseconds.toDouble().clamp(0.0, durationMs);
 
+    // Yamby-grade clean floating subtitles: NO ugly black background box,
+    // crisp white glyphs with layered soft dark drop-shadow for readability.
+    final subtitleConfig = SubtitleViewConfiguration(
+      style: TextStyle(
+        height: 1.35,
+        fontSize: _subSize.fontSize,
+        letterSpacing: 0.15,
+        color: Colors.white,
+        fontWeight: FontWeight.w500,
+        backgroundColor: Colors.transparent,
+        shadows: const [
+          Shadow(
+            offset: Offset(0, 1.5),
+            blurRadius: 4.0,
+            color: Color(0xF0000000),
+          ),
+          Shadow(
+            offset: Offset(0, 0),
+            blurRadius: 8.0,
+            color: Color(0xCC000000),
+          ),
+          Shadow(
+            offset: Offset(1, 1),
+            blurRadius: 2.0,
+            color: Color(0xFF000000),
+          ),
+        ],
+      ),
+      textAlign: TextAlign.center,
+      padding: const EdgeInsets.fromLTRB(28, 0, 28, 22),
+    );
+
     return Focus(
       focusNode: _keyboardFocus,
       autofocus: true,
@@ -816,6 +885,7 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
               child: Video(
                 controller: _videoController,
                 controls: NoVideoControls,
+                subtitleViewConfiguration: subtitleConfig,
               ),
             ),
             Positioned.fill(
@@ -857,23 +927,20 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
             ),
             if (_loading || _buffering)
               const Center(
-                child: CircularProgressIndicator(color: KinoColors.accent),
+                child: CircularProgressIndicator(color: VeloxColors.accent),
               ),
             if (_gestureFeedback != null)
               Center(
-                child: Container(
+                child: GlassBox(
+                  borderRadius: 16,
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.black87,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                   child: Text(
                     _gestureFeedback!,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -882,17 +949,20 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
               Center(
                 child: Container(
                   margin: const EdgeInsets.all(24),
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(22),
                   decoration: BoxDecoration(
-                    color: KinoColors.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: KinoColors.destructive),
+                    color: VeloxColors.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: VeloxColors.destructive),
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.error_outline_rounded,
-                          color: KinoColors.destructive, size: 40),
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        color: VeloxColors.destructive,
+                        size: 40,
+                      ),
                       const SizedBox(height: 10),
                       Text(
                         _error!,
@@ -912,13 +982,10 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
               Positioned(
                 right: 24,
                 bottom: 92,
-                child: Container(
+                child: GlassBox(
+                  borderRadius: 18,
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: KinoColors.surface.withValues(alpha: 0.95),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: KinoColors.accent),
-                  ),
+                  borderColor: VeloxColors.accent.withValues(alpha: 0.65),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
@@ -989,7 +1056,7 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
                             children: [
                               Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
+                                  horizontal: 14,
                                   vertical: 8,
                                 ),
                                 child: Row(
@@ -1012,7 +1079,7 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
                                               fontSize: 16,
-                                              fontWeight: FontWeight.w600,
+                                              fontWeight: FontWeight.w700,
                                             ),
                                           ),
                                           Text(
@@ -1023,7 +1090,8 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
                                                     : 'Direct Play • libmpv'),
                                             style: const TextStyle(
                                               fontSize: 11,
-                                              color: KinoColors.mutedForeground,
+                                              color:
+                                                  VeloxColors.mutedForeground,
                                             ),
                                           ),
                                         ],
@@ -1050,7 +1118,7 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
                                   const SizedBox(width: 24),
                                   IconButton.filled(
                                     style: IconButton.styleFrom(
-                                      backgroundColor: KinoColors.accent,
+                                      backgroundColor: VeloxColors.accent,
                                       padding: const EdgeInsets.all(14),
                                     ),
                                     iconSize: 38,
@@ -1088,7 +1156,7 @@ class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
                                           child: Slider(
                                             value: posMs,
                                             max: durationMs,
-                                            activeColor: KinoColors.accent,
+                                            activeColor: VeloxColors.accent,
                                             inactiveColor: Colors.white24,
                                             onChanged: (v) {
                                               _player.seek(

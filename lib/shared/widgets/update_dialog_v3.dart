@@ -2,20 +2,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme.dart';
-import '../../core/services/update_checker_v2.dart';
+import '../../app/theme_v3.dart';
+import '../../core/services/update_checker_v3.dart';
+import 'glass_components_v3.dart';
 
-class UpdateDialogV2 extends ConsumerWidget {
-  const UpdateDialogV2({
-    super.key,
-    required this.update,
-  });
+class UpdateDialogV3 extends ConsumerWidget {
+  const UpdateDialogV3({super.key, required this.update});
 
-  final AppUpdateInfoV2 update;
+  final AppUpdateInfoV3 update;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(appUpdateProviderV2);
+    final state = ref.watch(appUpdateProviderV3);
     final downloading = state.downloading;
     final progress = state.progress.clamp(0.0, 1.0);
     final pct = (progress * 100).round();
@@ -26,27 +24,20 @@ class UpdateDialogV2 extends ConsumerWidget {
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
-        child: Container(
-          decoration: BoxDecoration(
-            color: KinoColors.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white12),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.65),
-                blurRadius: 28,
-                offset: const Offset(0, 12),
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
+        child: GlassBox(
+          borderRadius: 24,
+          color: const Color(0xE611131C),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(height: 4, color: KinoColors.accent),
+              Container(
+                height: 4,
+                decoration:
+                    const BoxDecoration(gradient: VeloxColors.accentGradient),
+              ),
               Padding(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(22),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -54,11 +45,18 @@ class UpdateDialogV2 extends ConsumerWidget {
                     Row(
                       children: [
                         Container(
-                          width: 48,
-                          height: 48,
+                          width: 50,
+                          height: 50,
                           decoration: BoxDecoration(
-                            color: KinoColors.accent,
-                            borderRadius: BorderRadius.circular(12),
+                            gradient: VeloxColors.accentGradient,
+                            borderRadius: BorderRadius.circular(14),
+                            boxShadow: [
+                              BoxShadow(
+                                color: VeloxColors.accent.withValues(alpha: 0.4),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
                           ),
                           child: const Icon(
                             Icons.play_arrow_rounded,
@@ -74,9 +72,9 @@ class UpdateDialogV2 extends ConsumerWidget {
                               Text(
                                 'Velox v${update.versionName}',
                                 style: const TextStyle(
-                                  color: KinoColors.foreground,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 18,
+                                  color: VeloxColors.foreground,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 19,
                                 ),
                               ),
                               const SizedBox(height: 6),
@@ -84,41 +82,14 @@ class UpdateDialogV2 extends ConsumerWidget {
                                 spacing: 8,
                                 runSpacing: 6,
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: KinoColors.elevated,
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      'v${UpdateCheckerV2.currentVersionName} → v${update.versionName}',
-                                      style: const TextStyle(
-                                        color: KinoColors.mutedForeground,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
+                                  PillTag(
+                                    label:
+                                        'v${UpdateCheckerV3.currentVersionName} → v${update.versionName}',
+                                    textColor: VeloxColors.mutedForeground,
                                   ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: KinoColors.accent,
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: const Text(
-                                      'มีเวอร์ชันใหม่',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
+                                  const PillTag(
+                                    label: 'มีเวอร์ชันใหม่',
+                                    color: VeloxColors.accent,
                                   ),
                                 ],
                               ),
@@ -132,8 +103,8 @@ class UpdateDialogV2 extends ConsumerWidget {
                       constraints: const BoxConstraints(maxHeight: 180),
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: KinoColors.background,
-                        borderRadius: BorderRadius.circular(12),
+                        color: VeloxColors.background.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: Colors.white10),
                       ),
                       child: SingleChildScrollView(
@@ -143,7 +114,7 @@ class UpdateDialogV2 extends ConsumerWidget {
                             const Text(
                               'สิ่งใหม่ในเวอร์ชันนี้',
                               style: TextStyle(
-                                color: KinoColors.mutedForeground,
+                                color: VeloxColors.mutedForeground,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -152,9 +123,9 @@ class UpdateDialogV2 extends ConsumerWidget {
                             Text(
                               update.notes.isNotEmpty
                                   ? update.notes
-                                  : 'ปรับปรุงประสิทธิภาพและแก้บั๊ก',
+                                  : 'ปรับปรุงหน้าตาและประสิทธิภาพโดยรวม',
                               style: const TextStyle(
-                                color: KinoColors.foreground,
+                                color: VeloxColors.foreground,
                                 fontSize: 14,
                                 height: 1.5,
                               ),
@@ -172,7 +143,7 @@ class UpdateDialogV2 extends ConsumerWidget {
                             child: Text(
                               state.statusMessage ?? 'กำลังดาวน์โหลดอัปเดต...',
                               style: const TextStyle(
-                                color: KinoColors.accent,
+                                color: VeloxColors.accent,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -194,9 +165,10 @@ class UpdateDialogV2 extends ConsumerWidget {
                         child: LinearProgressIndicator(
                           value: progress > 0 ? progress : null,
                           minHeight: 7,
-                          backgroundColor: KinoColors.elevated,
-                          valueColor:
-                              const AlwaysStoppedAnimation(KinoColors.accent),
+                          backgroundColor: VeloxColors.elevated,
+                          valueColor: const AlwaysStoppedAnimation(
+                            VeloxColors.accent,
+                          ),
                         ),
                       ),
                     ],
@@ -205,7 +177,7 @@ class UpdateDialogV2 extends ConsumerWidget {
                       Text(
                         err,
                         style: const TextStyle(
-                          color: KinoColors.destructive,
+                          color: VeloxColors.destructive,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
@@ -219,7 +191,7 @@ class UpdateDialogV2 extends ConsumerWidget {
                           : () {
                               HapticFeedback.mediumImpact();
                               ref
-                                  .read(appUpdateProviderV2.notifier)
+                                  .read(appUpdateProviderV3.notifier)
                                   .downloadAndInstall();
                             },
                       icon: Icon(

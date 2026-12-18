@@ -1,23 +1,24 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme.dart';
+import '../../app/theme_v3.dart';
 import '../../core/models/media_item_v2.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
+import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/poster_image.dart';
 
-class SearchScreen extends ConsumerStatefulWidget {
-  const SearchScreen({super.key});
+class SearchScreenV3 extends ConsumerStatefulWidget {
+  const SearchScreenV3({super.key});
 
   @override
-  ConsumerState<SearchScreen> createState() => _SearchScreenState();
+  ConsumerState<SearchScreenV3> createState() => _SearchScreenV3State();
 }
 
-class _SearchScreenState extends ConsumerState<SearchScreen> {
+class _SearchScreenV3State extends ConsumerState<SearchScreenV3> {
   final _ctrl = TextEditingController();
   Timer? _debounce;
   List<MediaItem> _results = const [];
@@ -85,11 +86,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final api = ref.watch(activeApiProvider).valueOrNull;
 
     return Scaffold(
+      backgroundColor: VeloxColors.background,
       appBar: AppBar(title: const Text('Search')),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
             child: TextField(
               controller: _ctrl,
               onChanged: _onChanged,
@@ -97,7 +99,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
                 hintText: 'Search movies, series, episodes...',
-                prefixIcon: const Icon(Icons.search_rounded),
+                prefixIcon: const Icon(
+                  Icons.search_rounded,
+                  color: VeloxColors.mutedForeground,
+                ),
                 suffixIcon: _ctrl.text.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear_rounded),
@@ -111,31 +116,47 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           ),
           if (_loading)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
+            const Expanded(
+              child: Center(
+                child: CircularProgressIndicator(color: VeloxColors.accent),
+              ),
+            )
           else if (_error != null)
             Expanded(
               child: Center(
                 child: Text(
                   _error!,
-                  style: const TextStyle(color: KinoColors.destructive),
+                  style: const TextStyle(color: VeloxColors.destructive),
                 ),
               ),
             )
           else if (_results.isEmpty)
             Expanded(
               child: Center(
-                child: Text(
-                  _ctrl.text.trim().isEmpty
-                      ? 'Type to search your active Emby or Jellyfin library.'
-                      : 'No matches found.',
-                  style: const TextStyle(color: KinoColors.mutedForeground),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.search_rounded,
+                      size: 48,
+                      color: VeloxColors.mutedForeground.withValues(alpha: 0.4),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      _ctrl.text.trim().isEmpty
+                          ? 'Search across your Emby or Jellyfin library'
+                          : 'No matches found',
+                      style:
+                          const TextStyle(color: VeloxColors.mutedForeground),
+                    ),
+                  ],
                 ),
               ),
             )
           else
             Expanded(
               child: GridView.builder(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
                 gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: 155,
                   childAspectRatio: 0.56,
@@ -149,37 +170,51 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     item.id,
                     type: 'Primary',
                     tag: item.primaryImageTag,
-                    maxWidth: 320,
+                    maxWidth: 340,
                   );
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: FocusableCard(
+                          borderRadius: 16,
                           onTap: () => context.push('/item/${item.id}'),
-                          child: PosterImage(
-                            imageUrl: imgUrl,
-                            headers: api?.authHeaders,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              PosterImage(
+                                imageUrl: imgUrl,
+                                headers: api?.authHeaders,
+                              ),
+                              Positioned(
+                                top: 7,
+                                left: 7,
+                                child: PillTag(
+                                  label: item.type,
+                                  color: Colors.black.withValues(alpha: 0.65),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 7),
                       Text(
                         item.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 13,
-                          fontWeight: FontWeight.w500,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       Text(
-                        '${item.type}${item.productionYear != null ? ' • ${item.productionYear}' : ''}',
+                        item.productionYear?.toString() ?? '',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 11,
-                          color: KinoColors.mutedForeground,
+                          fontSize: 11.5,
+                          color: VeloxColors.mutedForeground,
                         ),
                       ),
                     ],

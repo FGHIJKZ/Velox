@@ -1,45 +1,47 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme.dart';
+import '../../app/theme_v3.dart';
 import '../../core/api/ssl_trust_registry.dart';
 import '../../core/models/server_profile.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v2.dart';
-import '../../shared/widgets/update_dialog_v2.dart';
+import '../../core/services/update_checker_v3.dart';
+import '../../shared/widgets/glass_components_v3.dart';
+import '../../shared/widgets/update_dialog_v3.dart';
 
-class ServersScreen extends ConsumerWidget {
-  const ServersScreen({super.key});
+class ServersScreenV3 extends ConsumerWidget {
+  const ServersScreenV3({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final serversAsync = ref.watch(serversProvider);
 
     return Scaffold(
+      backgroundColor: VeloxColors.background,
       appBar: AppBar(
         title: const Text('Servers'),
         actions: [
           IconButton(
-            tooltip: 'เช็กอัปเดต (v${UpdateCheckerV2.currentVersionName})',
+            tooltip: 'เช็กอัปเดต (v${UpdateCheckerV3.currentVersionName})',
             icon: const Icon(Icons.system_update_rounded),
             onPressed: () async {
               final info = await ref
-                  .read(appUpdateProviderV2.notifier)
+                  .read(appUpdateProviderV3.notifier)
                   .checkForUpdate();
               if (!context.mounted) return;
               if (info != null) {
                 await showDialog<void>(
                   context: context,
-                  builder: (_) => UpdateDialogV2(update: info),
+                  builder: (_) => UpdateDialogV3(update: info),
                 );
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text(
-                      'ใช้เวอร์ชันล่าสุดแล้ว (v${UpdateCheckerV2.currentVersionName})',
+                      'ใช้เวอร์ชันล่าสุดแล้ว (v${UpdateCheckerV3.currentVersionName})',
                     ),
-                    backgroundColor: KinoColors.elevated,
+                    backgroundColor: VeloxColors.elevated,
                   ),
                 );
               }
@@ -48,19 +50,21 @@ class ServersScreen extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: FilledButton.icon(
-              onPressed: () => _openAddServerDialog(context, ref),
-              icon: const Icon(Icons.add_rounded, size: 20),
-              label: const Text('Add Server'),
+              onPressed: () => _openAddServerDialog(context),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Add'),
             ),
           ),
         ],
       ),
       body: serversAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(
+          child: CircularProgressIndicator(color: VeloxColors.accent),
+        ),
         error: (err, _) => Center(
           child: Text(
             'Failed to load servers: $err',
-            style: const TextStyle(color: KinoColors.destructive),
+            style: const TextStyle(color: VeloxColors.destructive),
           ),
         ),
         data: (state) {
@@ -75,17 +79,17 @@ class ServersScreen extends ConsumerWidget {
                       width: 72,
                       height: 72,
                       decoration: BoxDecoration(
-                        color: KinoColors.primaryTint,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: KinoColors.border),
+                        color: VeloxColors.surface,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: VeloxColors.glassBorder),
                       ),
                       child: const Icon(
                         Icons.dns_rounded,
-                        size: 36,
-                        color: KinoColors.accent,
+                        size: 34,
+                        color: VeloxColors.accent,
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
                     Text(
                       'Connect to Emby or Jellyfin',
                       style: Theme.of(context).textTheme.headlineSmall,
@@ -94,13 +98,13 @@ class ServersScreen extends ConsumerWidget {
                     const SizedBox(height: 8),
                     const Text(
                       'Add one or more Emby / Jellyfin servers to stream in Direct Play or HLS.',
-                      style: TextStyle(color: KinoColors.mutedForeground),
+                      style: TextStyle(color: VeloxColors.mutedForeground),
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 22),
                     FilledButton.icon(
                       autofocus: true,
-                      onPressed: () => _openAddServerDialog(context, ref),
+                      onPressed: () => _openAddServerDialog(context),
                       icon: const Icon(Icons.add_rounded),
                       label: const Text('Add Your First Server'),
                     ),
@@ -111,28 +115,49 @@ class ServersScreen extends ConsumerWidget {
           }
 
           return ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: state.servers.length,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
+            itemCount: state.servers.length + 1,
             separatorBuilder: (_, _) => const SizedBox(height: 12),
             itemBuilder: (context, index) {
+              if (index == state.servers.length) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      'Velox v${UpdateCheckerV3.currentVersionName} (Build ${UpdateCheckerV3.currentVersionCode})',
+                      style: const TextStyle(
+                        color: VeloxColors.mutedForeground,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                );
+              }
               final s = state.servers[index];
               final isActive = s.id == state.activeServer?.id;
               return Container(
                 decoration: BoxDecoration(
-                  color: KinoColors.surface,
-                  borderRadius: BorderRadius.circular(14),
+                  color: VeloxColors.surface,
+                  borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: isActive ? KinoColors.accent : Colors.white12,
+                    color: isActive
+                        ? VeloxColors.accent.withValues(alpha: 0.75)
+                        : VeloxColors.glassBorder,
                     width: isActive ? 1.5 : 1,
                   ),
                 ),
                 child: ListTile(
                   contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  leading: CircleAvatar(
-                    backgroundColor: s.serverType == ServerType.emby
-                        ? const Color(0xFF14532D)
-                        : KinoColors.secondaryTint,
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  leading: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: s.serverType == ServerType.emby
+                          ? const Color(0xFF14532D)
+                          : const Color(0xFF1E1B4B),
+                      borderRadius: BorderRadius.circular(13),
+                    ),
                     child: Icon(
                       Icons.dns_rounded,
                       color: s.serverType == ServerType.emby
@@ -146,59 +171,47 @@ class ServersScreen extends ConsumerWidget {
                         child: Text(
                           s.name,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      _Badge(
+                      PillTag(
                         label: s.serverType.label,
                         color: s.serverType == ServerType.emby
                             ? const Color(0xFF166534)
-                            : KinoColors.secondaryTint,
+                            : const Color(0xFF312E81),
                       ),
                       if (isActive) ...[
                         const SizedBox(width: 6),
-                        const _Badge(
+                        const PillTag(
                           label: 'Active',
-                          color: KinoColors.accent,
+                          color: VeloxColors.accent,
                         ),
                       ],
                     ],
                   ),
                   subtitle: Padding(
-                    padding: const EdgeInsets.only(top: 4),
+                    padding: const EdgeInsets.only(top: 5),
                     child: Text(
-                      '${s.username} • ${s.baseUrl}${s.allowInsecureSsl ? ' (Self-signed SSL)' : ''}',
+                      '${s.username} • ${s.baseUrl}',
                       style: const TextStyle(
-                        color: KinoColors.mutedForeground,
+                        color: VeloxColors.mutedForeground,
                         fontSize: 12,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (!isActive)
-                        OutlinedButton(
-                          onPressed: () async {
-                            await ref
-                                .read(serversProvider.notifier)
-                                .switchServer(s.id);
-                            if (context.mounted) context.go('/home');
-                          },
-                          child: const Text('Use'),
-                        ),
-                      IconButton(
-                        tooltip: 'Remove server',
-                        icon: const Icon(
-                          Icons.delete_outline_rounded,
-                          color: KinoColors.mutedForeground,
-                        ),
-                        onPressed: () => _confirmDelete(context, ref, s),
-                      ),
-                    ],
+                  trailing: IconButton(
+                    tooltip: 'Remove server',
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: VeloxColors.mutedForeground,
+                    ),
+                    onPressed: () => _confirmDelete(context, ref, s),
                   ),
                   onTap: () async {
                     if (!isActive) {
@@ -225,10 +238,10 @@ class ServersScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: KinoColors.surface,
+        backgroundColor: VeloxColors.surface,
         title: const Text('Remove server?'),
         content: Text(
-          'Remove "${server.name}" from your server list? Any offline files already downloaded will stay on your device.',
+          'Remove "${server.name}" from your server list? Downloaded offline files will remain on your device.',
         ),
         actions: [
           TextButton(
@@ -247,22 +260,22 @@ class ServersScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _openAddServerDialog(BuildContext context, WidgetRef ref) async {
+  Future<void> _openAddServerDialog(BuildContext context) async {
     await showDialog<void>(
       context: context,
-      builder: (_) => const _AddServerDialog(),
+      builder: (_) => const _AddServerDialogV3(),
     );
   }
 }
 
-class _AddServerDialog extends ConsumerStatefulWidget {
-  const _AddServerDialog();
+class _AddServerDialogV3 extends ConsumerStatefulWidget {
+  const _AddServerDialogV3();
 
   @override
-  ConsumerState<_AddServerDialog> createState() => _AddServerDialogState();
+  ConsumerState<_AddServerDialogV3> createState() => _AddServerDialogV3State();
 }
 
-class _AddServerDialogState extends ConsumerState<_AddServerDialog> {
+class _AddServerDialogV3State extends ConsumerState<_AddServerDialogV3> {
   final _formKey = GlobalKey<FormState>();
   final _urlCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
@@ -316,7 +329,11 @@ class _AddServerDialogState extends ConsumerState<_AddServerDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: KinoColors.surface,
+      backgroundColor: VeloxColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: const BorderSide(color: VeloxColors.glassBorder),
+      ),
       title: const Text('Add Emby / Jellyfin Server'),
       content: SizedBox(
         width: 420,
@@ -330,18 +347,19 @@ class _AddServerDialogState extends ConsumerState<_AddServerDialog> {
                   controller: _urlCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Server URL',
-                    hintText: 'http://192.168.1.10:8096 or https://media.example.com',
+                    hintText: 'https://media.example.com:8920',
                   ),
                   keyboardType: TextInputType.url,
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Enter server URL' : null,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Enter server URL'
+                      : null,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _nameCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Display Name (optional)',
-                    hintText: 'Auto-detected from server if empty',
+                    hintText: 'Auto-detected if empty',
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -364,13 +382,6 @@ class _AddServerDialogState extends ConsumerState<_AddServerDialog> {
                     'Allow self-signed HTTPS certificate',
                     style: TextStyle(fontSize: 13),
                   ),
-                  subtitle: const Text(
-                    'Enable only for private homelab servers without public CA certs.',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: KinoColors.mutedForeground,
-                    ),
-                  ),
                   value: _allowInsecureSsl,
                   onChanged: (v) => setState(() => _allowInsecureSsl = v),
                 ),
@@ -379,7 +390,7 @@ class _AddServerDialogState extends ConsumerState<_AddServerDialog> {
                   Text(
                     _error!,
                     style: const TextStyle(
-                      color: KinoColors.destructive,
+                      color: VeloxColors.destructive,
                       fontSize: 12,
                     ),
                   ),
@@ -408,32 +419,6 @@ class _AddServerDialogState extends ConsumerState<_AddServerDialog> {
               : const Text('Connect'),
         ),
       ],
-    );
-  }
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
     );
   }
 }

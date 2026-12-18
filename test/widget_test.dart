@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinostream/core/providers.dart';
-import 'package:kinostream/core/services/update_checker_v2.dart';
+import 'package:kinostream/core/services/update_checker_v3.dart';
 import 'package:kinostream/main.dart';
 
 class _EmptyServersNotifier extends ServersNotifier {
@@ -10,19 +10,19 @@ class _EmptyServersNotifier extends ServersNotifier {
       const ServersState(servers: [], activeServer: null);
 }
 
-class _NoopUpdateController extends AppUpdateControllerV2 {
+class _NoopUpdateController extends AppUpdateControllerV3 {
   @override
-  Future<AppUpdateInfoV2?> checkForUpdate() async => null;
+  Future<AppUpdateInfoV3?> checkForUpdate() async => null;
 }
 
 void main() {
-  testWidgets('Velox boots into Home welcome state when no server is saved',
+  testWidgets('Velox v3 boots into Home welcome state when no server is saved',
       (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           serversProvider.overrideWith(_EmptyServersNotifier.new),
-          appUpdateProviderV2.overrideWith(_NoopUpdateController.new),
+          appUpdateProviderV3.overrideWith(_NoopUpdateController.new),
           isAndroidTvProvider.overrideWith((ref) async => false),
         ],
         child: const KinoStreamApp(),

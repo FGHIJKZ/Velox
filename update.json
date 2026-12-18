@@ -1,6 +1,6 @@
 {
-  "versionCode": 2,
-  "versionName": "1.0.1",
-  "apkUrl": "https://raw.githubusercontent.com/FGHIJKZ/Velox/main/releases/velox_v2.apk",
-  "notes": "v1.0.1 (v2): แก้ปัญหา libmpv เปิดสตรีม https:// บน Android ไม่ได้, รองรับ DirectStreamUrl จาก Emby/Jellyfin + 302 redirect, ซ่อน api_key บนหน้าจอ Error, และเพิ่มระบบเช็ก/ดาวน์โหลดอัปเดตผ่านตัวแอปอัตโนมัติ"
+  "versionCode": 3,
+  "versionName": "1.1.0",
+  "apkUrl": "https://raw.githubusercontent.com/FGHIJKZ/Velox/main/releases/velox_v3.apk",
+  "notes": "v1.1.0 (v3): ยกเครื่องหน้าตาใหม่ทั้งแอปสไตล์ Yamby / Apple TV+ (แถบล่างกระจกฝ้าลอยตัว, Hero Carousel เต็มขอบบน, Shimmer loading, การ์ดโปสเตอร์ขอบกระจก + ป้ายคะแนน) และปรับซับไตเติลใหม่ให้ลอยสวยคมด้วยเงาขอบดำไร้กล่องดำทึบ พร้อมตัวเลือกปรับขนาดซับ เล็ก/กลาง/ใหญ่"
 }

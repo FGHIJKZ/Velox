@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../../app/theme.dart';
+import '../../app/theme_v3.dart';
 
 /// Card wrapper supporting both touch tap and Android TV D-Pad focus/select.
 class FocusableCard extends StatefulWidget {
@@ -67,7 +67,7 @@ class _FocusableCardState extends State<FocusableCard> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(widget.borderRadius),
               border: Border.all(
-                color: _focused ? KinoColors.focusRing : Colors.transparent,
+                color: _focused ? VeloxColors.focusRing : Colors.transparent,
                 width: 2.5,
               ),
               boxShadow: _focused

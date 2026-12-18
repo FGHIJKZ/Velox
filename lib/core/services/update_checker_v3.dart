@@ -5,8 +5,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class AppUpdateInfoV2 {
-  const AppUpdateInfoV2({
+class AppUpdateInfoV3 {
+  const AppUpdateInfoV3({
     required this.versionCode,
     required this.versionName,
     required this.apkUrl,
@@ -19,18 +19,18 @@ class AppUpdateInfoV2 {
   final String notes;
 }
 
-class UpdateCheckerV2 {
-  UpdateCheckerV2({Future<String?> Function(String url)? fetcher})
+class UpdateCheckerV3 {
+  UpdateCheckerV3({Future<String?> Function(String url)? fetcher})
       : _fetcher = fetcher ?? _defaultHttpGet;
 
-  static const int currentVersionCode = 2;
-  static const String currentVersionName = '1.0.1';
+  static const int currentVersionCode = 3;
+  static const String currentVersionName = '1.1.0';
   static const String defaultManifestUrl =
       'https://raw.githubusercontent.com/FGHIJKZ/Velox/main/update.json';
 
   final Future<String?> Function(String url) _fetcher;
 
-  Future<AppUpdateInfoV2?> checkForUpdate({
+  Future<AppUpdateInfoV3?> checkForUpdate({
     String url = defaultManifestUrl,
   }) async {
     try {
@@ -45,9 +45,9 @@ class UpdateCheckerV2 {
     }
   }
 
-  static AppUpdateInfoV2? parseIfNewer(
+  static AppUpdateInfoV3? parseIfNewer(
     String rawJson, {
-    int currentVersionCode = UpdateCheckerV2.currentVersionCode,
+    int currentVersionCode = UpdateCheckerV3.currentVersionCode,
   }) {
     try {
       final decoded = jsonDecode(rawJson);
@@ -63,7 +63,7 @@ class UpdateCheckerV2 {
         return null;
       }
       if (remoteCode <= currentVersionCode) return null;
-      return AppUpdateInfoV2(
+      return AppUpdateInfoV3(
         versionCode: remoteCode,
         versionName: remoteName,
         apkUrl: apkUrl,
@@ -89,8 +89,8 @@ class UpdateCheckerV2 {
   }
 }
 
-class AppUpdateStateV2 {
-  const AppUpdateStateV2({
+class AppUpdateStateV3 {
+  const AppUpdateStateV3({
     this.availableUpdate,
     this.checking = false,
     this.downloading = false,
@@ -99,15 +99,15 @@ class AppUpdateStateV2 {
     this.statusMessage,
   });
 
-  final AppUpdateInfoV2? availableUpdate;
+  final AppUpdateInfoV3? availableUpdate;
   final bool checking;
   final bool downloading;
   final double progress;
   final String? error;
   final String? statusMessage;
 
-  AppUpdateStateV2 copyWith({
-    AppUpdateInfoV2? availableUpdate,
+  AppUpdateStateV3 copyWith({
+    AppUpdateInfoV3? availableUpdate,
     bool clearUpdate = false,
     bool? checking,
     bool? downloading,
@@ -116,7 +116,7 @@ class AppUpdateStateV2 {
     bool clearError = false,
     String? statusMessage,
   }) {
-    return AppUpdateStateV2(
+    return AppUpdateStateV3(
       availableUpdate:
           clearUpdate ? null : (availableUpdate ?? this.availableUpdate),
       checking: checking ?? this.checking,
@@ -128,22 +128,22 @@ class AppUpdateStateV2 {
   }
 }
 
-class AppUpdateControllerV2 extends Notifier<AppUpdateStateV2> {
+class AppUpdateControllerV3 extends Notifier<AppUpdateStateV3> {
   static const _methodChannel = MethodChannel('velox/updater');
   static const _progressChannel = EventChannel('velox/updater_progress');
 
   StreamSubscription<dynamic>? _progressSub;
 
   @override
-  AppUpdateStateV2 build() {
+  AppUpdateStateV3 build() {
     ref.onDispose(() => _progressSub?.cancel());
-    return const AppUpdateStateV2();
+    return const AppUpdateStateV3();
   }
 
-  Future<AppUpdateInfoV2?> checkForUpdate() async {
+  Future<AppUpdateInfoV3?> checkForUpdate() async {
     if (state.checking) return state.availableUpdate;
     state = state.copyWith(checking: true, clearError: true);
-    final info = await UpdateCheckerV2().checkForUpdate();
+    final info = await UpdateCheckerV3().checkForUpdate();
     state = state.copyWith(
       checking: false,
       availableUpdate: info,
@@ -208,7 +208,7 @@ class AppUpdateControllerV2 extends Notifier<AppUpdateStateV2> {
   }
 }
 
-final appUpdateProviderV2 =
-    NotifierProvider<AppUpdateControllerV2, AppUpdateStateV2>(
-  AppUpdateControllerV2.new,
+final appUpdateProviderV3 =
+    NotifierProvider<AppUpdateControllerV3, AppUpdateStateV3>(
+  AppUpdateControllerV3.new,
 );

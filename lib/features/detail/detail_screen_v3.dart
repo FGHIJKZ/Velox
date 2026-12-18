@@ -1,26 +1,27 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme.dart';
+import '../../app/theme_v3.dart';
 import '../../core/api/media_server_api_v2.dart';
 import '../../core/models/media_item_v2.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
+import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/poster_image.dart';
 import '../downloads/download_controller.dart';
 import '../player/player_args.dart';
 
-class DetailScreen extends ConsumerStatefulWidget {
-  const DetailScreen({super.key, required this.itemId});
+class DetailScreenV3 extends ConsumerStatefulWidget {
+  const DetailScreenV3({super.key, required this.itemId});
 
   final String itemId;
 
   @override
-  ConsumerState<DetailScreen> createState() => _DetailScreenState();
+  ConsumerState<DetailScreenV3> createState() => _DetailScreenV3State();
 }
 
-class _DetailScreenState extends ConsumerState<DetailScreen> {
+class _DetailScreenV3State extends ConsumerState<DetailScreenV3> {
   MediaItem? _item;
   List<MediaItem> _seasons = const [];
   List<MediaItem> _episodes = const [];
@@ -113,12 +114,15 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
         sources.first;
   }
 
-  Future<void> _triggerDownload(MediaServerApi api, MediaItem target,
-      {MediaSource? source}) async {
+  Future<void> _triggerDownload(
+    MediaServerApi api,
+    MediaItem target, {
+    MediaSource? source,
+  }) async {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('Queued "${target.name}" for offline download'),
-        backgroundColor: KinoColors.elevated,
+        backgroundColor: VeloxColors.elevated,
       ),
     );
     await ref.read(downloadControllerProvider.notifier).enqueueDownload(
@@ -134,7 +138,10 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
 
     if (_loading) {
       return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+        backgroundColor: VeloxColors.background,
+        body: Center(
+          child: CircularProgressIndicator(color: VeloxColors.accent),
+        ),
       );
     }
     if (_error != null || _item == null || api == null) {
@@ -143,7 +150,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
         body: Center(
           child: Text(
             _error ?? 'Item unavailable',
-            style: const TextStyle(color: KinoColors.destructive),
+            style: const TextStyle(color: VeloxColors.destructive),
           ),
         ),
       );
@@ -161,17 +168,27 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
       item.id,
       type: 'Primary',
       tag: item.primaryImageTag,
-      maxWidth: 400,
+      maxWidth: 420,
     );
 
     return Scaffold(
-      backgroundColor: KinoColors.background,
+      backgroundColor: VeloxColors.background,
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 280,
+            expandedHeight: 330,
             pinned: true,
-            backgroundColor: KinoColors.background,
+            backgroundColor: VeloxColors.background,
+            leading: Padding(
+              padding: const EdgeInsets.all(8),
+              child: GestureDetector(
+                onTap: () => Navigator.of(context).maybePop(),
+                child: const GlassBox(
+                  borderRadius: 999,
+                  child: Icon(Icons.arrow_back_rounded, size: 22),
+                ),
+              ),
+            ),
             flexibleSpace: FlexibleSpaceBar(
               background: Stack(
                 fit: StackFit.expand,
@@ -182,10 +199,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
+                        stops: [0.0, 0.45, 1.0],
                         colors: [
-                          Color(0x55000000),
-                          Color(0x88000000),
-                          KinoColors.background,
+                          Color(0x6607080C),
+                          Color(0x6607080C),
+                          VeloxColors.background,
                         ],
                       ),
                     ),
@@ -196,21 +214,33 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: SizedBox(
-                          width: 108,
-                          height: 162,
-                          child: PosterImage(
-                            imageUrl: posterUrl,
-                            headers: api.authHeaders,
+                      Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.55),
+                              blurRadius: 20,
+                              offset: const Offset(0, 10),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: SizedBox(
+                            width: 112,
+                            height: 166,
+                            child: PosterImage(
+                              imageUrl: posterUrl,
+                              headers: api.authHeaders,
+                            ),
                           ),
                         ),
                       ),
@@ -221,48 +251,34 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                           children: [
                             Text(
                               item.name,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .headlineSmall
-                                  ?.copyWith(fontWeight: FontWeight.w700),
+                              style: Theme.of(context).textTheme.headlineSmall,
                             ),
-                            const SizedBox(height: 6),
-                            if (item.displaySubtitle.isNotEmpty)
-                              Text(
-                                item.displaySubtitle,
-                                style: const TextStyle(
-                                  color: KinoColors.mutedForeground,
-                                  fontSize: 13,
-                                ),
-                              ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                if (item.communityRating != null)
+                                  RatingPill(rating: item.communityRating!),
+                                if (item.productionYear != null)
+                                  PillTag(label: '${item.productionYear}'),
+                                if (item.runtimeTicks != null &&
+                                    item.runtimeTicks! > 0)
+                                  PillTag(
+                                    label: '${item.runtime.inMinutes} min',
+                                  ),
+                              ],
+                            ),
                             if (item.genres.isNotEmpty) ...[
                               const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
-                                children: item.genres
-                                    .take(4)
-                                    .map(
-                                      (g) => Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: KinoColors.elevated,
-                                          borderRadius:
-                                              BorderRadius.circular(6),
-                                        ),
-                                        child: Text(
-                                          g,
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            color: KinoColors.mutedForeground,
-                                          ),
-                                        ),
-                                      ),
-                                    )
-                                    .toList(),
+                              Text(
+                                item.genres.take(4).join(' • '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: VeloxColors.mutedForeground,
+                                ),
                               ),
                             ],
                           ],
@@ -270,38 +286,40 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 22),
 
-                  // Multi-version selector when >1 MediaSource exists
                   if (item.mediaSources.length > 1) ...[
                     const Text(
-                      'Version',
+                      'VERSION',
                       style: TextStyle(
-                        fontSize: 12,
-                        color: KinoColors.mutedForeground,
+                        fontSize: 11,
+                        letterSpacing: 1.0,
+                        fontWeight: FontWeight.w700,
+                        color: VeloxColors.mutedForeground,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: item.mediaSources.map((ms) {
                         final selected = ms.id == source?.id;
-                        return ChoiceChip(
-                          label: Text(
-                            '${ms.resolutionLabel}${ms.sizeLabel.isNotEmpty ? ' • ${ms.sizeLabel}' : ''}',
-                          ),
-                          selected: selected,
-                          selectedColor: KinoColors.accent,
-                          onSelected: (_) =>
+                        return GestureDetector(
+                          onTap: () =>
                               setState(() => _selectedSourceId = ms.id),
+                          child: PillTag(
+                            label:
+                                '${ms.resolutionLabel}${ms.sizeLabel.isNotEmpty ? ' • ${ms.sizeLabel}' : ''}',
+                            color: selected
+                                ? VeloxColors.accent
+                                : VeloxColors.elevated,
+                          ),
                         );
                       }).toList(),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
                   ],
 
-                  // Action buttons
                   if (item.isPlayable)
                     Wrap(
                       spacing: 10,
@@ -319,7 +337,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                           ),
                           icon: const Icon(Icons.play_arrow_rounded),
                           label: Text(
-                            item.playbackPositionTicks > 0 ? 'Resume' : 'Play',
+                            item.playbackPositionTicks > 0
+                                ? 'Resume'
+                                : 'Play Now',
                           ),
                         ),
                         if (item.playbackPositionTicks > 0)
@@ -345,39 +365,34 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                       ],
                     ),
 
-                  // Media Info strip
                   if (source != null) ...[
-                    const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: KinoColors.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.white12),
-                      ),
-                      child: Wrap(
-                        spacing: 16,
-                        runSpacing: 8,
-                        children: [
-                          _InfoTag(
-                            icon: Icons.high_quality_rounded,
-                            label: source.resolutionLabel,
+                    const SizedBox(height: 18),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        PillTag(
+                          icon: Icons.high_quality_rounded,
+                          label: source.resolutionLabel,
+                          color: VeloxColors.surface,
+                        ),
+                        if (source.sizeLabel.isNotEmpty)
+                          PillTag(
+                            icon: Icons.sd_storage_outlined,
+                            label: source.sizeLabel,
+                            color: VeloxColors.surface,
                           ),
-                          if (source.sizeLabel.isNotEmpty)
-                            _InfoTag(
-                              icon: Icons.sd_storage_outlined,
-                              label: source.sizeLabel,
-                            ),
-                          _InfoTag(
-                            icon: Icons.audiotrack_rounded,
-                            label: '${source.audioStreams.length} Audio',
-                          ),
-                          _InfoTag(
-                            icon: Icons.subtitles_rounded,
-                            label: '${source.subtitleStreams.length} Subtitles',
-                          ),
-                        ],
-                      ),
+                        PillTag(
+                          icon: Icons.audiotrack_rounded,
+                          label: '${source.audioStreams.length} Audio',
+                          color: VeloxColors.surface,
+                        ),
+                        PillTag(
+                          icon: Icons.subtitles_rounded,
+                          label: '${source.subtitleStreams.length} Subs',
+                          color: VeloxColors.surface,
+                        ),
+                      ],
                     ),
                   ],
 
@@ -386,38 +401,66 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                     Text(
                       item.overview!,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: KinoColors.foreground.withValues(alpha: 0.9),
+                            color: VeloxColors.foreground
+                                .withValues(alpha: 0.88),
                           ),
                     ),
                   ],
 
-                  // Series Seasons & Episodes
                   if (item.isSeries) ...[
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 26),
                     if (_seasons.isNotEmpty)
                       SizedBox(
-                        height: 44,
+                        height: 40,
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           itemCount: _seasons.length,
                           separatorBuilder: (_, _) => const SizedBox(width: 8),
                           itemBuilder: (_, i) {
                             final s = _seasons[i];
-                            return ChoiceChip(
-                              label: Text(s.name),
-                              selected: s.id == _selectedSeasonId,
-                              selectedColor: KinoColors.accent,
-                              onSelected: (_) => _selectSeason(s.id),
+                            final selected = s.id == _selectedSeasonId;
+                            return GestureDetector(
+                              onTap: () => _selectSeason(s.id),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 9,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? VeloxColors.accent
+                                      : VeloxColors.surface,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: selected
+                                        ? VeloxColors.accent
+                                        : VeloxColors.glassBorder,
+                                  ),
+                                ),
+                                child: Text(
+                                  s.name,
+                                  style: TextStyle(
+                                    color: selected
+                                        ? Colors.white
+                                        : VeloxColors.mutedForeground,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
                             );
                           },
                         ),
                       ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
                     if (_loadingEpisodes)
                       const Center(
                         child: Padding(
                           padding: EdgeInsets.all(24),
-                          child: CircularProgressIndicator(),
+                          child: CircularProgressIndicator(
+                            color: VeloxColors.accent,
+                          ),
                         ),
                       )
                     else
@@ -425,16 +468,17 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: _episodes.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
                         itemBuilder: (context, i) {
                           final ep = _episodes[i];
                           final thumbUrl = api.buildImageUrl(
                             ep.id,
                             type: 'Primary',
                             tag: ep.primaryImageTag,
-                            maxWidth: 400,
+                            maxWidth: 420,
                           );
                           return FocusableCard(
+                            borderRadius: 16,
                             onTap: () => context.push(
                               '/player',
                               extra: PlayerArgs.online(
@@ -443,15 +487,20 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                               ),
                             ),
                             child: Container(
-                              color: KinoColors.surface,
+                              decoration: BoxDecoration(
+                                color: VeloxColors.surface,
+                                border:
+                                    Border.all(color: VeloxColors.glassBorder),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
                               padding: const EdgeInsets.all(10),
                               child: Row(
                                 children: [
                                   ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
+                                    borderRadius: BorderRadius.circular(10),
                                     child: SizedBox(
-                                      width: 128,
-                                      height: 74,
+                                      width: 134,
+                                      height: 78,
                                       child: Stack(
                                         fit: StackFit.expand,
                                         children: [
@@ -459,16 +508,32 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                                             imageUrl: thumbUrl,
                                             headers: api.authHeaders,
                                           ),
+                                          Center(
+                                            child: Container(
+                                              width: 32,
+                                              height: 32,
+                                              decoration: BoxDecoration(
+                                                color: Colors.black
+                                                    .withValues(alpha: 0.55),
+                                                shape: BoxShape.circle,
+                                              ),
+                                              child: const Icon(
+                                                Icons.play_arrow_rounded,
+                                                color: Colors.white,
+                                                size: 18,
+                                              ),
+                                            ),
+                                          ),
                                           if (ep.progressFraction > 0)
                                             Align(
                                               alignment: Alignment.bottomCenter,
                                               child: LinearProgressIndicator(
                                                 value: ep.progressFraction,
-                                                minHeight: 3,
+                                                minHeight: 3.5,
                                                 backgroundColor: Colors.black54,
                                                 valueColor:
                                                     const AlwaysStoppedAnimation(
-                                                  KinoColors.accent,
+                                                  VeloxColors.accent,
                                                 ),
                                               ),
                                             ),
@@ -487,7 +552,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
-                                            fontWeight: FontWeight.w600,
+                                            fontWeight: FontWeight.w700,
                                             fontSize: 14,
                                           ),
                                         ),
@@ -500,7 +565,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
                                               fontSize: 12,
-                                              color: KinoColors.mutedForeground,
+                                              color:
+                                                  VeloxColors.mutedForeground,
                                             ),
                                           ),
                                         ],
@@ -510,8 +576,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                                   IconButton(
                                     tooltip: 'Download episode',
                                     icon: const Icon(
-                                      Icons.download_outlined,
-                                      color: KinoColors.mutedForeground,
+                                      Icons.download_rounded,
+                                      color: VeloxColors.mutedForeground,
                                     ),
                                     onPressed: () => _triggerDownload(api, ep),
                                   ),
@@ -523,20 +589,19 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                       ),
                   ],
 
-                  // Cast
                   if (item.people.isNotEmpty) ...[
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 26),
                     Text(
                       'Cast & Crew',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     SizedBox(
-                      height: 104,
+                      height: 112,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount: item.people.take(15).length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 12),
+                        separatorBuilder: (_, _) => const SizedBox(width: 14),
                         itemBuilder: (_, i) {
                           final person = item.people[i];
                           final pUrl = person.primaryImageTag != null
@@ -548,17 +613,26 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                                 )
                               : null;
                           return SizedBox(
-                            width: 72,
+                            width: 76,
                             child: Column(
                               children: [
-                                ClipOval(
-                                  child: SizedBox(
-                                    width: 56,
-                                    height: 56,
-                                    child: PosterImage(
-                                      imageUrl: pUrl,
-                                      headers: api.authHeaders,
-                                      placeholderIcon: Icons.person_rounded,
+                                Container(
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: VeloxColors.glassBorder,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  child: ClipOval(
+                                    child: SizedBox(
+                                      width: 60,
+                                      height: 60,
+                                      child: PosterImage(
+                                        imageUrl: pUrl,
+                                        headers: api.authHeaders,
+                                        placeholderIcon: Icons.person_rounded,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -568,7 +642,10 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(fontSize: 11),
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                                 if (person.role != null &&
                                     person.role!.isNotEmpty)
@@ -579,7 +656,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
                                     textAlign: TextAlign.center,
                                     style: const TextStyle(
                                       fontSize: 10,
-                                      color: KinoColors.mutedForeground,
+                                      color: VeloxColors.mutedForeground,
                                     ),
                                   ),
                               ],
@@ -595,28 +672,6 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _InfoTag extends StatelessWidget {
-  const _InfoTag({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 16, color: KinoColors.accent),
-        const SizedBox(width: 6),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-        ),
-      ],
     );
   }
 }
