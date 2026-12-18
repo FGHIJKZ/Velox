@@ -2,26 +2,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme_v3.dart';
-import '../../core/api/media_server_api_v2.dart';
-import '../../core/models/media_item_v2.dart';
+import '../../app/theme_v4.dart';
+import '../../core/api/media_server_api_v4.dart';
+import '../../core/models/media_item_v4.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/poster_image.dart';
-import '../downloads/download_controller.dart';
+import '../downloads/download_controller_v4.dart';
 import '../player/player_args.dart';
 
-class DetailScreenV3 extends ConsumerStatefulWidget {
-  const DetailScreenV3({super.key, required this.itemId});
+class DetailScreenV4 extends ConsumerStatefulWidget {
+  const DetailScreenV4({super.key, required this.itemId});
 
   final String itemId;
 
   @override
-  ConsumerState<DetailScreenV3> createState() => _DetailScreenV3State();
+  ConsumerState<DetailScreenV4> createState() => _DetailScreenV4State();
 }
 
-class _DetailScreenV3State extends ConsumerState<DetailScreenV3> {
+class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
   MediaItem? _item;
   List<MediaItem> _seasons = const [];
   List<MediaItem> _episodes = const [];
@@ -29,6 +29,7 @@ class _DetailScreenV3State extends ConsumerState<DetailScreenV3> {
   String? _selectedSourceId;
   bool _loading = true;
   bool _loadingEpisodes = false;
+  bool _togglingState = false;
   String? _error;
 
   @override
@@ -107,6 +108,63 @@ class _DetailScreenV3State extends ConsumerState<DetailScreenV3> {
     }
   }
 
+  Future<void> _togglePlayed(MediaServerApi api) async {
+    if (_item == null || _togglingState) return;
+    final next = !_item!.played;
+    setState(() {
+      _togglingState = true;
+      _item = _item!.copyWith(
+        played: next,
+        playbackPositionTicks: next ? 0 : _item!.playbackPositionTicks,
+      );
+    });
+    try {
+      await api.setPlayed(_item!.id, next);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              next ? 'ทำเครื่องหมายว่าดูแล้ว' : 'ยกเลิกสถานะดูแล้ว',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _item = _item!.copyWith(played: !next));
+      }
+    } finally {
+      if (mounted) setState(() => _togglingState = false);
+    }
+  }
+
+  Future<void> _toggleFavorite(MediaServerApi api) async {
+    if (_item == null || _togglingState) return;
+    final next = !_item!.isFavorite;
+    setState(() {
+      _togglingState = true;
+      _item = _item!.copyWith(isFavorite: next);
+    });
+    try {
+      await api.setFavorite(_item!.id, next);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              next ? 'เพิ่มในรายการโปรดแล้ว' : 'นำออกจากรายการโปรดแล้ว',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _item = _item!.copyWith(isFavorite: !next));
+      }
+    } finally {
+      if (mounted) setState(() => _togglingState = false);
+    }
+  }
+
   MediaSource? get _activeSource {
     final sources = _item?.mediaSources ?? const <MediaSource>[];
     if (sources.isEmpty) return null;
@@ -120,12 +178,9 @@ class _DetailScreenV3State extends ConsumerState<DetailScreenV3> {
     MediaSource? source,
   }) async {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Queued "${target.name}" for offline download'),
-        backgroundColor: VeloxColors.elevated,
-      ),
+      SnackBar(content: Text('เพิ่ม "${target.name}" เข้าคิวดาวน์โหลดแล้ว')),
     );
-    await ref.read(downloadControllerProvider.notifier).enqueueDownload(
+    await ref.read(downloadControllerProviderV4.notifier).enqueueDownload(
           api: api,
           item: target,
           selectedSource: source,
@@ -320,11 +375,12 @@ class _DetailScreenV3State extends ConsumerState<DetailScreenV3> {
                     const SizedBox(height: 18),
                   ],
 
-                  if (item.isPlayable)
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
+                  // Primary Actions + Watched & Favorite toggles (#5)
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      if (item.isPlayable)
                         FilledButton.icon(
                           autofocus: true,
                           onPressed: () => context.push(
@@ -342,28 +398,55 @@ class _DetailScreenV3State extends ConsumerState<DetailScreenV3> {
                                 : 'Play Now',
                           ),
                         ),
-                        if (item.playbackPositionTicks > 0)
-                          OutlinedButton.icon(
-                            onPressed: () => context.push(
-                              '/player',
-                              extra: PlayerArgs.online(
-                                item: item,
-                                mediaSourceId: source?.id,
-                                startFromBeginning: true,
-                                episodeQueue: _episodes,
-                              ),
+                      if (item.isPlayable && item.playbackPositionTicks > 0)
+                        OutlinedButton.icon(
+                          onPressed: () => context.push(
+                            '/player',
+                            extra: PlayerArgs.online(
+                              item: item,
+                              mediaSourceId: source?.id,
+                              startFromBeginning: true,
+                              episodeQueue: _episodes,
                             ),
-                            icon: const Icon(Icons.replay_rounded, size: 18),
-                            label: const Text('Start Over'),
                           ),
+                          icon: const Icon(Icons.replay_rounded, size: 18),
+                          label: const Text('Start Over'),
+                        ),
+                      if (item.isPlayable)
                         OutlinedButton.icon(
                           onPressed: () =>
                               _triggerDownload(api, item, source: source),
                           icon: const Icon(Icons.download_rounded, size: 18),
                           label: const Text('Download'),
                         ),
-                      ],
-                    ),
+                      OutlinedButton.icon(
+                        onPressed: () => _togglePlayed(api),
+                        icon: Icon(
+                          item.played
+                              ? Icons.check_circle_rounded
+                              : Icons.check_circle_outline_rounded,
+                          size: 18,
+                          color: item.played
+                              ? const Color(0xFF4ADE80)
+                              : VeloxColors.foreground,
+                        ),
+                        label: Text(item.played ? 'ดูแล้ว' : 'ทำเครื่องหมายดูแล้ว'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => _toggleFavorite(api),
+                        icon: Icon(
+                          item.isFavorite
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          size: 18,
+                          color: item.isFavorite
+                              ? VeloxColors.accent
+                              : VeloxColors.foreground,
+                        ),
+                        label: Text(item.isFavorite ? 'โปรดแล้ว' : 'รายการโปรด'),
+                      ),
+                    ],
+                  ),
 
                   if (source != null) ...[
                     const SizedBox(height: 18),
@@ -392,6 +475,12 @@ class _DetailScreenV3State extends ConsumerState<DetailScreenV3> {
                           label: '${source.subtitleStreams.length} Subs',
                           color: VeloxColors.surface,
                         ),
+                        if (item.chapters.isNotEmpty)
+                          PillTag(
+                            icon: Icons.bookmarks_outlined,
+                            label: '${item.chapters.length} Chapters',
+                            color: VeloxColors.surface,
+                          ),
                       ],
                     ),
                   ],
@@ -524,6 +613,16 @@ class _DetailScreenV3State extends ConsumerState<DetailScreenV3> {
                                               ),
                                             ),
                                           ),
+                                          if (ep.played)
+                                            const Positioned(
+                                              top: 6,
+                                              right: 6,
+                                              child: Icon(
+                                                Icons.check_circle_rounded,
+                                                color: Color(0xFF4ADE80),
+                                                size: 18,
+                                              ),
+                                            ),
                                           if (ep.progressFraction > 0)
                                             Align(
                                               alignment: Alignment.bottomCenter,

@@ -1,6 +1,6 @@
 {
-  "versionCode": 3,
-  "versionName": "1.1.0",
-  "apkUrl": "https://raw.githubusercontent.com/FGHIJKZ/Velox/main/releases/velox_v3.apk",
-  "notes": "v1.1.0 (v3): ยกเครื่องหน้าตาใหม่ทั้งแอปสไตล์ Yamby / Apple TV+ (แถบล่างกระจกฝ้าลอยตัว, Hero Carousel เต็มขอบบน, Shimmer loading, การ์ดโปสเตอร์ขอบกระจก + ป้ายคะแนน) และปรับซับไตเติลใหม่ให้ลอยสวยคมด้วยเงาขอบดำไร้กล่องดำทึบ พร้อมตัวเลือกปรับขนาดซับ เล็ก/กลาง/ใหญ่"
+  "versionCode": 120,
+  "versionName": "1.2.0",
+  "apkUrl": "https://raw.githubusercontent.com/FGHIJKZ/Velox/main/releases/velox_v4.apk",
+  "notes": "เพิ่มใหม่\n• ข้าม Intro อัตโนมัติและเลือกข้ามฉากผ่านเมนู Chapters\n• สลับอัตราส่วนภาพ Fit / Fill เต็มจอ / Stretch ในตัวเล่น\n• ปุ่มทำเครื่องหมายดูแล้ว (Watched) และรายการโปรด (Favorite) ในหน้า Detail\n• โหมดย่อจอเล็ก Picture-in-Picture (PiP) บน Android 8+\n• ซิงก์ประวัติการดูออฟไลน์กลับขึ้นเซิร์ฟเวอร์อัตโนมัติเมื่อต่อเน็ต\n• เพิ่มหน้าแสดงไลเซนส์ MIT และ Open-Source Licenses ในหน้า Servers\n\nปรับปรุง\n• เปลี่ยนชื่อแพ็กเกจเป็น com.velox.player และรีโมเดลไอคอน Adaptive Icon + TV Banner ใหม่\n• ปรับรหัสเวอร์ชัน (120) ให้ตรงกับเลขเวอร์ชันแอป (1.2.0) ไม่มีเลข 2000 นำหน้า\n• แยกรายละเอียดอัปเดตเป็นหมวดหมู่ชัดเจนอ่านง่าย\n\nแก้ไข\n• แก้สีตัวหนังสือในแถบแจ้งเตือน (SnackBar) และเมนูให้เป็นสีขาวคมชัด ไม่จมกับพื้นหลัง"
 }

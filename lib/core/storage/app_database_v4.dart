@@ -1,7 +1,7 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-import '../models/download_task.dart';
+import '../models/download_task_v4.dart';
 import '../models/server_profile.dart';
 
 class AppDatabase {
@@ -14,11 +14,11 @@ class AppDatabase {
     DatabaseFactory? factory,
   }) async {
     final dbFactory = factory ?? databaseFactory;
-    final path = customPath ?? p.join(await getDatabasesPath(), 'kinostream.db');
+    final path = customPath ?? p.join(await getDatabasesPath(), 'velox.db');
     final db = await dbFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE servers (
@@ -55,11 +55,23 @@ class AppDatabase {
               total_bytes INTEGER NOT NULL DEFAULT 0,
               runtime_ticks INTEGER NOT NULL DEFAULT 0,
               resume_position_ticks INTEGER NOT NULL DEFAULT 0,
+              pending_sync INTEGER NOT NULL DEFAULT 0,
+              offline_played INTEGER NOT NULL DEFAULT 0,
               error_message TEXT,
               created_at INTEGER NOT NULL,
               UNIQUE(server_id, item_id, media_source_id)
             )
           ''');
+        },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            await db.execute(
+              'ALTER TABLE downloads ADD COLUMN pending_sync INTEGER NOT NULL DEFAULT 0',
+            );
+            await db.execute(
+              'ALTER TABLE downloads ADD COLUMN offline_played INTEGER NOT NULL DEFAULT 0',
+            );
+          }
         },
       ),
     );
@@ -68,19 +80,13 @@ class AppDatabase {
 
   Future<void> close() => _db.close();
 
-  // --- Servers ---
-
   Future<List<ServerProfile>> getServers() async {
     final rows = await _db.query('servers', orderBy: 'created_at ASC');
     return rows.map(ServerProfile.fromMap).toList();
   }
 
   Future<ServerProfile?> getActiveServer() async {
-    final rows = await _db.query(
-      'servers',
-      where: 'is_active = 1',
-      limit: 1,
-    );
+    final rows = await _db.query('servers', where: 'is_active = 1', limit: 1);
     if (rows.isNotEmpty) return ServerProfile.fromMap(rows.first);
     final all = await getServers();
     return all.isEmpty ? null : all.first;
@@ -111,7 +117,6 @@ class AppDatabase {
     });
   }
 
-  /// Deletes the server profile only. Downloaded local files and records remain intact.
   Future<void> deleteServer(String serverId) async {
     await _db.delete('servers', where: 'id = ?', whereArgs: [serverId]);
     final active = await getActiveServer();
@@ -120,10 +125,17 @@ class AppDatabase {
     }
   }
 
-  // --- Downloads ---
-
   Future<List<DownloadTask>> getDownloads() async {
     final rows = await _db.query('downloads', orderBy: 'created_at DESC');
+    return rows.map(DownloadTask.fromMap).toList();
+  }
+
+  Future<List<DownloadTask>> getPendingSyncDownloads() async {
+    final rows = await _db.query(
+      'downloads',
+      where: 'pending_sync = 1',
+      orderBy: 'created_at ASC',
+    );
     return rows.map(DownloadTask.fromMap).toList();
   }
 
@@ -172,10 +184,25 @@ class AppDatabase {
   Future<void> updateDownloadResumePosition({
     required String id,
     required int positionTicks,
+    bool markPendingSync = true,
+    bool offlinePlayed = false,
   }) async {
     await _db.update(
       'downloads',
-      {'resume_position_ticks': positionTicks},
+      {
+        'resume_position_ticks': positionTicks,
+        if (markPendingSync) 'pending_sync': 1,
+        if (offlinePlayed) 'offline_played': 1,
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<void> markDownloadSynced(String id) async {
+    await _db.update(
+      'downloads',
+      {'pending_sync': 0},
       where: 'id = ?',
       whereArgs: [id],
     );

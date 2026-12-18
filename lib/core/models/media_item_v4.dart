@@ -15,6 +15,43 @@ enum QualityPreset {
   bool get isDirect => maxBitrate == null;
 }
 
+class MediaChapter {
+  const MediaChapter({
+    required this.name,
+    required this.startPositionTicks,
+    this.markerType,
+  });
+
+  final String name;
+  final int startPositionTicks;
+  final String? markerType; // IntroStart, IntroEnd, CreditsStart, etc.
+
+  Duration get startPosition =>
+      Duration(microseconds: (startPositionTicks / 10).round());
+
+  bool get isIntroStart {
+    final mt = (markerType ?? '').toLowerCase();
+    final n = name.toLowerCase();
+    return mt == 'introstart' || n == 'intro' || n == 'opening' || n == 'op';
+  }
+
+  bool get isIntroEnd => (markerType ?? '').toLowerCase() == 'introend';
+
+  bool get isCreditsStart {
+    final mt = (markerType ?? '').toLowerCase();
+    final n = name.toLowerCase();
+    return mt == 'creditsstart' || n == 'credits' || n == 'outro' || n == 'ending' || n == 'ed';
+  }
+
+  factory MediaChapter.fromJson(Map<String, dynamic> json) {
+    return MediaChapter(
+      name: (json['Name'] as String?) ?? 'Chapter',
+      startPositionTicks: (json['StartPositionTicks'] as num?)?.toInt() ?? 0,
+      markerType: json['MarkerType'] as String?,
+    );
+  }
+}
+
 class MediaStream {
   const MediaStream({
     required this.index,
@@ -33,7 +70,7 @@ class MediaStream {
   });
 
   final int index;
-  final String type; // Video, Audio, Subtitle
+  final String type;
   final String? codec;
   final String? language;
   final String? displayTitle;
@@ -218,6 +255,7 @@ class MediaItem {
     this.runtimeTicks,
     this.playbackPositionTicks = 0,
     this.played = false,
+    this.isFavorite = false,
     this.playedPercentage,
     this.seriesId,
     this.seriesName,
@@ -232,6 +270,7 @@ class MediaItem {
     this.genres = const [],
     this.people = const [],
     this.mediaSources = const [],
+    this.chapters = const [],
   });
 
   final String id;
@@ -244,6 +283,7 @@ class MediaItem {
   final int? runtimeTicks;
   final int playbackPositionTicks;
   final bool played;
+  final bool isFavorite;
   final double? playedPercentage;
   final String? seriesId;
   final String? seriesName;
@@ -258,6 +298,7 @@ class MediaItem {
   final List<String> genres;
   final List<PersonCredit> people;
   final List<MediaSource> mediaSources;
+  final List<MediaChapter> chapters;
 
   bool get isPlayable => type == 'Movie' || type == 'Episode' || type == 'Video';
   bool get isSeries => type == 'Series';
@@ -268,6 +309,27 @@ class MediaItem {
 
   Duration get resumePosition =>
       Duration(microseconds: (playbackPositionTicks / 10).round());
+
+  /// Resolves an Intro skip window `(start, end)` from Emby/Jellyfin chapter markers.
+  ({Duration start, Duration end})? get introSkipWindow {
+    if (chapters.isEmpty) return null;
+    for (var i = 0; i < chapters.length; i++) {
+      if (chapters[i].isIntroStart) {
+        final start = chapters[i].startPosition;
+        Duration? end;
+        for (var j = i + 1; j < chapters.length; j++) {
+          if (chapters[j].isIntroEnd ||
+              chapters[j].startPosition > start + const Duration(seconds: 15)) {
+            end = chapters[j].startPosition;
+            break;
+          }
+        }
+        end ??= start + const Duration(seconds: 90);
+        if (end > start) return (start: start, end: end);
+      }
+    }
+    return null;
+  }
 
   double get progressFraction {
     if (playedPercentage != null) {
@@ -312,6 +374,42 @@ class MediaItem {
   String? get effectiveBackdropTag =>
       backdropImageTag ?? parentBackdropImageTag;
 
+  MediaItem copyWith({
+    bool? played,
+    bool? isFavorite,
+    int? playbackPositionTicks,
+  }) {
+    return MediaItem(
+      id: id,
+      name: name,
+      type: type,
+      overview: overview,
+      productionYear: productionYear,
+      communityRating: communityRating,
+      officialRating: officialRating,
+      runtimeTicks: runtimeTicks,
+      playbackPositionTicks:
+          playbackPositionTicks ?? this.playbackPositionTicks,
+      played: played ?? this.played,
+      isFavorite: isFavorite ?? this.isFavorite,
+      playedPercentage: playedPercentage,
+      seriesId: seriesId,
+      seriesName: seriesName,
+      seasonId: seasonId,
+      parentIndexNumber: parentIndexNumber,
+      indexNumber: indexNumber,
+      primaryImageTag: primaryImageTag,
+      backdropImageTag: backdropImageTag,
+      parentBackdropItemId: parentBackdropItemId,
+      parentBackdropImageTag: parentBackdropImageTag,
+      collectionType: collectionType,
+      genres: genres,
+      people: people,
+      mediaSources: mediaSources,
+      chapters: chapters,
+    );
+  }
+
   factory MediaItem.fromJson(Map<String, dynamic> json) {
     final userData = (json['UserData'] as Map<String, dynamic>?) ?? const {};
     final imageTags = (json['ImageTags'] as Map<String, dynamic>?) ?? const {};
@@ -321,6 +419,7 @@ class MediaItem {
     final rawGenres = (json['Genres'] as List?) ?? const [];
     final rawPeople = (json['People'] as List?) ?? const [];
     final rawSources = (json['MediaSources'] as List?) ?? const [];
+    final rawChapters = (json['Chapters'] as List?) ?? const [];
 
     return MediaItem(
       id: (json['Id'] as String?) ?? '',
@@ -334,6 +433,7 @@ class MediaItem {
       playbackPositionTicks:
           (userData['PlaybackPositionTicks'] as num?)?.toInt() ?? 0,
       played: (userData['Played'] as bool?) ?? false,
+      isFavorite: (userData['IsFavorite'] as bool?) ?? false,
       playedPercentage: (userData['PlayedPercentage'] as num?)?.toDouble(),
       seriesId: json['SeriesId'] as String?,
       seriesName: json['SeriesName'] as String?,
@@ -356,6 +456,10 @@ class MediaItem {
       mediaSources: rawSources
           .whereType<Map<String, dynamic>>()
           .map(MediaSource.fromJson)
+          .toList(),
+      chapters: rawChapters
+          .whereType<Map<String, dynamic>>()
+          .map(MediaChapter.fromJson)
           .toList(),
     );
   }

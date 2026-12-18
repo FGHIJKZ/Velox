@@ -66,6 +66,8 @@ class DownloadTask {
     this.totalBytes = 0,
     this.runtimeTicks = 0,
     this.resumePositionTicks = 0,
+    this.pendingSync = false,
+    this.offlinePlayed = false,
     this.errorMessage,
     required this.createdAt,
   });
@@ -89,6 +91,8 @@ class DownloadTask {
   final int totalBytes;
   final int runtimeTicks;
   final int resumePositionTicks;
+  final bool pendingSync;
+  final bool offlinePlayed;
   final String? errorMessage;
   final int createdAt;
 
@@ -112,40 +116,6 @@ class DownloadTask {
     return title;
   }
 
-  DownloadTask copyWith({
-    DownloadStatus? status,
-    int? bytesDownloaded,
-    int? totalBytes,
-    int? resumePositionTicks,
-    String? errorMessage,
-    List<DownloadedSubtitle>? subtitles,
-    String? localPosterPath,
-  }) {
-    return DownloadTask(
-      id: id,
-      serverId: serverId,
-      serverName: serverName,
-      itemId: itemId,
-      mediaSourceId: mediaSourceId,
-      title: title,
-      seriesName: seriesName,
-      seasonNumber: seasonNumber,
-      episodeNumber: episodeNumber,
-      mediaType: mediaType,
-      remoteUrl: remoteUrl,
-      localVideoPath: localVideoPath,
-      localPosterPath: localPosterPath ?? this.localPosterPath,
-      subtitles: subtitles ?? this.subtitles,
-      status: status ?? this.status,
-      bytesDownloaded: bytesDownloaded ?? this.bytesDownloaded,
-      totalBytes: totalBytes ?? this.totalBytes,
-      runtimeTicks: runtimeTicks,
-      resumePositionTicks: resumePositionTicks ?? this.resumePositionTicks,
-      errorMessage: errorMessage,
-      createdAt: createdAt,
-    );
-  }
-
   Map<String, Object?> toMap() => {
         'id': id,
         'server_id': serverId,
@@ -166,6 +136,8 @@ class DownloadTask {
         'total_bytes': totalBytes,
         'runtime_ticks': runtimeTicks,
         'resume_position_ticks': resumePositionTicks,
+        'pending_sync': pendingSync ? 1 : 0,
+        'offline_played': offlinePlayed ? 1 : 0,
         'error_message': errorMessage,
         'created_at': createdAt,
       };
@@ -200,6 +172,8 @@ class DownloadTask {
       totalBytes: (map['total_bytes'] as int?) ?? 0,
       runtimeTicks: (map['runtime_ticks'] as int?) ?? 0,
       resumePositionTicks: (map['resume_position_ticks'] as int?) ?? 0,
+      pendingSync: ((map['pending_sync'] as int?) ?? 0) == 1,
+      offlinePlayed: ((map['offline_played'] as int?) ?? 0) == 1,
       errorMessage: map['error_message'] as String?,
       createdAt: (map['created_at'] as int?) ?? 0,
     );

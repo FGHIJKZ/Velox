@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stylized Velox V + Play arrow -->
+    <path android:pathData="M32,33 L44,33 L54,62 L64,33 L76,33 L58.5,77 C57.2,80 50.8,80 49.5,77 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="32"
+                android:startY="33"
+                android:endX="76"
+                android:endY="79"
+                android:type="linear">
+                <item android:offset="0" android:color="#FF2E5B" />
+                <item android:offset="1" android:color="#E11D48" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Crisp inner play highlight -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48,43 L62,51 L48,59 Z" />
+</vector>

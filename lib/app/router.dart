@@ -1,15 +1,15 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../features/detail/detail_screen_v3.dart';
+import '../features/detail/detail_screen_v4.dart';
 import '../features/downloads/downloads_screen_v3.dart';
 import '../features/home/home_screen_v3.dart';
 import '../features/library/library_screen_v3.dart';
 import '../features/library/search_screen_v3.dart';
 import '../features/player/player_args.dart';
-import '../features/player/video_player_screen_v3.dart';
-import '../features/servers/servers_screen_v3.dart';
-import '../shared/widgets/adaptive_shell_v3.dart';
+import '../features/player/video_player_screen_v4.dart';
+import '../features/servers/servers_screen_v4.dart';
+import '../shared/widgets/adaptive_shell_v4.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -20,7 +20,7 @@ GoRouter createAppRouter() {
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return AdaptiveShellV3(navigationShell: navigationShell);
+          return AdaptiveShellV4(navigationShell: navigationShell);
         },
         branches: [
           StatefulShellBranch(
@@ -59,7 +59,7 @@ GoRouter createAppRouter() {
             routes: [
               GoRoute(
                 path: '/servers',
-                builder: (_, _) => const ServersScreenV3(),
+                builder: (_, _) => const ServersScreenV4(),
               ),
             ],
           ),
@@ -70,7 +70,7 @@ GoRouter createAppRouter() {
         path: '/item/:id',
         builder: (context, state) {
           final id = state.pathParameters['id'] ?? '';
-          return DetailScreenV3(itemId: id);
+          return DetailScreenV4(itemId: id);
         },
       ),
       GoRoute(
@@ -78,7 +78,7 @@ GoRouter createAppRouter() {
         path: '/player',
         builder: (context, state) {
           final args = state.extra as PlayerArgs;
-          return VideoPlayerScreenV3(args: args);
+          return VideoPlayerScreenV4(args: args);
         },
       ),
     ],

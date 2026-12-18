@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme_v3.dart';
+import '../../app/theme_v4.dart';
 
 class PosterImage extends StatelessWidget {
   const PosterImage({

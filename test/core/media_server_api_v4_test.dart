@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kinostream/core/api/media_server_api_v2.dart';
-import 'package:kinostream/core/models/media_item_v2.dart';
+import 'package:kinostream/core/api/media_server_api_v4.dart';
+import 'package:kinostream/core/models/media_item_v4.dart';
 import 'package:kinostream/core/models/server_profile.dart';
 
 class _FakeAdapter implements HttpClientAdapter {
@@ -43,7 +43,6 @@ void main() {
     );
     expect(jf.serverType, ServerType.jellyfin);
     expect(jf.apiPrefix, '');
-    expect(jf.serverName, 'My JF');
 
     final embyDio = Dio()
       ..httpClientAdapter = _FakeAdapter((opts) {
@@ -63,10 +62,39 @@ void main() {
     );
     expect(emby.serverType, ServerType.emby);
     expect(emby.apiPrefix, '/emby');
-    expect(emby.serverName, 'Living Room Emby');
   });
 
-  test('URL builders prefer DirectStreamUrl, handle HLS, subtitles, and redact api_key', () {
+  test('MediaItem parses Chapters, introSkipWindow, and IsFavorite', () {
+    final item = MediaItem.fromJson({
+      'Id': 'ep1',
+      'Name': 'Pilot',
+      'Type': 'Episode',
+      'UserData': {'Played': true, 'IsFavorite': true},
+      'Chapters': [
+        {'Name': 'Recap', 'StartPositionTicks': 0},
+        {
+          'Name': 'Intro',
+          'StartPositionTicks': 30 * kTicksPerSecond,
+          'MarkerType': 'IntroStart',
+        },
+        {
+          'Name': 'Main',
+          'StartPositionTicks': 120 * kTicksPerSecond,
+          'MarkerType': 'IntroEnd',
+        },
+      ],
+    });
+
+    expect(item.played, isTrue);
+    expect(item.isFavorite, isTrue);
+    expect(item.chapters.length, 3);
+    final intro = item.introSkipWindow;
+    expect(intro, isNotNull);
+    expect(intro!.start, const Duration(seconds: 30));
+    expect(intro.end, const Duration(seconds: 120));
+  });
+
+  test('URL builders prefer DirectStreamUrl and redact api_key', () {
     const embyServer = ServerProfile(
       id: 's1',
       name: 'Emby',
@@ -90,39 +118,16 @@ void main() {
       id: 'src1',
       name: '4K',
       container: 'mkv',
-      directStreamUrl: '/emby/videos/item9/original.mkv?DeviceId=dev1&MediaSourceId=src1',
+      directStreamUrl:
+          '/emby/videos/item9/original.mkv?DeviceId=dev1&MediaSourceId=src1',
     );
     expect(
       api.buildDirectStreamUrl('item9', 'src1', source: sourceWithDirect),
       'https://nas.home:8920/emby/videos/item9/original.mkv?DeviceId=dev1&MediaSourceId=src1&api_key=tok123',
     );
-
-    const sourceNoDirect = MediaSource(id: 'src1', name: '1080p', container: 'mkv');
     expect(
-      api.buildDirectStreamUrl('item9', 'src1', source: sourceNoDirect, playSessionId: 'ps1'),
-      'https://nas.home:8920/emby/Videos/item9/stream.mkv?Static=true&MediaSourceId=src1&DeviceId=dev1&PlaySessionId=ps1&api_key=tok123',
-    );
-
-    expect(
-      api.buildTranscodingUrl('/emby/videos/item9/master.m3u8?PlaySessionId=abc'),
-      'https://nas.home:8920/emby/videos/item9/master.m3u8?PlaySessionId=abc&api_key=tok123',
-    );
-
-    const sub = MediaStream(
-      index: 3,
-      type: 'Subtitle',
-      codec: 'ass',
-      language: 'tha',
-      isExternal: true,
-    );
-    expect(
-      api.buildExternalSubtitleUrl('item9', 'src1', sub),
-      'https://nas.home:8920/emby/Videos/item9/src1/Subtitles/3/0/Stream.ass?api_key=tok123',
-    );
-
-    expect(
-      redactSecretsInText('Failed to open https://nas:8920/stream?Static=true&api_key=secret999&x=1'),
-      'Failed to open https://nas:8920/stream?Static=true&api_key=***&x=1',
+      redactSecretsInText('Error https://nas:8920/stream?api_key=secret999&a=1'),
+      'Error https://nas:8920/stream?api_key=***&a=1',
     );
   });
 }

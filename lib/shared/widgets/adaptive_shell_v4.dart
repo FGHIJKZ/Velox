@@ -1,15 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme_v3.dart';
+import '../../app/theme_v4.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v3.dart';
+import '../../core/services/update_checker_v4.dart';
+import '../../features/downloads/download_controller_v4.dart';
 import 'glass_components_v3.dart';
-import 'update_dialog_v3.dart';
+import 'update_dialog_v4.dart';
 
-class AdaptiveShellV3 extends ConsumerStatefulWidget {
-  const AdaptiveShellV3({
+class AdaptiveShellV4 extends ConsumerStatefulWidget {
+  const AdaptiveShellV4({
     super.key,
     required this.navigationShell,
   });
@@ -17,11 +20,12 @@ class AdaptiveShellV3 extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
   @override
-  ConsumerState<AdaptiveShellV3> createState() => _AdaptiveShellV3State();
+  ConsumerState<AdaptiveShellV4> createState() => _AdaptiveShellV4State();
 }
 
-class _AdaptiveShellV3State extends ConsumerState<AdaptiveShellV3> {
-  bool _checkedUpdate = false;
+class _AdaptiveShellV4State extends ConsumerState<AdaptiveShellV4>
+    with WidgetsBindingObserver {
+  bool _startupRan = false;
 
   static const _destinations = [
     (label: 'Home', icon: Icons.home_outlined, activeIcon: Icons.home_rounded),
@@ -50,18 +54,39 @@ class _AdaptiveShellV3State extends ConsumerState<AdaptiveShellV3> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdateOnce());
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _runStartupTasks());
   }
 
-  Future<void> _checkUpdateOnce() async {
-    if (_checkedUpdate) return;
-    _checkedUpdate = true;
-    final info = await ref.read(appUpdateProviderV3.notifier).checkForUpdate();
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(
+        ref.read(downloadControllerProviderV4.notifier).syncPendingProgress(),
+      );
+    }
+  }
+
+  Future<void> _runStartupTasks() async {
+    if (_startupRan) return;
+    _startupRan = true;
+    // Feature #8: Sync any offline watch progress back to Emby/Jellyfin on launch.
+    unawaited(
+      ref.read(downloadControllerProviderV4.notifier).syncPendingProgress(),
+    );
+
+    final info = await ref.read(appUpdateProviderV4.notifier).checkForUpdate();
     if (info != null && mounted) {
       await showDialog<void>(
         context: context,
         barrierDismissible: true,
-        builder: (_) => UpdateDialogV3(update: info),
+        builder: (_) => UpdateDialogV4(update: info),
       );
     }
   }
@@ -91,9 +116,7 @@ class _AdaptiveShellV3State extends ConsumerState<AdaptiveShellV3> {
                 width: extended ? 210 : 82,
                 decoration: const BoxDecoration(
                   color: VeloxColors.surface,
-                  border: Border(
-                    right: BorderSide(color: Color(0x18FFFFFF)),
-                  ),
+                  border: Border(right: BorderSide(color: Color(0x18FFFFFF))),
                 ),
                 child: SafeArea(
                   child: Column(
@@ -114,14 +137,6 @@ class _AdaptiveShellV3State extends ConsumerState<AdaptiveShellV3> {
                               decoration: BoxDecoration(
                                 gradient: VeloxColors.accentGradient,
                                 borderRadius: BorderRadius.circular(11),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: VeloxColors.accent
-                                        .withValues(alpha: 0.4),
-                                    blurRadius: 14,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
                               ),
                               child: const Icon(
                                 Icons.play_arrow_rounded,
@@ -218,7 +233,6 @@ class _AdaptiveShellV3State extends ConsumerState<AdaptiveShellV3> {
       );
     }
 
-    // Mobile: Floating Frosted-Glass Pill Bar (Yamby / iOS style)
     return Scaffold(
       backgroundColor: VeloxColors.background,
       extendBody: true,

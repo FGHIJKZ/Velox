@@ -1,7 +1,11 @@
 import 'package:flutter/services.dart';
 
 class PlatformBridge {
-  static const _channel = MethodChannel('com.kinostream/platform');
+  static const _channel = MethodChannel('com.velox.player/platform');
+  static const _pipEvents = EventChannel('com.velox.player/pip');
+
+  Stream<bool> get pipModeStream =>
+      _pipEvents.receiveBroadcastStream().map((e) => e == true);
 
   Future<bool> isAndroidTv() async {
     try {
@@ -49,5 +53,13 @@ class PlatformBridge {
         'value': value.clamp(0.0, 1.0),
       });
     } catch (_) {}
+  }
+
+  Future<bool> enterPip() async {
+    try {
+      return await _channel.invokeMethod<bool>('enterPip') ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 }

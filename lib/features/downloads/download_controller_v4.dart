@@ -8,20 +8,20 @@ import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/api/dio_factory.dart';
-import '../../core/api/media_server_api_v2.dart';
-import '../../core/models/download_task.dart';
-import '../../core/models/media_item_v2.dart';
+import '../../core/api/media_server_api_v4.dart';
+import '../../core/models/download_task_v4.dart';
+import '../../core/models/media_item_v4.dart';
 import '../../core/providers.dart';
 
-class DownloadController extends AsyncNotifier<List<DownloadTask>> {
+class DownloadControllerV4 extends AsyncNotifier<List<DownloadTask>> {
   final Map<String, CancelToken> _cancelTokens = {};
   bool _processingQueue = false;
+  bool _syncing = false;
 
   @override
   Future<List<DownloadTask>> build() async {
     final db = ref.read(appDatabaseProvider);
     final tasks = await db.getDownloads();
-    // Reset any interrupted "downloading" tasks from a previous app kill to paused.
     for (final t in tasks) {
       if (t.status == DownloadStatus.downloading) {
         await db.updateDownloadProgress(
@@ -59,8 +59,8 @@ class DownloadController extends AsyncNotifier<List<DownloadTask>> {
       return;
     }
 
-    final baseDir =
-        await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
+    final baseDir = await getExternalStorageDirectory() ??
+        await getApplicationDocumentsDirectory();
     final safeFolder = '${api.server.id}_${item.id}_${source.id}'
         .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
     final taskDir = Directory(p.join(baseDir.path, 'downloads', safeFolder));
@@ -75,7 +75,6 @@ class DownloadController extends AsyncNotifier<List<DownloadTask>> {
       receiveTimeout: const Duration(minutes: 30),
     );
 
-    // Best-effort poster download
     String? savedPoster;
     try {
       final posterUrl = api.buildImageUrl(
@@ -92,7 +91,6 @@ class DownloadController extends AsyncNotifier<List<DownloadTask>> {
       savedPoster = posterPath;
     } catch (_) {}
 
-    // Best-effort external subtitles download
     final downloadedSubs = <DownloadedSubtitle>[];
     for (final sub in source.externalSubtitles) {
       try {
@@ -128,7 +126,7 @@ class DownloadController extends AsyncNotifier<List<DownloadTask>> {
       seasonNumber: item.parentIndexNumber,
       episodeNumber: item.indexNumber,
       mediaType: item.type,
-      remoteUrl: api.buildDirectStreamUrl(item.id, source.id),
+      remoteUrl: api.buildDirectStreamUrl(item.id, source.id, source: source),
       localVideoPath: videoPath,
       localPosterPath: savedPoster,
       subtitles: downloadedSubs,
@@ -197,12 +195,69 @@ class DownloadController extends AsyncNotifier<List<DownloadTask>> {
     await _reload();
   }
 
-  Future<void> updateOfflineResume(String id, int positionTicks) async {
+  Future<void> updateOfflineResume(
+    String id,
+    int positionTicks, {
+    bool completed = false,
+  }) async {
     await ref.read(appDatabaseProvider).updateDownloadResumePosition(
           id: id,
           positionTicks: positionTicks,
+          markPendingSync: true,
+          offlinePlayed: completed,
         );
     await _reload();
+  }
+
+  /// Pushes all offline watch positions & watched flags back to their Emby/Jellyfin servers.
+  Future<int> syncPendingProgress() async {
+    if (_syncing) return 0;
+    _syncing = true;
+    var syncedCount = 0;
+    try {
+      final db = ref.read(appDatabaseProvider);
+      final pending = await db.getPendingSyncDownloads();
+      if (pending.isEmpty) return 0;
+
+      final servers = await db.getServers();
+      final tokenStore = ref.read(tokenStoreProvider);
+      final deviceId = await tokenStore.getOrCreateDeviceId();
+      final deviceName = await ref.read(platformBridgeProvider).getDeviceModel();
+
+      for (final task in pending) {
+        final server =
+            servers.where((s) => s.id == task.serverId).firstOrNull;
+        if (server == null) continue;
+        final token = await tokenStore.readToken(server.id);
+        if (token == null || token.isEmpty) continue;
+
+        final api = MediaServerApi(
+          server: server,
+          token: token,
+          deviceId: deviceId,
+          deviceName: deviceName,
+        );
+        try {
+          await api.reportPlaybackStopped(
+            itemId: task.itemId,
+            mediaSourceId: task.mediaSourceId,
+            playSessionId: 'offline-${task.id}',
+            positionTicks: task.resumePositionTicks,
+          );
+          if (task.offlinePlayed) {
+            await api.setPlayed(task.itemId, true);
+          }
+          await db.markDownloadSynced(task.id);
+          syncedCount++;
+        } catch (_) {
+          // Keep pending_sync = 1 so it retries next time server is reachable.
+        }
+      }
+      if (syncedCount > 0) await _reload();
+    } finally {
+      _syncing = false;
+    }
+    return syncedCount;
   }
 
   Future<void> _reload() async {
@@ -216,9 +271,8 @@ class DownloadController extends AsyncNotifier<List<DownloadTask>> {
     try {
       while (true) {
         final tasks = await ref.read(appDatabaseProvider).getDownloads();
-        final next = tasks
-            .where((t) => t.status == DownloadStatus.queued)
-            .firstOrNull;
+        final next =
+            tasks.where((t) => t.status == DownloadStatus.queued).firstOrNull;
         if (next == null) break;
         await _runTask(next);
       }
@@ -243,7 +297,8 @@ class DownloadController extends AsyncNotifier<List<DownloadTask>> {
     _cancelTokens[task.id] = cancelToken;
 
     final partFile = File('${task.localVideoPath}.part');
-    final existingBytes = await partFile.exists() ? await partFile.length() : 0;
+    final existingBytes =
+        await partFile.exists() ? await partFile.length() : 0;
 
     await db.updateDownloadProgress(
       id: task.id,
@@ -345,7 +400,7 @@ class DownloadController extends AsyncNotifier<List<DownloadTask>> {
   }
 }
 
-final downloadControllerProvider =
-    AsyncNotifierProvider<DownloadController, List<DownloadTask>>(
-  DownloadController.new,
+final downloadControllerProviderV4 =
+    AsyncNotifierProvider<DownloadControllerV4, List<DownloadTask>>(
+  DownloadControllerV4.new,
 );

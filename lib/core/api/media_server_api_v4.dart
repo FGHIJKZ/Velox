@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
 
-import '../models/media_item_v2.dart';
+import '../models/media_item_v4.dart';
 import '../models/server_profile.dart';
 import 'dio_factory.dart';
 
@@ -32,7 +32,6 @@ class AuthResult {
   final String username;
 }
 
-/// Redacts sensitive query parameters (`api_key`, `ApiKey`, `token`) before displaying URLs in UI errors.
 String redactSecretsInText(String input) {
   return input.replaceAllMapped(
     RegExp(r'(api_key|ApiKey|token)=([^&\s]+)', caseSensitive: false),
@@ -73,7 +72,7 @@ class MediaServerApi {
     final tokenPart =
         (token != null && token.isNotEmpty) ? ', Token="$token"' : '';
     final mediaBrowserHeader =
-        'MediaBrowser Client="Velox", Device="$deviceLabel", DeviceId="$deviceId", Version="1.0.1"$tokenPart';
+        'MediaBrowser Client="Velox", Device="$deviceLabel", DeviceId="$deviceId", Version="1.2.0"$tokenPart';
     return {
       'Authorization': mediaBrowserHeader,
       'X-Emby-Authorization': mediaBrowserHeader,
@@ -170,7 +169,7 @@ class MediaServerApi {
         'Limit': limit,
         'Recursive': true,
         'MediaTypes': 'Video',
-        'Fields': 'PrimaryImageAspectRatio,Overview,MediaSources,ParentId',
+        'Fields': 'PrimaryImageAspectRatio,Overview,MediaSources,ParentId,Chapters',
         'ImageTypeLimit': 1,
         'EnableImageTypes': 'Primary,Backdrop,Thumb',
       },
@@ -185,7 +184,7 @@ class MediaServerApi {
       queryParameters: {
         'UserId': server.userId,
         'Limit': limit,
-        'Fields': 'PrimaryImageAspectRatio,Overview,MediaSources',
+        'Fields': 'PrimaryImageAspectRatio,Overview,MediaSources,Chapters',
         'ImageTypeLimit': 1,
         'EnableImageTypes': 'Primary,Backdrop,Thumb',
       },
@@ -287,11 +286,29 @@ class MediaServerApi {
       queryParameters: {
         'UserId': server.userId,
         if (seasonId != null && seasonId.isNotEmpty) 'SeasonId': seasonId,
-        'Fields': 'Overview,MediaSources,MediaStreams,PrimaryImageAspectRatio',
+        'Fields': 'Overview,MediaSources,MediaStreams,PrimaryImageAspectRatio,Chapters',
       },
       options: _opts,
     );
     return _parseItemsList(res.data);
+  }
+
+  Future<void> setPlayed(String itemId, bool played) async {
+    final url = '$_apiBase/Users/${server.userId}/PlayedItems/$itemId';
+    if (played) {
+      await _dio.post<void>(url, options: _opts);
+    } else {
+      await _dio.delete<void>(url, options: _opts);
+    }
+  }
+
+  Future<void> setFavorite(String itemId, bool favorite) async {
+    final url = '$_apiBase/Users/${server.userId}/FavoriteItems/$itemId';
+    if (favorite) {
+      await _dio.post<void>(url, options: _opts);
+    } else {
+      await _dio.delete<void>(url, options: _opts);
+    }
   }
 
   Future<PlaybackInfoResult> getPlaybackInfo(
@@ -366,8 +383,6 @@ class MediaServerApi {
     };
   }
 
-  /// Resolves the best Direct Stream URL: prefers Emby/Jellyfin's `DirectStreamUrl`
-  /// when provided, otherwise constructs the Static stream URL with DeviceId & PlaySessionId.
   String buildDirectStreamUrl(
     String itemId,
     String mediaSourceId, {
@@ -504,18 +519,16 @@ class MediaServerApi {
     required String playSessionId,
     required int positionTicks,
   }) async {
-    try {
-      await _dio.post<void>(
-        '$_apiBase/Sessions/Playing/Stopped',
-        data: {
-          'ItemId': itemId,
-          'MediaSourceId': mediaSourceId,
-          'PlaySessionId': playSessionId,
-          'PositionTicks': positionTicks,
-        },
-        options: _opts,
-      );
-    } catch (_) {}
+    await _dio.post<void>(
+      '$_apiBase/Sessions/Playing/Stopped',
+      data: {
+        'ItemId': itemId,
+        'MediaSourceId': mediaSourceId,
+        'PlaySessionId': playSessionId,
+        'PositionTicks': positionTicks,
+      },
+      options: _opts,
+    );
   }
 
   Future<void> stopActiveEncodings(String playSessionId) async {

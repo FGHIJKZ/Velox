@@ -2,19 +2,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme_v3.dart';
-import '../../core/models/download_task.dart';
+import '../../app/theme_v4.dart';
+import '../../core/models/download_task_v4.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/poster_image.dart';
 import '../player/player_args.dart';
-import 'download_controller.dart';
+import 'download_controller_v4.dart';
 
 class DownloadsScreenV3 extends ConsumerWidget {
   const DownloadsScreenV3({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final downloadsAsync = ref.watch(downloadControllerProvider);
+    final downloadsAsync = ref.watch(downloadControllerProviderV4);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
@@ -112,7 +112,7 @@ class _DownloadTileV3 extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final notifier = ref.read(downloadControllerProvider.notifier);
+    final notifier = ref.read(downloadControllerProviderV4.notifier);
     final isDone = task.status == DownloadStatus.completed;
     final isDownloading = task.status == DownloadStatus.downloading;
 

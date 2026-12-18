@@ -2,31 +2,106 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme_v3.dart';
-import '../../core/services/update_checker_v3.dart';
+import '../../app/theme_v4.dart';
+import '../../core/services/update_checker_v4.dart';
 import 'glass_components_v3.dart';
 
-class UpdateDialogV3 extends ConsumerWidget {
-  const UpdateDialogV3({super.key, required this.update});
+class UpdateNoteSection {
+  const UpdateNoteSection({required this.title, required this.items});
 
-  final AppUpdateInfoV3 update;
+  final String title;
+  final List<String> items;
+}
+
+/// Parses multiline release notes into categorized sections (`เพิ่มใหม่`, `ปรับปรุง`, `แก้ไข`).
+List<UpdateNoteSection> parseUpdateNotes(String raw) {
+  final lines = raw
+      .split('\n')
+      .map((l) => l.trim())
+      .where((l) => l.isNotEmpty)
+      .toList();
+  if (lines.isEmpty) {
+    return const [
+      UpdateNoteSection(
+        title: 'ปรับปรุง',
+        items: ['ปรับปรุงประสิทธิภาพและความเสถียรโดยรวม'],
+      ),
+    ];
+  }
+
+  final sections = <UpdateNoteSection>[];
+  String currentTitle = 'สิ่งใหม่ในเวอร์ชันนี้';
+  var currentItems = <String>[];
+
+  bool isHeading(String line) {
+    final clean = line.replaceAll(':', '').trim();
+    const headings = {
+      'เพิ่มใหม่',
+      'ปรับปรุง',
+      'แก้ไข',
+      'Added',
+      'Improved',
+      'Fixed',
+    };
+    return headings.contains(clean);
+  }
+
+  for (final line in lines) {
+    if (isHeading(line)) {
+      if (currentItems.isNotEmpty) {
+        sections.add(UpdateNoteSection(title: currentTitle, items: currentItems));
+      }
+      currentTitle = line.replaceAll(':', '').trim();
+      currentItems = <String>[];
+    } else {
+      final bullet = line.replaceFirst(RegExp(r'^[•\-\*]\s*'), '').trim();
+      if (bullet.isNotEmpty) currentItems.add(bullet);
+    }
+  }
+  if (currentItems.isNotEmpty) {
+    sections.add(UpdateNoteSection(title: currentTitle, items: currentItems));
+  }
+  return sections;
+}
+
+class UpdateDialogV4 extends ConsumerWidget {
+  const UpdateDialogV4({super.key, required this.update});
+
+  final AppUpdateInfoV4 update;
+
+  Color _badgeColor(String title) {
+    switch (title) {
+      case 'เพิ่มใหม่':
+      case 'Added':
+        return const Color(0xFF16A34A);
+      case 'แก้ไข':
+      case 'Fixed':
+        return const Color(0xFFEA580C);
+      case 'ปรับปรุง':
+      case 'Improved':
+        return const Color(0xFF2563EB);
+      default:
+        return VeloxColors.accent;
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(appUpdateProviderV3);
+    final state = ref.watch(appUpdateProviderV4);
     final downloading = state.downloading;
     final progress = state.progress.clamp(0.0, 1.0);
     final pct = (progress * 100).round();
     final err = state.error;
+    final sections = parseUpdateNotes(update.notes);
 
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: const BoxConstraints(maxWidth: 440),
         child: GlassBox(
           borderRadius: 24,
-          color: const Color(0xE611131C),
+          color: const Color(0xEC11131C),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -50,13 +125,6 @@ class UpdateDialogV3 extends ConsumerWidget {
                           decoration: BoxDecoration(
                             gradient: VeloxColors.accentGradient,
                             borderRadius: BorderRadius.circular(14),
-                            boxShadow: [
-                              BoxShadow(
-                                color: VeloxColors.accent.withValues(alpha: 0.4),
-                                blurRadius: 16,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
                           ),
                           child: const Icon(
                             Icons.play_arrow_rounded,
@@ -84,7 +152,7 @@ class UpdateDialogV3 extends ConsumerWidget {
                                 children: [
                                   PillTag(
                                     label:
-                                        'v${UpdateCheckerV3.currentVersionName} → v${update.versionName}',
+                                        'v${UpdateCheckerV4.currentVersionName} → v${update.versionName}',
                                     textColor: VeloxColors.mutedForeground,
                                   ),
                                   const PillTag(
@@ -100,10 +168,10 @@ class UpdateDialogV3 extends ConsumerWidget {
                     ),
                     const SizedBox(height: 16),
                     Container(
-                      constraints: const BoxConstraints(maxHeight: 180),
+                      constraints: const BoxConstraints(maxHeight: 240),
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: VeloxColors.background.withValues(alpha: 0.7),
+                        color: VeloxColors.background.withValues(alpha: 0.78),
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: Colors.white10),
                       ),
@@ -111,25 +179,71 @@ class UpdateDialogV3 extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'สิ่งใหม่ในเวอร์ชันนี้',
-                              style: TextStyle(
-                                color: VeloxColors.mutedForeground,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                            for (var sIdx = 0;
+                                sIdx < sections.length;
+                                sIdx++) ...[
+                              if (sIdx > 0) const SizedBox(height: 14),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _badgeColor(sections[sIdx].title)
+                                      .withValues(alpha: 0.2),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: _badgeColor(sections[sIdx].title)
+                                        .withValues(alpha: 0.5),
+                                  ),
+                                ),
+                                child: Text(
+                                  sections[sIdx].title,
+                                  style: TextStyle(
+                                    color: _badgeColor(sections[sIdx].title),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              update.notes.isNotEmpty
-                                  ? update.notes
-                                  : 'ปรับปรุงหน้าตาและประสิทธิภาพโดยรวม',
-                              style: const TextStyle(
-                                color: VeloxColors.foreground,
-                                fontSize: 14,
-                                height: 1.5,
-                              ),
-                            ),
+                              const SizedBox(height: 8),
+                              for (final item in sections[sIdx].items)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 6),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          top: 7,
+                                          right: 8,
+                                        ),
+                                        child: Container(
+                                          width: 5,
+                                          height: 5,
+                                          decoration: BoxDecoration(
+                                            color: _badgeColor(
+                                              sections[sIdx].title,
+                                            ),
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Text(
+                                          item,
+                                          style: const TextStyle(
+                                            color: VeloxColors.foreground,
+                                            fontSize: 13.5,
+                                            height: 1.45,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
                           ],
                         ),
                       ),
@@ -191,7 +305,7 @@ class UpdateDialogV3 extends ConsumerWidget {
                           : () {
                               HapticFeedback.mediumImpact();
                               ref
-                                  .read(appUpdateProviderV3.notifier)
+                                  .read(appUpdateProviderV4.notifier)
                                   .downloadAndInstall();
                             },
                       icon: Icon(

@@ -21,7 +21,7 @@ class VeloxColors {
   );
 }
 
-ThemeData buildVeloxDarkThemeV3() {
+ThemeData buildVeloxDarkThemeV4() {
   const scheme = ColorScheme.dark(
     primary: VeloxColors.accent,
     onPrimary: Colors.white,
@@ -29,6 +29,8 @@ ThemeData buildVeloxDarkThemeV3() {
     onSecondary: Colors.white,
     surface: VeloxColors.surface,
     onSurface: VeloxColors.foreground,
+    inverseSurface: VeloxColors.elevated,
+    onInverseSurface: VeloxColors.foreground,
     error: VeloxColors.destructive,
     onError: Colors.black,
     outline: VeloxColors.glassBorder,
@@ -52,6 +54,46 @@ ThemeData buildVeloxDarkThemeV3() {
         fontSize: 22,
         fontWeight: FontWeight.w700,
         letterSpacing: -0.4,
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: VeloxColors.elevated,
+      contentTextStyle: const TextStyle(
+        color: VeloxColors.foreground,
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+      ),
+      actionTextColor: VeloxColors.accent,
+      behavior: SnackBarBehavior.floating,
+      elevation: 8,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: VeloxColors.glassBorder),
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: VeloxColors.surface,
+      textStyle: const TextStyle(color: VeloxColors.foreground, fontSize: 14),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: VeloxColors.glassBorder),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: VeloxColors.surface,
+      titleTextStyle: const TextStyle(
+        color: VeloxColors.foreground,
+        fontSize: 19,
+        fontWeight: FontWeight.w700,
+      ),
+      contentTextStyle: const TextStyle(
+        color: VeloxColors.foreground,
+        fontSize: 14,
+        height: 1.5,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: VeloxColors.glassBorder),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(

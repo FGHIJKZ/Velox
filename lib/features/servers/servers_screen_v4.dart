@@ -2,16 +2,85 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme_v3.dart';
+import '../../app/theme_v4.dart';
 import '../../core/api/ssl_trust_registry.dart';
 import '../../core/models/server_profile.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v3.dart';
+import '../../core/services/update_checker_v4.dart';
 import '../../shared/widgets/glass_components_v3.dart';
-import '../../shared/widgets/update_dialog_v3.dart';
+import '../../shared/widgets/update_dialog_v4.dart';
 
-class ServersScreenV3 extends ConsumerWidget {
-  const ServersScreenV3({super.key});
+class ServersScreenV4 extends ConsumerWidget {
+  const ServersScreenV4({super.key});
+
+  void _showAboutAndLicense(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.play_circle_filled_rounded,
+                color: VeloxColors.accent, size: 26),
+            SizedBox(width: 10),
+            Text('Velox'),
+          ],
+        ),
+        content: const SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'เวอร์ชัน ${UpdateCheckerV4.currentVersionName} (รหัส ${UpdateCheckerV4.currentVersionCode})',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              SizedBox(height: 4),
+              Text(
+                'Package: com.velox.player',
+                style: TextStyle(
+                  color: VeloxColors.mutedForeground,
+                  fontSize: 12,
+                ),
+              ),
+              SizedBox(height: 14),
+              Text(
+                'MIT License\nCopyright © 2026 FGHIJKZ (Velox)',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+              SizedBox(height: 6),
+              Text(
+                'อนุญาตให้ใช้งาน คัดลอก แก้ไข และเผยแพร่ได้โดยอิสระภายใต้เงื่อนไข MIT License โดยแสดงข้อความลิขสิทธิ์และไลเซนส์นี้ประกอบ',
+                style: TextStyle(
+                  color: VeloxColors.mutedForeground,
+                  fontSize: 12.5,
+                  height: 1.45,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              showLicensePage(
+                context: context,
+                applicationName: 'Velox',
+                applicationVersion:
+                    'v${UpdateCheckerV4.currentVersionName} (${UpdateCheckerV4.currentVersionCode})',
+                applicationLegalese: 'MIT License • Copyright © 2026 FGHIJKZ',
+              );
+            },
+            child: const Text('Open-Source Licenses'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('ปิด'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -23,25 +92,29 @@ class ServersScreenV3 extends ConsumerWidget {
         title: const Text('Servers'),
         actions: [
           IconButton(
-            tooltip: 'เช็กอัปเดต (v${UpdateCheckerV3.currentVersionName})',
+            tooltip: 'เกี่ยวกับแอปและไลเซนส์',
+            icon: const Icon(Icons.info_outline_rounded),
+            onPressed: () => _showAboutAndLicense(context),
+          ),
+          IconButton(
+            tooltip: 'เช็กอัปเดต (v${UpdateCheckerV4.currentVersionName})',
             icon: const Icon(Icons.system_update_rounded),
             onPressed: () async {
               final info = await ref
-                  .read(appUpdateProviderV3.notifier)
+                  .read(appUpdateProviderV4.notifier)
                   .checkForUpdate();
               if (!context.mounted) return;
               if (info != null) {
                 await showDialog<void>(
                   context: context,
-                  builder: (_) => UpdateDialogV3(update: info),
+                  builder: (_) => UpdateDialogV4(update: info),
                 );
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text(
-                      'ใช้เวอร์ชันล่าสุดแล้ว (v${UpdateCheckerV3.currentVersionName})',
+                      'ใช้เวอร์ชันล่าสุดแล้ว (v${UpdateCheckerV4.currentVersionName})',
                     ),
-                    backgroundColor: VeloxColors.elevated,
                   ),
                 );
               }
@@ -122,12 +195,20 @@ class ServersScreenV3 extends ConsumerWidget {
               if (index == state.servers.length) {
                 return Center(
                   child: Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(
-                      'Velox v${UpdateCheckerV3.currentVersionName} (Build ${UpdateCheckerV3.currentVersionCode})',
-                      style: const TextStyle(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: TextButton.icon(
+                      onPressed: () => _showAboutAndLicense(context),
+                      icon: const Icon(
+                        Icons.verified_user_outlined,
+                        size: 15,
                         color: VeloxColors.mutedForeground,
-                        fontSize: 12,
+                      ),
+                      label: const Text(
+                        'Velox v${UpdateCheckerV4.currentVersionName} (${UpdateCheckerV4.currentVersionCode}) • MIT License',
+                        style: TextStyle(
+                          color: VeloxColors.mutedForeground,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                   ),
@@ -238,7 +319,6 @@ class ServersScreenV3 extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: VeloxColors.surface,
         title: const Text('Remove server?'),
         content: Text(
           'Remove "${server.name}" from your server list? Downloaded offline files will remain on your device.',
@@ -263,19 +343,19 @@ class ServersScreenV3 extends ConsumerWidget {
   Future<void> _openAddServerDialog(BuildContext context) async {
     await showDialog<void>(
       context: context,
-      builder: (_) => const _AddServerDialogV3(),
+      builder: (_) => const _AddServerDialogV4(),
     );
   }
 }
 
-class _AddServerDialogV3 extends ConsumerStatefulWidget {
-  const _AddServerDialogV3();
+class _AddServerDialogV4 extends ConsumerStatefulWidget {
+  const _AddServerDialogV4();
 
   @override
-  ConsumerState<_AddServerDialogV3> createState() => _AddServerDialogV3State();
+  ConsumerState<_AddServerDialogV4> createState() => _AddServerDialogV4State();
 }
 
-class _AddServerDialogV3State extends ConsumerState<_AddServerDialogV3> {
+class _AddServerDialogV4State extends ConsumerState<_AddServerDialogV4> {
   final _formKey = GlobalKey<FormState>();
   final _urlCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
@@ -329,11 +409,6 @@ class _AddServerDialogV3State extends ConsumerState<_AddServerDialogV3> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: VeloxColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: const BorderSide(color: VeloxColors.glassBorder),
-      ),
       title: const Text('Add Emby / Jellyfin Server'),
       content: SizedBox(
         width: 420,

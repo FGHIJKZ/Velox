@@ -5,10 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'app/router.dart';
-import 'app/theme_v3.dart';
+import 'app/theme_v4.dart';
 import 'core/api/ssl_trust_registry.dart';
 import 'core/providers.dart';
-import 'core/storage/app_database.dart';
+import 'core/storage/app_database_v4.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,7 +43,7 @@ class _KinoStreamAppState extends State<KinoStreamApp> {
 
   @override
   Widget build(BuildContext context) {
-    final darkTheme = buildVeloxDarkThemeV3();
+    final darkTheme = buildVeloxDarkThemeV4();
     return MaterialApp.router(
       title: 'Velox',
       debugShowCheckedModeBanner: false,

@@ -7,13 +7,13 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import '../../app/theme_v3.dart';
-import '../../core/api/media_server_api_v2.dart';
-import '../../core/models/download_task.dart';
-import '../../core/models/media_item_v2.dart';
+import '../../app/theme_v4.dart';
+import '../../core/api/media_server_api_v4.dart';
+import '../../core/models/download_task_v4.dart';
+import '../../core/models/media_item_v4.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/glass_components_v3.dart';
-import '../downloads/download_controller.dart';
+import '../downloads/download_controller_v4.dart';
 import 'player_args.dart';
 
 enum SubtitleSizePreset {
@@ -27,17 +27,31 @@ enum SubtitleSizePreset {
   final double fontSize;
 }
 
-class VideoPlayerScreenV3 extends ConsumerStatefulWidget {
-  const VideoPlayerScreenV3({super.key, required this.args});
+enum AspectFitMode {
+  fit('Fit', BoxFit.contain),
+  fill('Fill เต็มจอ', BoxFit.cover),
+  stretch('Stretch', BoxFit.fill);
+
+  const AspectFitMode(this.label, this.boxFit);
+
+  final String label;
+  final BoxFit boxFit;
+
+  AspectFitMode get next =>
+      AspectFitMode.values[(index + 1) % AspectFitMode.values.length];
+}
+
+class VideoPlayerScreenV4 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV4({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreenV3> createState() =>
-      _VideoPlayerScreenV3State();
+  ConsumerState<VideoPlayerScreenV4> createState() =>
+      _VideoPlayerScreenV4State();
 }
 
-class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
+class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
   late final Player _player;
   late final VideoController _videoController;
 
@@ -47,6 +61,8 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
   String _playSessionId = '';
   QualityPreset _quality = QualityPreset.autoDirect;
   SubtitleSizePreset _subSize = SubtitleSizePreset.medium;
+  AspectFitMode _aspectMode = AspectFitMode.fit;
+  bool _inPipMode = false;
   bool _isTranscoding = false;
   bool _triedHlsFallback = false;
 
@@ -109,6 +125,16 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
   }
 
   void _bindPlayerStreams() {
+    _subs.add(
+      ref.read(platformBridgeProvider).pipModeStream.listen((inPip) {
+        if (mounted) {
+          setState(() {
+            _inPipMode = inPip;
+            if (inPip) _osdVisible = false;
+          });
+        }
+      }),
+    );
     _subs.add(_player.stream.position.listen((pos) {
       if (mounted) setState(() => _position = pos);
     }));
@@ -133,8 +159,9 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
       if (mounted) setState(() => _buffering = b);
     }));
     _subs.add(_player.stream.completed.listen((done) {
-      if (done && _hasNextEpisode) {
-        _startNextEpisodeCountdown();
+      if (done) {
+        if (_currentArgs.isOffline) _saveOfflineProgress(completed: true);
+        if (_hasNextEpisode) _startNextEpisodeCountdown();
       }
     }));
     _subs.add(_player.stream.error.listen((err) {
@@ -159,7 +186,7 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
       await platform.setProperty('tls-verify', 'no');
       await platform.setProperty('ytdl', 'no');
       await platform.setProperty('network-timeout', '30');
-      await platform.setProperty('user-agent', 'Velox/1.1');
+      await platform.setProperty('user-agent', 'Velox/1.2');
     }
   }
 
@@ -268,10 +295,7 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
         (_currentArgs.startFromBeginning ? null : item.resumePosition);
 
     await _player.open(
-      Media(
-        streamUrl,
-        httpHeaders: const {'User-Agent': 'Velox/1.1'},
-      ),
+      Media(streamUrl, httpHeaders: const {'User-Agent': 'Velox/1.2'}),
     );
 
     await api.reportPlaybackStart(
@@ -349,13 +373,28 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
     );
   }
 
-  void _saveOfflineProgress() {
+  void _saveOfflineProgress({bool completed = false}) {
     final task = _currentArgs.offlineTask;
     if (task == null) return;
-    ref.read(downloadControllerProvider.notifier).updateOfflineResume(
+    final isNearEnd = completed ||
+        (_duration > Duration.zero &&
+            _position.inMilliseconds >= (_duration.inMilliseconds * 0.90));
+    ref.read(downloadControllerProviderV4.notifier).updateOfflineResume(
           task.id,
           _position.inMicroseconds * 10,
+          completed: isNearEnd,
         );
+  }
+
+  List<MediaChapter> get _chapters =>
+      _currentArgs.isOffline ? const [] : (_currentArgs.item?.chapters ?? const []);
+
+  ({Duration start, Duration end})? get _activeIntroWindow {
+    if (_currentArgs.isOffline) return null;
+    final win = _currentArgs.item?.introSkipWindow;
+    if (win == null) return null;
+    if (_position >= win.start && _position < win.end) return win;
+    return null;
   }
 
   MediaItem? get _nextOnlineEpisode {
@@ -410,7 +449,7 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
     if (_currentArgs.isOffline) {
       final next = _nextOfflineEpisode;
       if (next == null) return;
-      _saveOfflineProgress();
+      _saveOfflineProgress(completed: true);
       _currentArgs = PlayerArgs.offline(
         task: next,
         offlineQueue: _currentArgs.offlineQueue,
@@ -434,18 +473,21 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
   Future<void> _stopOnlineSession() async {
     if (_currentArgs.isOffline || _api == null || _activeSource == null) return;
     final item = _currentArgs.item!;
-    await _api!.reportPlaybackStopped(
-      itemId: item.id,
-      mediaSourceId: _activeSource!.id,
-      playSessionId: _playSessionId,
-      positionTicks: _position.inMicroseconds * 10,
-    );
+    try {
+      await _api!.reportPlaybackStopped(
+        itemId: item.id,
+        mediaSourceId: _activeSource!.id,
+        playSessionId: _playSessionId,
+        positionTicks: _position.inMicroseconds * 10,
+      );
+    } catch (_) {}
     if (_isTranscoding && _playSessionId.isNotEmpty) {
       await _api!.stopActiveEncodings(_playSessionId);
     }
   }
 
   void _showOsd() {
+    if (_inPipMode) return;
     _osdTimer?.cancel();
     if (!_osdVisible && mounted) setState(() => _osdVisible = true);
     _osdTimer = Timer(const Duration(seconds: 4), () {
@@ -456,6 +498,7 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
   }
 
   void _toggleOsd() {
+    if (_inPipMode) return;
     if (_osdVisible) {
       _osdTimer?.cancel();
       setState(() => _osdVisible = false);
@@ -526,6 +569,44 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
       return KeyEventResult.ignored;
     }
     return KeyEventResult.ignored;
+  }
+
+  void _openChaptersSheet() {
+    final chapters = _chapters;
+    if (chapters.isEmpty) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: VeloxColors.surface,
+      builder: (ctx) => ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        children: [
+          const ListTile(
+            title: Text(
+              'Chapters',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          for (final ch in chapters)
+            ListTile(
+              leading: const Icon(
+                Icons.bookmark_outline_rounded,
+                color: VeloxColors.accent,
+              ),
+              title: Text(ch.name),
+              trailing: Text(
+                _fmt(ch.startPosition),
+                style: const TextStyle(color: VeloxColors.mutedForeground),
+              ),
+              onTap: () {
+                _player.seek(ch.startPosition);
+                Navigator.pop(ctx);
+                _flashGesture(ch.name);
+              },
+            ),
+        ],
+      ),
+    );
   }
 
   void _openAudioSheet() {
@@ -839,13 +920,12 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
     final durationMs =
         _duration.inMilliseconds > 0 ? _duration.inMilliseconds.toDouble() : 1.0;
     final posMs = _position.inMilliseconds.toDouble().clamp(0.0, durationMs);
+    final introWin = _activeIntroWindow;
 
-    // Yamby-grade clean floating subtitles: NO ugly black background box,
-    // crisp white glyphs with layered soft dark drop-shadow for readability.
     final subtitleConfig = SubtitleViewConfiguration(
       style: TextStyle(
         height: 1.35,
-        fontSize: _subSize.fontSize,
+        fontSize: _inPipMode ? 14.0 : _subSize.fontSize,
         letterSpacing: 0.15,
         color: Colors.white,
         fontWeight: FontWeight.w500,
@@ -869,7 +949,7 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
         ],
       ),
       textAlign: TextAlign.center,
-      padding: const EdgeInsets.fromLTRB(28, 0, 28, 22),
+      padding: EdgeInsets.fromLTRB(28, 0, 28, _inPipMode ? 8 : 22),
     );
 
     return Focus(
@@ -884,52 +964,56 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
             Center(
               child: Video(
                 controller: _videoController,
+                fit: _aspectMode.boxFit,
                 controls: NoVideoControls,
                 subtitleViewConfiguration: subtitleConfig,
               ),
             ),
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: _toggleOsd,
-                onDoubleTapDown: (details) {
-                  if (_locked) return;
-                  final width = MediaQuery.sizeOf(context).width;
-                  if (details.localPosition.dx < width / 2) {
-                    _seekRelative(-10);
-                  } else {
-                    _seekRelative(10);
-                  }
-                },
-                onVerticalDragStart: (details) async {
-                  if (_locked) return;
-                  final width = MediaQuery.sizeOf(context).width;
-                  _draggingLeft = details.localPosition.dx < width / 2;
-                  _dragStartValue = _draggingLeft
-                      ? await bridge.getBrightness()
-                      : await bridge.getVolume();
-                },
-                onVerticalDragUpdate: (details) {
-                  if (_locked) return;
-                  final delta = -details.delta.dy / 220.0;
-                  _dragStartValue = (_dragStartValue + delta).clamp(0.0, 1.0);
-                  if (_draggingLeft) {
-                    bridge.setBrightness(_dragStartValue);
-                    _flashGesture(
-                      'Brightness ${(_dragStartValue * 100).round()}%',
-                    );
-                  } else {
-                    bridge.setVolume(_dragStartValue);
-                    _flashGesture('Volume ${(_dragStartValue * 100).round()}%');
-                  }
-                },
+            if (!_inPipMode)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: _toggleOsd,
+                  onDoubleTapDown: (details) {
+                    if (_locked) return;
+                    final width = MediaQuery.sizeOf(context).width;
+                    if (details.localPosition.dx < width / 2) {
+                      _seekRelative(-10);
+                    } else {
+                      _seekRelative(10);
+                    }
+                  },
+                  onVerticalDragStart: (details) async {
+                    if (_locked) return;
+                    final width = MediaQuery.sizeOf(context).width;
+                    _draggingLeft = details.localPosition.dx < width / 2;
+                    _dragStartValue = _draggingLeft
+                        ? await bridge.getBrightness()
+                        : await bridge.getVolume();
+                  },
+                  onVerticalDragUpdate: (details) {
+                    if (_locked) return;
+                    final delta = -details.delta.dy / 220.0;
+                    _dragStartValue = (_dragStartValue + delta).clamp(0.0, 1.0);
+                    if (_draggingLeft) {
+                      bridge.setBrightness(_dragStartValue);
+                      _flashGesture(
+                        'Brightness ${(_dragStartValue * 100).round()}%',
+                      );
+                    } else {
+                      bridge.setVolume(_dragStartValue);
+                      _flashGesture(
+                        'Volume ${(_dragStartValue * 100).round()}%',
+                      );
+                    }
+                  },
+                ),
               ),
-            ),
             if (_loading || _buffering)
               const Center(
                 child: CircularProgressIndicator(color: VeloxColors.accent),
               ),
-            if (_gestureFeedback != null)
+            if (_gestureFeedback != null && !_inPipMode)
               Center(
                 child: GlassBox(
                   borderRadius: 16,
@@ -943,6 +1027,20 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                ),
+              ),
+            // Feature #1: Floating Skip Intro button
+            if (introWin != null && !_inPipMode && !_locked && _error == null)
+              Positioned(
+                right: 24,
+                bottom: _osdVisible ? 118 : 36,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    _player.seek(introWin.end);
+                    _flashGesture('ข้าม Intro แล้ว');
+                  },
+                  icon: const Icon(Icons.skip_next_rounded),
+                  label: const Text('ข้าม Intro'),
                 ),
               ),
             if (_error != null)
@@ -978,7 +1076,7 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
                   ),
                 ),
               ),
-            if (_showNextCountdown)
+            if (_showNextCountdown && !_inPipMode)
               Positioned(
                 right: 24,
                 bottom: 92,
@@ -1017,7 +1115,7 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
                   ),
                 ),
               ),
-            if (_osdVisible && _error == null)
+            if (_osdVisible && !_inPipMode && _error == null)
               AnimatedOpacity(
                 opacity: _osdVisible ? 1.0 : 0.0,
                 duration: const Duration(milliseconds: 180),
@@ -1097,6 +1195,19 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
                                         ],
                                       ),
                                     ),
+                                    // Feature #6: Picture-in-Picture button
+                                    IconButton(
+                                      tooltip: 'Picture-in-Picture',
+                                      icon: const Icon(
+                                        Icons.picture_in_picture_alt_rounded,
+                                      ),
+                                      onPressed: () async {
+                                        final ok = await bridge.enterPip();
+                                        if (!ok && context.mounted) {
+                                          _flashGesture('อุปกรณ์ไม่รองรับ PiP');
+                                        }
+                                      },
+                                    ),
                                     IconButton(
                                       tooltip: 'Lock screen',
                                       icon: const Icon(Icons.lock_open_rounded),
@@ -1175,7 +1286,7 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
                                       ],
                                     ),
                                     Wrap(
-                                      spacing: 8,
+                                      spacing: 6,
                                       alignment: WrapAlignment.center,
                                       children: [
                                         TextButton.icon(
@@ -1194,6 +1305,29 @@ class _VideoPlayerScreenV3State extends ConsumerState<VideoPlayerScreenV3> {
                                           ),
                                           label: const Text('Subtitles'),
                                         ),
+                                        // Feature #3: Aspect Ratio toggle
+                                        TextButton.icon(
+                                          onPressed: () {
+                                            setState(() => _aspectMode =
+                                                _aspectMode.next);
+                                            _flashGesture(_aspectMode.label);
+                                            _showOsd();
+                                          },
+                                          icon: const Icon(
+                                            Icons.aspect_ratio_rounded,
+                                            size: 18,
+                                          ),
+                                          label: Text(_aspectMode.label),
+                                        ),
+                                        if (_chapters.isNotEmpty)
+                                          TextButton.icon(
+                                            onPressed: _openChaptersSheet,
+                                            icon: const Icon(
+                                              Icons.bookmarks_outlined,
+                                              size: 18,
+                                            ),
+                                            label: const Text('Chapters'),
+                                          ),
                                         if (!_currentArgs.isOffline)
                                           TextButton.icon(
                                             onPressed: _openQualitySheet,

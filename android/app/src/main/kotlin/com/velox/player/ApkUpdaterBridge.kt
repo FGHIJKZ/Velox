@@ -1,4 +1,4 @@
-package com.kinostream.kinostream
+package com.velox.player
 
 import android.app.Activity
 import android.content.Intent
@@ -130,7 +130,7 @@ class ApkUpdaterBridge(
                         connectTimeout = 15000
                         readTimeout = 60000
                         instanceFollowRedirects = true
-                        setRequestProperty("User-Agent", "Velox/1.0")
+                        setRequestProperty("User-Agent", "Velox/1.2")
                     }
                     val code = c.responseCode
                     if (code in 300..399) {

@@ -2,9 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme_v3.dart';
-import '../../core/api/media_server_api_v2.dart';
-import '../../core/models/media_item_v2.dart';
+import '../../app/theme_v4.dart';
+import '../../core/api/media_server_api_v4.dart';
+import '../../core/models/media_item_v4.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
