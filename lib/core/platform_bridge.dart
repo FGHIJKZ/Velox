@@ -1,0 +1,53 @@
+import 'package:flutter/services.dart';
+
+class PlatformBridge {
+  static const _channel = MethodChannel('com.kinostream/platform');
+
+  Future<bool> isAndroidTv() async {
+    try {
+      return await _channel.invokeMethod<bool>('isAndroidTv') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<String> getDeviceModel() async {
+    try {
+      return await _channel.invokeMethod<String>('getDeviceModel') ?? 'Android';
+    } catch (_) {
+      return 'Android';
+    }
+  }
+
+  Future<double> getBrightness() async {
+    try {
+      return await _channel.invokeMethod<double>('getBrightness') ?? 0.5;
+    } catch (_) {
+      return 0.5;
+    }
+  }
+
+  Future<void> setBrightness(double value) async {
+    try {
+      await _channel.invokeMethod<void>('setBrightness', {
+        'value': value.clamp(0.01, 1.0),
+      });
+    } catch (_) {}
+  }
+
+  Future<double> getVolume() async {
+    try {
+      return await _channel.invokeMethod<double>('getVolume') ?? 0.5;
+    } catch (_) {
+      return 0.5;
+    }
+  }
+
+  Future<void> setVolume(double value) async {
+    try {
+      await _channel.invokeMethod<void>('setVolume', {
+        'value': value.clamp(0.0, 1.0),
+      });
+    } catch (_) {}
+  }
+}

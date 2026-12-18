@@ -1,0 +1,517 @@
+import 'package:dio/dio.dart';
+
+import '../models/media_item.dart';
+import '../models/server_profile.dart';
+import 'dio_factory.dart';
+
+class ServerProbeResult {
+  const ServerProbeResult({
+    required this.baseUrl,
+    required this.apiPrefix,
+    required this.serverType,
+    required this.serverName,
+    required this.version,
+  });
+
+  final String baseUrl;
+  final String apiPrefix;
+  final ServerType serverType;
+  final String serverName;
+  final String version;
+}
+
+class AuthResult {
+  const AuthResult({
+    required this.accessToken,
+    required this.userId,
+    required this.username,
+  });
+
+  final String accessToken;
+  final String userId;
+  final String username;
+}
+
+class MediaServerApi {
+  MediaServerApi({
+    required this.server,
+    required this.token,
+    required this.deviceId,
+    required this.deviceName,
+    Dio? dio,
+  }) : _dio = dio ?? createServerDio(allowInsecureSsl: server.allowInsecureSsl);
+
+  final ServerProfile server;
+  final String token;
+  final String deviceId;
+  final String deviceName;
+  final Dio _dio;
+
+  String get _apiBase => server.apiBaseUrl;
+
+  Map<String, String> get authHeaders => buildAuthHeaders(
+        deviceId: deviceId,
+        deviceName: deviceName,
+        token: token,
+      );
+
+  static Map<String, String> buildAuthHeaders({
+    required String deviceId,
+    required String deviceName,
+    String? token,
+  }) {
+    final safeDevice = deviceName.replaceAll('"', '').trim();
+    final deviceLabel = safeDevice.isEmpty ? 'Android' : safeDevice;
+    final tokenPart =
+        (token != null && token.isNotEmpty) ? ', Token="$token"' : '';
+    final mediaBrowserHeader =
+        'MediaBrowser Client="Velox", Device="$deviceLabel", DeviceId="$deviceId", Version="1.0.0"$tokenPart';
+    return {
+      'Authorization': mediaBrowserHeader,
+      'X-Emby-Authorization': mediaBrowserHeader,
+      if (token != null && token.isNotEmpty) 'X-Emby-Token': token,
+    };
+  }
+
+  /// Probes a server URL and auto-detects Emby vs Jellyfin and whether `/emby` prefix is needed.
+  static Future<ServerProbeResult> probeServer(
+    String rawUrl, {
+    bool allowInsecureSsl = false,
+    Dio? dio,
+  }) async {
+    final normalized = normalizeServerUrl(rawUrl);
+    if (normalized.isEmpty) {
+      throw ArgumentError('Server URL cannot be empty');
+    }
+    final client = dio ?? createServerDio(allowInsecureSsl: allowInsecureSsl);
+
+    final candidates = <String>['', '/emby'];
+    Object? lastError;
+
+    for (final prefix in candidates) {
+      final url = '$normalized$prefix/System/Info/Public';
+      try {
+        final response = await client.get<dynamic>(url);
+        if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
+          final data = response.data as Map<String, dynamic>;
+          final productName = (data['ProductName'] as String?) ?? '';
+          final serverName =
+              (data['ServerName'] as String?) ?? Uri.parse(normalized).host;
+          final version = (data['Version'] as String?) ?? '';
+          final isEmby = productName.toLowerCase().contains('emby') ||
+              prefix == '/emby';
+          return ServerProbeResult(
+            baseUrl: normalized,
+            apiPrefix: prefix,
+            serverType: isEmby ? ServerType.emby : ServerType.jellyfin,
+            serverName: serverName,
+            version: version,
+          );
+        }
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    throw Exception('Cannot reach Emby/Jellyfin server at $normalized: $lastError');
+  }
+
+  static Future<AuthResult> authenticate({
+    required String baseUrl,
+    required String apiPrefix,
+    required String username,
+    required String password,
+    required String deviceId,
+    required String deviceName,
+    bool allowInsecureSsl = false,
+    Dio? dio,
+  }) async {
+    final client = dio ?? createServerDio(allowInsecureSsl: allowInsecureSsl);
+    final apiBase = apiPrefix.isEmpty ? baseUrl : '$baseUrl$apiPrefix';
+    final response = await client.post<Map<String, dynamic>>(
+      '$apiBase/Users/AuthenticateByName',
+      data: {'Username': username, 'Pw': password},
+      options: Options(
+        headers: buildAuthHeaders(deviceId: deviceId, deviceName: deviceName),
+      ),
+    );
+    final body = response.data;
+    if (body == null || body['AccessToken'] == null) {
+      throw Exception('Authentication failed: missing access token');
+    }
+    final user = (body['User'] as Map<String, dynamic>?) ?? const {};
+    return AuthResult(
+      accessToken: body['AccessToken'] as String,
+      userId: (user['Id'] as String?) ?? '',
+      username: (user['Name'] as String?) ?? username,
+    );
+  }
+
+  Options get _opts => Options(headers: authHeaders);
+
+  Future<List<MediaItem>> getViews() async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '$_apiBase/Users/${server.userId}/Views',
+      options: _opts,
+    );
+    return _parseItemsList(res.data);
+  }
+
+  Future<List<MediaItem>> getResumeItems({int limit = 20}) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '$_apiBase/Users/${server.userId}/Items/Resume',
+      queryParameters: {
+        'Limit': limit,
+        'Recursive': true,
+        'MediaTypes': 'Video',
+        'Fields': 'PrimaryImageAspectRatio,Overview,MediaSources,ParentId',
+        'ImageTypeLimit': 1,
+        'EnableImageTypes': 'Primary,Backdrop,Thumb',
+      },
+      options: _opts,
+    );
+    return _parseItemsList(res.data);
+  }
+
+  Future<List<MediaItem>> getNextUp({int limit = 20}) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '$_apiBase/Shows/NextUp',
+      queryParameters: {
+        'UserId': server.userId,
+        'Limit': limit,
+        'Fields': 'PrimaryImageAspectRatio,Overview,MediaSources',
+        'ImageTypeLimit': 1,
+        'EnableImageTypes': 'Primary,Backdrop,Thumb',
+      },
+      options: _opts,
+    );
+    return _parseItemsList(res.data);
+  }
+
+  Future<List<MediaItem>> getLatestItems(String parentId, {int limit = 20}) async {
+    final res = await _dio.get<dynamic>(
+      '$_apiBase/Users/${server.userId}/Items/Latest',
+      queryParameters: {
+        'ParentId': parentId,
+        'Limit': limit,
+        'Fields': 'PrimaryImageAspectRatio,Overview,MediaSources',
+        'ImageTypeLimit': 1,
+        'EnableImageTypes': 'Primary,Backdrop',
+      },
+      options: _opts,
+    );
+    if (res.data is List) {
+      return (res.data as List)
+          .whereType<Map<String, dynamic>>()
+          .map(MediaItem.fromJson)
+          .toList();
+    }
+    return _parseItemsList(res.data as Map<String, dynamic>?);
+  }
+
+  Future<List<MediaItem>> getLibraryItems({
+    required String parentId,
+    String? includeItemTypes,
+    String sortBy = 'DateCreated',
+    String sortOrder = 'Descending',
+    int startIndex = 0,
+    int limit = 60,
+  }) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '$_apiBase/Users/${server.userId}/Items',
+      queryParameters: {
+        'ParentId': parentId,
+        'Recursive': true,
+        if (includeItemTypes != null && includeItemTypes.isNotEmpty)
+          'IncludeItemTypes': includeItemTypes,
+        'SortBy': sortBy,
+        'SortOrder': sortOrder,
+        'StartIndex': startIndex,
+        'Limit': limit,
+        'Fields': 'PrimaryImageAspectRatio,Overview,ProductionYear,CommunityRating',
+      },
+      options: _opts,
+    );
+    return _parseItemsList(res.data);
+  }
+
+  Future<List<MediaItem>> searchItems(String query, {int limit = 40}) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return const [];
+    final res = await _dio.get<Map<String, dynamic>>(
+      '$_apiBase/Users/${server.userId}/Items',
+      queryParameters: {
+        'SearchTerm': trimmed,
+        'Recursive': true,
+        'IncludeItemTypes': 'Movie,Series,Episode',
+        'Limit': limit,
+        'Fields': 'PrimaryImageAspectRatio,Overview,ProductionYear,CommunityRating',
+      },
+      options: _opts,
+    );
+    return _parseItemsList(res.data);
+  }
+
+  Future<MediaItem> getItemDetail(String itemId) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '$_apiBase/Users/${server.userId}/Items/$itemId',
+      queryParameters: const {
+        'Fields': 'Overview,Genres,People,MediaSources,MediaStreams,Studios,Chapters',
+      },
+      options: _opts,
+    );
+    return MediaItem.fromJson(res.data ?? const {});
+  }
+
+  Future<List<MediaItem>> getSeasons(String seriesId) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '$_apiBase/Shows/$seriesId/Seasons',
+      queryParameters: {
+        'UserId': server.userId,
+        'Fields': 'ItemCounts,PrimaryImageAspectRatio,Overview',
+      },
+      options: _opts,
+    );
+    return _parseItemsList(res.data);
+  }
+
+  Future<List<MediaItem>> getEpisodes(String seriesId, {String? seasonId}) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '$_apiBase/Shows/$seriesId/Episodes',
+      queryParameters: {
+        'UserId': server.userId,
+        if (seasonId != null && seasonId.isNotEmpty) 'SeasonId': seasonId,
+        'Fields': 'Overview,MediaSources,MediaStreams,PrimaryImageAspectRatio',
+      },
+      options: _opts,
+    );
+    return _parseItemsList(res.data);
+  }
+
+  /// Requests PlaybackInfo with a libmpv-capable DeviceProfile supporting both
+  /// Direct Play (MKV/MP4/HEVC/AV1 + ASS/SRT/PGS) and HLS Transcoding fallback.
+  Future<PlaybackInfoResult> getPlaybackInfo(
+    String itemId, {
+    String? mediaSourceId,
+    int? maxStreamingBitrate,
+    int? audioStreamIndex,
+    int? subtitleStreamIndex,
+  }) async {
+    final isTranscodeForced = maxStreamingBitrate != null;
+    final payload = <String, dynamic>{
+      'UserId': server.userId,
+      if (mediaSourceId != null && mediaSourceId.isNotEmpty)
+        'MediaSourceId': mediaSourceId,
+      'MaxStreamingBitrate': ?maxStreamingBitrate,
+      'AudioStreamIndex': ?audioStreamIndex,
+      'SubtitleStreamIndex': ?subtitleStreamIndex,
+      'EnableDirectPlay': !isTranscodeForced,
+      'EnableDirectStream': !isTranscodeForced,
+      'EnableTranscoding': true,
+      'AutoOpenLiveStream': true,
+      'DeviceProfile': buildDeviceProfile(
+        maxStreamingBitrate: maxStreamingBitrate ?? 140000000,
+      ),
+    };
+
+    final res = await _dio.post<Map<String, dynamic>>(
+      '$_apiBase/Items/$itemId/PlaybackInfo',
+      queryParameters: {'UserId': server.userId},
+      data: payload,
+      options: _opts,
+    );
+    return PlaybackInfoResult.fromJson(res.data ?? const {});
+  }
+
+  static Map<String, dynamic> buildDeviceProfile({
+    required int maxStreamingBitrate,
+  }) {
+    return {
+      'Name': 'Velox libmpv',
+      'MaxStreamingBitrate': maxStreamingBitrate,
+      'MaxStaticBitrate': maxStreamingBitrate,
+      'DirectPlayProfiles': [
+        {
+          'Container': 'mkv,mp4,m4v,mov,webm,ts,m2ts,avi,flv',
+          'Type': 'Video',
+          'VideoCodec': 'h264,hevc,h265,av1,vp9,vp8,mpeg4,mpeg2video',
+          'AudioCodec': 'aac,mp3,ac3,eac3,dts,truehd,flac,opus,vorbis,pcm',
+        },
+      ],
+      'TranscodingProfiles': [
+        {
+          'Container': 'ts',
+          'Type': 'Video',
+          'VideoCodec': 'h264,hevc',
+          'AudioCodec': 'aac,mp3,ac3',
+          'Protocol': 'hls',
+          'Context': 'Streaming',
+          'MaxAudioChannels': '6',
+          'BreakOnNonKeyFrames': true,
+        },
+      ],
+      'SubtitleProfiles': [
+        {'Format': 'ass', 'Method': 'External'},
+        {'Format': 'ssa', 'Method': 'External'},
+        {'Format': 'srt', 'Method': 'External'},
+        {'Format': 'subrip', 'Method': 'External'},
+        {'Format': 'vtt', 'Method': 'External'},
+        {'Format': 'pgssub', 'Method': 'Embed'},
+        {'Format': 'dvdsub', 'Method': 'Embed'},
+      ],
+    };
+  }
+
+  String buildDirectStreamUrl(String itemId, String mediaSourceId) {
+    final encodedSource = Uri.encodeQueryComponent(mediaSourceId);
+    final encodedToken = Uri.encodeQueryComponent(token);
+    return '$_apiBase/Videos/$itemId/stream?Static=true&MediaSourceId=$encodedSource&api_key=$encodedToken';
+  }
+
+  String buildTranscodingUrl(String transcodingUrl) {
+    String resolved;
+    if (transcodingUrl.startsWith('http://') ||
+        transcodingUrl.startsWith('https://')) {
+      resolved = transcodingUrl;
+    } else if (transcodingUrl.startsWith('/emby/') &&
+        server.apiPrefix == '/emby') {
+      resolved = '${server.baseUrl}$transcodingUrl';
+    } else if (transcodingUrl.startsWith('/')) {
+      resolved = '$_apiBase$transcodingUrl';
+    } else {
+      resolved = '$_apiBase/$transcodingUrl';
+    }
+
+    final uri = Uri.parse(resolved);
+    if (uri.queryParameters.containsKey('api_key') ||
+        uri.queryParameters.containsKey('ApiKey')) {
+      return resolved;
+    }
+    final sep = resolved.contains('?') ? '&' : '?';
+    return '$resolved${sep}api_key=${Uri.encodeQueryComponent(token)}';
+  }
+
+  String buildExternalSubtitleUrl(
+    String itemId,
+    String mediaSourceId,
+    MediaStream stream,
+  ) {
+    if (stream.deliveryUrl != null && stream.deliveryUrl!.isNotEmpty) {
+      return buildTranscodingUrl(stream.deliveryUrl!);
+    }
+    final codec = (stream.codec ?? 'srt').toLowerCase();
+    final ext = codec == 'subrip' ? 'srt' : codec;
+    final encodedToken = Uri.encodeQueryComponent(token);
+    return '$_apiBase/Videos/$itemId/$mediaSourceId/Subtitles/${stream.index}/0/Stream.$ext?api_key=$encodedToken';
+  }
+
+  String buildImageUrl(
+    String itemId, {
+    String type = 'Primary',
+    String? tag,
+    int maxWidth = 480,
+  }) {
+    final query = <String, String>{
+      'maxWidth': '$maxWidth',
+      'quality': '90',
+      if (tag != null && tag.isNotEmpty) 'tag': tag,
+    };
+    final qs = query.entries
+        .map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}')
+        .join('&');
+    return '$_apiBase/Items/$itemId/Images/$type?$qs';
+  }
+
+  Future<void> reportPlaybackStart({
+    required String itemId,
+    required String mediaSourceId,
+    required String playSessionId,
+    required int positionTicks,
+    required bool isTranscoding,
+  }) async {
+    try {
+      await _dio.post<void>(
+        '$_apiBase/Sessions/Playing',
+        data: {
+          'ItemId': itemId,
+          'MediaSourceId': mediaSourceId,
+          'PlaySessionId': playSessionId,
+          'PositionTicks': positionTicks,
+          'PlayMethod': isTranscoding ? 'Transcode' : 'DirectStream',
+          'CanSeek': true,
+          'IsPaused': false,
+        },
+        options: _opts,
+      );
+    } catch (_) {
+      // Best-effort reporting should never crash playback.
+    }
+  }
+
+  Future<void> reportPlaybackProgress({
+    required String itemId,
+    required String mediaSourceId,
+    required String playSessionId,
+    required int positionTicks,
+    required bool isPaused,
+    required bool isTranscoding,
+  }) async {
+    try {
+      await _dio.post<void>(
+        '$_apiBase/Sessions/Playing/Progress',
+        data: {
+          'ItemId': itemId,
+          'MediaSourceId': mediaSourceId,
+          'PlaySessionId': playSessionId,
+          'PositionTicks': positionTicks,
+          'PlayMethod': isTranscoding ? 'Transcode' : 'DirectStream',
+          'CanSeek': true,
+          'IsPaused': isPaused,
+        },
+        options: _opts,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> reportPlaybackStopped({
+    required String itemId,
+    required String mediaSourceId,
+    required String playSessionId,
+    required int positionTicks,
+  }) async {
+    try {
+      await _dio.post<void>(
+        '$_apiBase/Sessions/Playing/Stopped',
+        data: {
+          'ItemId': itemId,
+          'MediaSourceId': mediaSourceId,
+          'PlaySessionId': playSessionId,
+          'PositionTicks': positionTicks,
+        },
+        options: _opts,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> stopActiveEncodings(String playSessionId) async {
+    if (playSessionId.isEmpty) return;
+    try {
+      await _dio.delete<void>(
+        '$_apiBase/Videos/ActiveEncodings',
+        queryParameters: {
+          'deviceId': deviceId,
+          'playSessionId': playSessionId,
+        },
+        options: _opts,
+      );
+    } catch (_) {}
+  }
+
+  List<MediaItem> _parseItemsList(Map<String, dynamic>? body) {
+    if (body == null) return const [];
+    final items = (body['Items'] as List?) ?? const [];
+    return items
+        .whereType<Map<String, dynamic>>()
+        .map(MediaItem.fromJson)
+        .toList();
+  }
+}

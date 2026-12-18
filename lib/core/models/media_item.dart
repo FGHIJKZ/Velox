@@ -1,0 +1,366 @@
+const int kTicksPerSecond = 10000000;
+
+enum QualityPreset {
+  autoDirect(label: 'Auto (Direct Play)', maxBitrate: null),
+  p1080High(label: '1080p • 20 Mbps', maxBitrate: 20000000),
+  p1080Mid(label: '1080p • 8 Mbps', maxBitrate: 8000000),
+  p720(label: '720p • 4 Mbps', maxBitrate: 4000000),
+  p480(label: '480p • 1.5 Mbps', maxBitrate: 1500000);
+
+  const QualityPreset({required this.label, required this.maxBitrate});
+
+  final String label;
+  final int? maxBitrate;
+
+  bool get isDirect => maxBitrate == null;
+}
+
+class MediaStream {
+  const MediaStream({
+    required this.index,
+    required this.type,
+    this.codec,
+    this.language,
+    this.displayTitle,
+    this.title,
+    this.isDefault = false,
+    this.isForced = false,
+    this.isExternal = false,
+    this.width,
+    this.height,
+    this.channels,
+    this.deliveryUrl,
+  });
+
+  final int index;
+  final String type; // Video, Audio, Subtitle
+  final String? codec;
+  final String? language;
+  final String? displayTitle;
+  final String? title;
+  final bool isDefault;
+  final bool isForced;
+  final bool isExternal;
+  final int? width;
+  final int? height;
+  final int? channels;
+  final String? deliveryUrl;
+
+  String get label {
+    if (displayTitle != null && displayTitle!.trim().isNotEmpty) {
+      return displayTitle!.trim();
+    }
+    final parts = <String>[
+      if (title != null && title!.isNotEmpty) title!,
+      if (language != null && language!.isNotEmpty) language!.toUpperCase(),
+      if (codec != null && codec!.isNotEmpty) codec!.toUpperCase(),
+      if (isExternal) 'EXT',
+    ];
+    return parts.isEmpty ? 'Track #$index' : parts.join(' • ');
+  }
+
+  factory MediaStream.fromJson(Map<String, dynamic> json) {
+    return MediaStream(
+      index: (json['Index'] as num?)?.toInt() ?? 0,
+      type: (json['Type'] as String?) ?? '',
+      codec: json['Codec'] as String?,
+      language: json['Language'] as String?,
+      displayTitle: json['DisplayTitle'] as String?,
+      title: json['Title'] as String?,
+      isDefault: (json['IsDefault'] as bool?) ?? false,
+      isForced: (json['IsForced'] as bool?) ?? false,
+      isExternal: (json['IsExternal'] as bool?) ?? false,
+      width: (json['Width'] as num?)?.toInt(),
+      height: (json['Height'] as num?)?.toInt(),
+      channels: (json['Channels'] as num?)?.toInt(),
+      deliveryUrl: json['DeliveryUrl'] as String?,
+    );
+  }
+}
+
+class MediaSource {
+  const MediaSource({
+    required this.id,
+    required this.name,
+    this.container,
+    this.sizeBytes,
+    this.bitrate,
+    this.supportsDirectStream = true,
+    this.supportsDirectPlay = true,
+    this.supportsTranscoding = true,
+    this.transcodingUrl,
+    this.streams = const [],
+  });
+
+  final String id;
+  final String name;
+  final String? container;
+  final int? sizeBytes;
+  final int? bitrate;
+  final bool supportsDirectStream;
+  final bool supportsDirectPlay;
+  final bool supportsTranscoding;
+  final String? transcodingUrl;
+  final List<MediaStream> streams;
+
+  List<MediaStream> get videoStreams =>
+      streams.where((s) => s.type == 'Video').toList();
+  List<MediaStream> get audioStreams =>
+      streams.where((s) => s.type == 'Audio').toList();
+  List<MediaStream> get subtitleStreams =>
+      streams.where((s) => s.type == 'Subtitle').toList();
+  List<MediaStream> get externalSubtitles =>
+      subtitleStreams.where((s) => s.isExternal).toList();
+
+  String get resolutionLabel {
+    final v = videoStreams.firstOrNull;
+    if (v == null || v.height == null) return container?.toUpperCase() ?? 'Video';
+    final h = v.height!;
+    final res = h >= 2000
+        ? '4K'
+        : h >= 1000
+            ? '1080p'
+            : h >= 700
+                ? '720p'
+                : '${h}p';
+    final codec = v.codec?.toUpperCase();
+    return codec == null ? res : '$res • $codec';
+  }
+
+  String get sizeLabel {
+    final bytes = sizeBytes;
+    if (bytes == null || bytes <= 0) return '';
+    final gb = bytes / (1024 * 1024 * 1024);
+    if (gb >= 1) return '${gb.toStringAsFixed(2)} GB';
+    final mb = bytes / (1024 * 1024);
+    return '${mb.toStringAsFixed(0)} MB';
+  }
+
+  factory MediaSource.fromJson(Map<String, dynamic> json) {
+    final rawStreams = (json['MediaStreams'] as List?) ?? const [];
+    return MediaSource(
+      id: (json['Id'] as String?) ?? '',
+      name: (json['Name'] as String?) ?? 'Default',
+      container: json['Container'] as String?,
+      sizeBytes: (json['Size'] as num?)?.toInt(),
+      bitrate: (json['Bitrate'] as num?)?.toInt(),
+      supportsDirectStream: (json['SupportsDirectStream'] as bool?) ?? true,
+      supportsDirectPlay: (json['SupportsDirectPlay'] as bool?) ?? true,
+      supportsTranscoding: (json['SupportsTranscoding'] as bool?) ?? true,
+      transcodingUrl: json['TranscodingUrl'] as String?,
+      streams: rawStreams
+          .whereType<Map<String, dynamic>>()
+          .map(MediaStream.fromJson)
+          .toList(),
+    );
+  }
+}
+
+class PlaybackInfoResult {
+  const PlaybackInfoResult({
+    required this.playSessionId,
+    required this.mediaSources,
+  });
+
+  final String playSessionId;
+  final List<MediaSource> mediaSources;
+
+  factory PlaybackInfoResult.fromJson(Map<String, dynamic> json) {
+    final sources = (json['MediaSources'] as List?) ?? const [];
+    return PlaybackInfoResult(
+      playSessionId: (json['PlaySessionId'] as String?) ?? '',
+      mediaSources: sources
+          .whereType<Map<String, dynamic>>()
+          .map(MediaSource.fromJson)
+          .toList(),
+    );
+  }
+}
+
+class PersonCredit {
+  const PersonCredit({
+    required this.id,
+    required this.name,
+    this.role,
+    this.type,
+    this.primaryImageTag,
+  });
+
+  final String id;
+  final String name;
+  final String? role;
+  final String? type;
+  final String? primaryImageTag;
+
+  factory PersonCredit.fromJson(Map<String, dynamic> json) {
+    return PersonCredit(
+      id: (json['Id'] as String?) ?? '',
+      name: (json['Name'] as String?) ?? '',
+      role: json['Role'] as String?,
+      type: json['Type'] as String?,
+      primaryImageTag: json['PrimaryImageTag'] as String?,
+    );
+  }
+}
+
+class MediaItem {
+  const MediaItem({
+    required this.id,
+    required this.name,
+    required this.type,
+    this.overview,
+    this.productionYear,
+    this.communityRating,
+    this.officialRating,
+    this.runtimeTicks,
+    this.playbackPositionTicks = 0,
+    this.played = false,
+    this.playedPercentage,
+    this.seriesId,
+    this.seriesName,
+    this.seasonId,
+    this.parentIndexNumber,
+    this.indexNumber,
+    this.primaryImageTag,
+    this.backdropImageTag,
+    this.parentBackdropItemId,
+    this.parentBackdropImageTag,
+    this.collectionType,
+    this.genres = const [],
+    this.people = const [],
+    this.mediaSources = const [],
+  });
+
+  final String id;
+  final String name;
+  final String type; // Movie, Series, Season, Episode, CollectionFolder, etc.
+  final String? overview;
+  final int? productionYear;
+  final double? communityRating;
+  final String? officialRating;
+  final int? runtimeTicks;
+  final int playbackPositionTicks;
+  final bool played;
+  final double? playedPercentage;
+  final String? seriesId;
+  final String? seriesName;
+  final String? seasonId;
+  final int? parentIndexNumber; // Season number
+  final int? indexNumber; // Episode number
+  final String? primaryImageTag;
+  final String? backdropImageTag;
+  final String? parentBackdropItemId;
+  final String? parentBackdropImageTag;
+  final String? collectionType;
+  final List<String> genres;
+  final List<PersonCredit> people;
+  final List<MediaSource> mediaSources;
+
+  bool get isPlayable => type == 'Movie' || type == 'Episode' || type == 'Video';
+  bool get isSeries => type == 'Series';
+  bool get isEpisode => type == 'Episode';
+
+  Duration get runtime =>
+      Duration(microseconds: ((runtimeTicks ?? 0) / 10).round());
+
+  Duration get resumePosition =>
+      Duration(microseconds: (playbackPositionTicks / 10).round());
+
+  double get progressFraction {
+    if (playedPercentage != null) {
+      return (playedPercentage! / 100.0).clamp(0.0, 1.0);
+    }
+    if (runtimeTicks == null || runtimeTicks! <= 0 || playbackPositionTicks <= 0) {
+      return 0.0;
+    }
+    return (playbackPositionTicks / runtimeTicks!).clamp(0.0, 1.0);
+  }
+
+  String get episodeCode {
+    if (!isEpisode) return '';
+    final s = parentIndexNumber != null
+        ? 'S${parentIndexNumber!.toString().padLeft(2, '0')}'
+        : '';
+    final e = indexNumber != null
+        ? 'E${indexNumber!.toString().padLeft(2, '0')}'
+        : '';
+    return '$s$e';
+  }
+
+  String get displaySubtitle {
+    if (isEpisode) {
+      final code = episodeCode;
+      if (seriesName != null && seriesName!.isNotEmpty) {
+        return code.isEmpty ? seriesName! : '$seriesName • $code';
+      }
+      return code;
+    }
+    final parts = <String>[
+      if (productionYear != null) '$productionYear',
+      if (runtimeTicks != null && runtimeTicks! > 0) _formatDuration(runtime),
+      if (communityRating != null) '★ ${communityRating!.toStringAsFixed(1)}',
+    ];
+    return parts.join(' • ');
+  }
+
+  String get backdropItemId =>
+      backdropImageTag != null ? id : (parentBackdropItemId ?? id);
+
+  String? get effectiveBackdropTag =>
+      backdropImageTag ?? parentBackdropImageTag;
+
+  factory MediaItem.fromJson(Map<String, dynamic> json) {
+    final userData = (json['UserData'] as Map<String, dynamic>?) ?? const {};
+    final imageTags = (json['ImageTags'] as Map<String, dynamic>?) ?? const {};
+    final backdropTags = (json['BackdropImageTags'] as List?) ?? const [];
+    final parentBackdropTags =
+        (json['ParentBackdropImageTags'] as List?) ?? const [];
+    final rawGenres = (json['Genres'] as List?) ?? const [];
+    final rawPeople = (json['People'] as List?) ?? const [];
+    final rawSources = (json['MediaSources'] as List?) ?? const [];
+
+    return MediaItem(
+      id: (json['Id'] as String?) ?? '',
+      name: (json['Name'] as String?) ?? 'Untitled',
+      type: (json['Type'] as String?) ?? '',
+      overview: json['Overview'] as String?,
+      productionYear: (json['ProductionYear'] as num?)?.toInt(),
+      communityRating: (json['CommunityRating'] as num?)?.toDouble(),
+      officialRating: json['OfficialRating'] as String?,
+      runtimeTicks: (json['RunTimeTicks'] as num?)?.toInt(),
+      playbackPositionTicks:
+          (userData['PlaybackPositionTicks'] as num?)?.toInt() ?? 0,
+      played: (userData['Played'] as bool?) ?? false,
+      playedPercentage: (userData['PlayedPercentage'] as num?)?.toDouble(),
+      seriesId: json['SeriesId'] as String?,
+      seriesName: json['SeriesName'] as String?,
+      seasonId: json['SeasonId'] as String?,
+      parentIndexNumber: (json['ParentIndexNumber'] as num?)?.toInt(),
+      indexNumber: (json['IndexNumber'] as num?)?.toInt(),
+      primaryImageTag: imageTags['Primary'] as String?,
+      backdropImageTag:
+          backdropTags.isNotEmpty ? backdropTags.first as String? : null,
+      parentBackdropItemId: json['ParentBackdropItemId'] as String?,
+      parentBackdropImageTag: parentBackdropTags.isNotEmpty
+          ? parentBackdropTags.first as String?
+          : null,
+      collectionType: json['CollectionType'] as String?,
+      genres: rawGenres.whereType<String>().toList(),
+      people: rawPeople
+          .whereType<Map<String, dynamic>>()
+          .map(PersonCredit.fromJson)
+          .toList(),
+      mediaSources: rawSources
+          .whereType<Map<String, dynamic>>()
+          .map(MediaSource.fromJson)
+          .toList(),
+    );
+  }
+}
+
+String _formatDuration(Duration d) {
+  final h = d.inHours;
+  final m = d.inMinutes.remainder(60);
+  if (h > 0) return '${h}h ${m}m';
+  return '${m}m';
+}

@@ -1,0 +1,1179 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+
+import '../../app/theme.dart';
+import '../../core/api/media_server_api.dart';
+import '../../core/models/download_task.dart';
+import '../../core/models/media_item.dart';
+import '../../core/providers.dart';
+import '../downloads/download_controller.dart';
+import 'player_args.dart';
+
+class VideoPlayerScreen extends ConsumerStatefulWidget {
+  const VideoPlayerScreen({super.key, required this.args});
+
+  final PlayerArgs args;
+
+  @override
+  ConsumerState<VideoPlayerScreen> createState() => _VideoPlayerScreenState();
+}
+
+class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
+  late final Player _player;
+  late final VideoController _videoController;
+
+  late PlayerArgs _currentArgs;
+  MediaServerApi? _api;
+  MediaSource? _activeSource;
+  String _playSessionId = '';
+  QualityPreset _quality = QualityPreset.autoDirect;
+  bool _isTranscoding = false;
+  bool _triedHlsFallback = false;
+
+  bool _loading = true;
+  String? _error;
+  bool _osdVisible = true;
+  bool _locked = false;
+  Timer? _osdTimer;
+  Timer? _progressTimer;
+
+  Duration _position = Duration.zero;
+  Duration _duration = Duration.zero;
+  bool _playing = false;
+  bool _buffering = false;
+  double _playbackRate = 1.0;
+  bool _initialSeekDone = false;
+  Duration? _pendingSeek;
+
+  String? _gestureFeedback;
+  Timer? _gestureTimer;
+  double _dragStartValue = 0.5;
+  bool _draggingLeft = true;
+
+  // Next episode countdown
+  bool _showNextCountdown = false;
+  int _countdownSeconds = 10;
+  Timer? _countdownTimer;
+
+  final List<StreamSubscription<dynamic>> _subs = [];
+  final FocusNode _keyboardFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _currentArgs = widget.args;
+    _player = Player(
+      configuration: const PlayerConfiguration(
+        bufferSize: 32 * 1024 * 1024,
+      ),
+    );
+    _videoController = VideoController(_player);
+
+    _enterFullscreen();
+    _bindPlayerStreams();
+    _initPlayback();
+  }
+
+  Future<void> _enterFullscreen() async {
+    await WakelockPlus.enable();
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    await SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+  }
+
+  Future<void> _exitFullscreen() async {
+    await WakelockPlus.disable();
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+  }
+
+  void _bindPlayerStreams() {
+    _subs.add(_player.stream.position.listen((pos) {
+      if (mounted) setState(() => _position = pos);
+    }));
+    _subs.add(_player.stream.duration.listen((dur) {
+      if (!mounted) return;
+      setState(() => _duration = dur);
+      if (!_initialSeekDone && dur > Duration.zero && _pendingSeek != null) {
+        _initialSeekDone = true;
+        final target = _pendingSeek!;
+        _pendingSeek = null;
+        if (target > const Duration(seconds: 3) &&
+            target.inMilliseconds < (dur.inMilliseconds * 0.95)) {
+          _player.seek(target);
+        }
+      }
+    }));
+    _subs.add(_player.stream.playing.listen((p) {
+      if (mounted) setState(() => _playing = p);
+      _reportOnlineProgress();
+    }));
+    _subs.add(_player.stream.buffering.listen((b) {
+      if (mounted) setState(() => _buffering = b);
+    }));
+    _subs.add(_player.stream.completed.listen((done) {
+      if (done && _hasNextEpisode) {
+        _startNextEpisodeCountdown();
+      }
+    }));
+    _subs.add(_player.stream.error.listen((err) {
+      if (err.isEmpty) return;
+      if (!_currentArgs.isOffline && !_isTranscoding && !_triedHlsFallback) {
+        _triedHlsFallback = true;
+        _fallbackToHls();
+      } else if (mounted) {
+        setState(() => _error = 'Playback error: $err');
+      }
+    }));
+  }
+
+  Future<void> _configureMpvProperties({required bool allowInsecureSsl}) async {
+    final platform = _player.platform;
+    if (platform is NativePlayer) {
+      await platform.setProperty('hwdec', 'auto-safe');
+      await platform.setProperty('sub-ass', 'yes');
+      await platform.setProperty('tls-verify', allowInsecureSsl ? 'no' : 'yes');
+    }
+  }
+
+  Future<void> _initPlayback({Duration? resumeOverride}) async {
+    _cancelCountdown();
+    setState(() {
+      _loading = true;
+      _error = null;
+      _initialSeekDone = false;
+    });
+
+    try {
+      if (_currentArgs.isOffline) {
+        final task = _currentArgs.offlineTask!;
+        await _configureMpvProperties(allowInsecureSsl: false);
+        _pendingSeek = resumeOverride ??
+            (_currentArgs.startFromBeginning
+                ? null
+                : Duration(
+                    microseconds: (task.resumePositionTicks / 10).round(),
+                  ));
+        await _player.open(Media(task.localVideoPath));
+        _startProgressTimer();
+      } else {
+        final api = await ref.read(activeApiProvider.future);
+        if (api == null) throw Exception('No active server connected.');
+        _api = api;
+        await _configureMpvProperties(
+          allowInsecureSsl: api.server.allowInsecureSsl,
+        );
+        await _openOnlineStream(
+          quality: _quality,
+          resumeOverride: resumeOverride,
+        );
+        _startProgressTimer();
+      }
+
+      if (mounted) {
+        setState(() => _loading = false);
+        _showOsd();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = e.toString().replaceFirst('Exception: ', '');
+        });
+      }
+    }
+  }
+
+  Future<void> _openOnlineStream({
+    required QualityPreset quality,
+    Duration? resumeOverride,
+  }) async {
+    final api = _api!;
+    final item = _currentArgs.item!;
+
+    if (_playSessionId.isNotEmpty && _isTranscoding) {
+      await api.stopActiveEncodings(_playSessionId);
+    }
+
+    final info = await api.getPlaybackInfo(
+      item.id,
+      mediaSourceId: _currentArgs.mediaSourceId,
+      maxStreamingBitrate: quality.maxBitrate,
+    );
+
+    final source = info.mediaSources
+            .where((s) => s.id == _currentArgs.mediaSourceId)
+            .firstOrNull ??
+        info.mediaSources.firstOrNull ??
+        MediaSource(id: item.id, name: item.name);
+
+    _activeSource = source;
+    _playSessionId = info.playSessionId;
+    _quality = quality;
+
+    final canDirect = quality.isDirect && source.supportsDirectStream;
+    String streamUrl;
+    if (canDirect) {
+      _isTranscoding = false;
+      streamUrl = api.buildDirectStreamUrl(item.id, source.id);
+    } else if (source.transcodingUrl != null &&
+        source.transcodingUrl!.isNotEmpty) {
+      _isTranscoding = true;
+      streamUrl = api.buildTranscodingUrl(source.transcodingUrl!);
+    } else {
+      _isTranscoding = false;
+      streamUrl = api.buildDirectStreamUrl(item.id, source.id);
+    }
+
+    _pendingSeek = resumeOverride ??
+        (_currentArgs.startFromBeginning ? null : item.resumePosition);
+
+    await _player.open(
+      Media(streamUrl, httpHeaders: api.authHeaders),
+    );
+
+    await api.reportPlaybackStart(
+      itemId: item.id,
+      mediaSourceId: source.id,
+      playSessionId: _playSessionId,
+      positionTicks: (_pendingSeek?.inMicroseconds ?? 0) * 10,
+      isTranscoding: _isTranscoding,
+    );
+  }
+
+  Future<void> _fallbackToHls() async {
+    if (_api == null || _currentArgs.item == null) return;
+    final pos = _position;
+    try {
+      await _openOnlineStream(
+        quality: QualityPreset.p1080High,
+        resumeOverride: pos,
+      );
+      _flashGesture('Switched to HLS Transcoding');
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Direct Play & HLS failed: $e');
+    }
+  }
+
+  Future<void> _switchQuality(QualityPreset preset) async {
+    if (_currentArgs.isOffline || _api == null) return;
+    final pos = _position;
+    setState(() => _loading = true);
+    try {
+      _initialSeekDone = false;
+      await _openOnlineStream(quality: preset, resumeOverride: pos);
+      if (mounted) {
+        setState(() => _loading = false);
+        _flashGesture(preset.label);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'Failed to switch quality: $e';
+        });
+      }
+    }
+  }
+
+  void _startProgressTimer() {
+    _progressTimer?.cancel();
+    final interval = _currentArgs.isOffline
+        ? const Duration(seconds: 10)
+        : const Duration(seconds: 15);
+    _progressTimer = Timer.periodic(interval, (_) {
+      if (_currentArgs.isOffline) {
+        _saveOfflineProgress();
+      } else {
+        _reportOnlineProgress();
+      }
+    });
+  }
+
+  void _reportOnlineProgress() {
+    if (_currentArgs.isOffline || _api == null || _activeSource == null) return;
+    final item = _currentArgs.item!;
+    _api!.reportPlaybackProgress(
+      itemId: item.id,
+      mediaSourceId: _activeSource!.id,
+      playSessionId: _playSessionId,
+      positionTicks: _position.inMicroseconds * 10,
+      isPaused: !_playing,
+      isTranscoding: _isTranscoding,
+    );
+  }
+
+  void _saveOfflineProgress() {
+    final task = _currentArgs.offlineTask;
+    if (task == null) return;
+    ref.read(downloadControllerProvider.notifier).updateOfflineResume(
+          task.id,
+          _position.inMicroseconds * 10,
+        );
+  }
+
+  // --- Series Continuity ---
+
+  MediaItem? get _nextOnlineEpisode {
+    final cur = _currentArgs.item;
+    if (cur == null || _currentArgs.episodeQueue.isEmpty) return null;
+    final idx = _currentArgs.episodeQueue.indexWhere((e) => e.id == cur.id);
+    if (idx < 0 || idx + 1 >= _currentArgs.episodeQueue.length) return null;
+    return _currentArgs.episodeQueue[idx + 1];
+  }
+
+  DownloadTask? get _nextOfflineEpisode {
+    final cur = _currentArgs.offlineTask;
+    if (cur == null || _currentArgs.offlineQueue.isEmpty) return null;
+    final idx = _currentArgs.offlineQueue.indexWhere((t) => t.id == cur.id);
+    if (idx < 0 || idx + 1 >= _currentArgs.offlineQueue.length) return null;
+    return _currentArgs.offlineQueue[idx + 1];
+  }
+
+  bool get _hasNextEpisode =>
+      _nextOnlineEpisode != null || _nextOfflineEpisode != null;
+
+  void _startNextEpisodeCountdown() {
+    if (!mounted) return;
+    _countdownTimer?.cancel();
+    setState(() {
+      _showNextCountdown = true;
+      _countdownSeconds = 10;
+    });
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_countdownSeconds <= 1) {
+        t.cancel();
+        _playNextEpisode();
+      } else {
+        setState(() => _countdownSeconds--);
+      }
+    });
+  }
+
+  void _cancelCountdown() {
+    _countdownTimer?.cancel();
+    if (_showNextCountdown && mounted) {
+      setState(() => _showNextCountdown = false);
+    }
+  }
+
+  Future<void> _playNextEpisode() async {
+    _cancelCountdown();
+    if (_currentArgs.isOffline) {
+      final next = _nextOfflineEpisode;
+      if (next == null) return;
+      _saveOfflineProgress();
+      _currentArgs = PlayerArgs.offline(
+        task: next,
+        offlineQueue: _currentArgs.offlineQueue,
+        startFromBeginning: true,
+      );
+      await _initPlayback();
+    } else {
+      final next = _nextOnlineEpisode;
+      if (next == null) return;
+      await _stopOnlineSession();
+      _currentArgs = PlayerArgs.online(
+        item: next,
+        episodeQueue: _currentArgs.episodeQueue,
+        startFromBeginning: true,
+      );
+      _triedHlsFallback = false;
+      await _initPlayback();
+    }
+  }
+
+  Future<void> _stopOnlineSession() async {
+    if (_currentArgs.isOffline || _api == null || _activeSource == null) return;
+    final item = _currentArgs.item!;
+    await _api!.reportPlaybackStopped(
+      itemId: item.id,
+      mediaSourceId: _activeSource!.id,
+      playSessionId: _playSessionId,
+      positionTicks: _position.inMicroseconds * 10,
+    );
+    if (_isTranscoding && _playSessionId.isNotEmpty) {
+      await _api!.stopActiveEncodings(_playSessionId);
+    }
+  }
+
+  // --- Controls & Gestures ---
+
+  void _showOsd() {
+    _osdTimer?.cancel();
+    if (!_osdVisible && mounted) setState(() => _osdVisible = true);
+    _osdTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted && _playing && !_locked) {
+        setState(() => _osdVisible = false);
+      }
+    });
+  }
+
+  void _toggleOsd() {
+    if (_osdVisible) {
+      _osdTimer?.cancel();
+      setState(() => _osdVisible = false);
+    } else {
+      _showOsd();
+    }
+  }
+
+  void _flashGesture(String text) {
+    _gestureTimer?.cancel();
+    if (mounted) setState(() => _gestureFeedback = text);
+    _gestureTimer = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _gestureFeedback = null);
+    });
+  }
+
+  void _seekRelative(int seconds) {
+    final targetMs = (_position.inMilliseconds + seconds * 1000)
+        .clamp(0, _duration.inMilliseconds > 0 ? _duration.inMilliseconds : 1 << 30);
+    _player.seek(Duration(milliseconds: targetMs));
+    _flashGesture(seconds > 0 ? '+${seconds}s' : '${seconds}s');
+    _showOsd();
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+
+    if (key == LogicalKeyboardKey.escape ||
+        key == LogicalKeyboardKey.goBack) {
+      if (_showNextCountdown) {
+        _cancelCountdown();
+        return KeyEventResult.handled;
+      }
+      if (_osdVisible) {
+        setState(() => _osdVisible = false);
+        return KeyEventResult.handled;
+      }
+      Navigator.of(context).maybePop();
+      return KeyEventResult.handled;
+    }
+
+    if (_locked) return KeyEventResult.handled;
+
+    if (key == LogicalKeyboardKey.select ||
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.space ||
+        key == LogicalKeyboardKey.mediaPlayPause) {
+      _player.playOrPause();
+      _showOsd();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.mediaRewind) {
+      _seekRelative(-10);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowRight ||
+        key == LogicalKeyboardKey.mediaFastForward) {
+      _seekRelative(10);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.arrowDown) {
+      _showOsd();
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  // --- Track / Quality / Speed Sheets ---
+
+  void _openAudioSheet() {
+    final tracks = _player.state.tracks.audio
+        .where((t) => t.id != 'auto' && t.id != 'no')
+        .toList();
+    final current = _player.state.track.audio;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: KinoColors.surface,
+      builder: (ctx) => ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        children: [
+          const ListTile(
+            title: Text(
+              'Audio Track',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          if (tracks.isEmpty)
+            const ListTile(title: Text('Default audio track')),
+          for (final t in tracks)
+            ListTile(
+              leading: Icon(
+                t.id == current.id
+                    ? Icons.check_circle_rounded
+                    : Icons.audiotrack_rounded,
+                color: t.id == current.id
+                    ? KinoColors.accent
+                    : KinoColors.mutedForeground,
+              ),
+              title: Text(
+                [
+                  if (t.title != null && t.title!.isNotEmpty) t.title!,
+                  if (t.language != null && t.language!.isNotEmpty)
+                    t.language!.toUpperCase(),
+                  if (t.codec != null && t.codec!.isNotEmpty)
+                    t.codec!.toUpperCase(),
+                ].join(' • ').ifEmpty('Audio #${t.id}'),
+              ),
+              onTap: () {
+                _player.setAudioTrack(t);
+                Navigator.pop(ctx);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _openSubtitleSheet() {
+    final embedded = _player.state.tracks.subtitle
+        .where((t) => t.id != 'auto' && t.id != 'no')
+        .toList();
+    final current = _player.state.track.subtitle;
+    final externalOnline = _currentArgs.isOffline
+        ? const <MediaStream>[]
+        : (_activeSource?.externalSubtitles ?? const <MediaStream>[]);
+    final externalOffline = _currentArgs.isOffline
+        ? (_currentArgs.offlineTask?.subtitles ?? const <DownloadedSubtitle>[])
+        : const <DownloadedSubtitle>[];
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: KinoColors.surface,
+      builder: (ctx) => ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        children: [
+          const ListTile(
+            title: Text(
+              'Subtitles (ASS / SRT / PGS)',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          ListTile(
+            leading: Icon(
+              current.id == 'no'
+                  ? Icons.check_circle_rounded
+                  : Icons.subtitles_off_outlined,
+              color: current.id == 'no'
+                  ? KinoColors.accent
+                  : KinoColors.mutedForeground,
+            ),
+            title: const Text('Off'),
+            onTap: () {
+              _player.setSubtitleTrack(SubtitleTrack.no());
+              Navigator.pop(ctx);
+            },
+          ),
+          for (final t in embedded)
+            ListTile(
+              leading: Icon(
+                t.id == current.id
+                    ? Icons.check_circle_rounded
+                    : Icons.subtitles_rounded,
+                color: t.id == current.id
+                    ? KinoColors.accent
+                    : KinoColors.mutedForeground,
+              ),
+              title: Text(
+                [
+                  if (t.title != null && t.title!.isNotEmpty) t.title!,
+                  if (t.language != null && t.language!.isNotEmpty)
+                    t.language!.toUpperCase(),
+                  if (t.codec != null && t.codec!.isNotEmpty)
+                    t.codec!.toUpperCase(),
+                ].join(' • ').ifEmpty('Subtitle #${t.id}'),
+              ),
+              onTap: () {
+                _player.setSubtitleTrack(t);
+                Navigator.pop(ctx);
+              },
+            ),
+          for (final ext in externalOnline)
+            ListTile(
+              leading: const Icon(Icons.cloud_download_outlined,
+                  color: KinoColors.mutedForeground),
+              title: Text('${ext.label} (External)'),
+              onTap: () {
+                final url = _api!.buildExternalSubtitleUrl(
+                  _currentArgs.item!.id,
+                  _activeSource!.id,
+                  ext,
+                );
+                _player.setSubtitleTrack(
+                  SubtitleTrack.uri(
+                    url,
+                    title: ext.label,
+                    language: ext.language,
+                  ),
+                );
+                Navigator.pop(ctx);
+              },
+            ),
+          for (final ext in externalOffline)
+            ListTile(
+              leading: const Icon(Icons.subtitles_outlined,
+                  color: KinoColors.mutedForeground),
+              title: Text('${ext.title} (Offline)'),
+              onTap: () {
+                _player.setSubtitleTrack(
+                  SubtitleTrack.uri(
+                    ext.localPath,
+                    title: ext.title,
+                    language: ext.language,
+                  ),
+                );
+                Navigator.pop(ctx);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _openQualitySheet() {
+    if (_currentArgs.isOffline) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: KinoColors.surface,
+      builder: (ctx) => ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        children: [
+          const ListTile(
+            title: Text(
+              'Quality / Stream Mode',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          for (final preset in QualityPreset.values)
+            ListTile(
+              leading: Icon(
+                preset == _quality
+                    ? Icons.check_circle_rounded
+                    : Icons.high_quality_outlined,
+                color: preset == _quality
+                    ? KinoColors.accent
+                    : KinoColors.mutedForeground,
+              ),
+              title: Text(preset.label),
+              subtitle: Text(
+                preset.isDirect
+                    ? 'Original file via libmpv (zero server CPU)'
+                    : 'Server HLS transcode',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: KinoColors.mutedForeground,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(ctx);
+                if (preset != _quality) _switchQuality(preset);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _openSpeedSheet() {
+    const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: KinoColors.surface,
+      builder: (ctx) => ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        children: [
+          const ListTile(
+            title: Text(
+              'Playback Speed',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          for (final s in speeds)
+            ListTile(
+              leading: Icon(
+                s == _playbackRate
+                    ? Icons.check_circle_rounded
+                    : Icons.speed_rounded,
+                color: s == _playbackRate
+                    ? KinoColors.accent
+                    : KinoColors.mutedForeground,
+              ),
+              title: Text('${s}x'),
+              onTap: () {
+                _player.setRate(s);
+                setState(() => _playbackRate = s);
+                Navigator.pop(ctx);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _osdTimer?.cancel();
+    _progressTimer?.cancel();
+    _gestureTimer?.cancel();
+    _countdownTimer?.cancel();
+    for (final s in _subs) {
+      s.cancel();
+    }
+    if (_currentArgs.isOffline) {
+      _saveOfflineProgress();
+    } else {
+      unawaited(_stopOnlineSession());
+    }
+    _keyboardFocus.dispose();
+    _player.dispose();
+    unawaited(_exitFullscreen());
+    super.dispose();
+  }
+
+  String get _titleText {
+    if (_currentArgs.isOffline) {
+      return _currentArgs.offlineTask!.displayLabel;
+    }
+    final item = _currentArgs.item!;
+    if (item.isEpisode && item.seriesName != null) {
+      return '${item.seriesName} ${item.episodeCode} • ${item.name}';
+    }
+    return item.name;
+  }
+
+  String _fmt(Duration d) {
+    final totalSec = d.inSeconds.clamp(0, 1 << 30);
+    final h = totalSec ~/ 3600;
+    final m = (totalSec % 3600) ~/ 60;
+    final s = totalSec % 60;
+    final mm = m.toString().padLeft(2, '0');
+    final ss = s.toString().padLeft(2, '0');
+    return h > 0 ? '$h:$mm:$ss' : '$mm:$ss';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bridge = ref.read(platformBridgeProvider);
+    final durationMs =
+        _duration.inMilliseconds > 0 ? _duration.inMilliseconds.toDouble() : 1.0;
+    final posMs =
+        _position.inMilliseconds.toDouble().clamp(0.0, durationMs);
+
+    return Focus(
+      focusNode: _keyboardFocus,
+      autofocus: true,
+      onKeyEvent: _handleKeyEvent,
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Video surface
+            Center(
+              child: Video(
+                controller: _videoController,
+                controls: NoVideoControls,
+              ),
+            ),
+
+            // Mobile touch gesture detector
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: _toggleOsd,
+                onDoubleTapDown: (details) {
+                  if (_locked) return;
+                  final width = MediaQuery.sizeOf(context).width;
+                  if (details.localPosition.dx < width / 2) {
+                    _seekRelative(-10);
+                  } else {
+                    _seekRelative(10);
+                  }
+                },
+                onVerticalDragStart: (details) async {
+                  if (_locked) return;
+                  final width = MediaQuery.sizeOf(context).width;
+                  _draggingLeft = details.localPosition.dx < width / 2;
+                  _dragStartValue = _draggingLeft
+                      ? await bridge.getBrightness()
+                      : await bridge.getVolume();
+                },
+                onVerticalDragUpdate: (details) {
+                  if (_locked) return;
+                  final delta = -details.delta.dy / 220.0;
+                  _dragStartValue = (_dragStartValue + delta).clamp(0.0, 1.0);
+                  if (_draggingLeft) {
+                    bridge.setBrightness(_dragStartValue);
+                    _flashGesture(
+                      'Brightness ${(_dragStartValue * 100).round()}%',
+                    );
+                  } else {
+                    bridge.setVolume(_dragStartValue);
+                    _flashGesture('Volume ${(_dragStartValue * 100).round()}%');
+                  }
+                },
+              ),
+            ),
+
+            // Buffering / loading indicator
+            if (_loading || _buffering)
+              const Center(
+                child: CircularProgressIndicator(color: KinoColors.accent),
+              ),
+
+            // Gesture feedback pill
+            if (_gestureFeedback != null)
+              Center(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.black87,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    _gestureFeedback!,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+
+            // Error overlay
+            if (_error != null)
+              Center(
+                child: Container(
+                  margin: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: KinoColors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: KinoColors.destructive),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.error_outline_rounded,
+                          color: KinoColors.destructive, size: 40),
+                      const SizedBox(height: 10),
+                      Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                      const SizedBox(height: 14),
+                      FilledButton(
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        child: const Text('Back'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+            // Next Episode Auto-Play overlay
+            if (_showNextCountdown)
+              Positioned(
+                right: 24,
+                bottom: 92,
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: KinoColors.surface.withValues(alpha: 0.95),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: KinoColors.accent),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Next episode in ${_countdownSeconds}s',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          FilledButton(
+                            autofocus: true,
+                            onPressed: _playNextEpisode,
+                            child: const Text('Play Next'),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton(
+                            onPressed: _cancelCountdown,
+                            child: const Text('Cancel'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+            // OSD Overlay
+            if (_osdVisible && _error == null)
+              AnimatedOpacity(
+                opacity: _osdVisible ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 180),
+                child: Container(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0xCC000000),
+                        Colors.transparent,
+                        Colors.transparent,
+                        Color(0xDD000000),
+                      ],
+                    ),
+                  ),
+                  child: SafeArea(
+                    child: _locked
+                        ? Align(
+                            alignment: Alignment.centerLeft,
+                            child: Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: IconButton.filled(
+                                style: IconButton.styleFrom(
+                                  backgroundColor: Colors.black54,
+                                ),
+                                icon: const Icon(Icons.lock_rounded),
+                                onPressed: () {
+                                  setState(() => _locked = false);
+                                  _showOsd();
+                                },
+                              ),
+                            ),
+                          )
+                        : Column(
+                            children: [
+                              // Top bar
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                child: Row(
+                                  children: [
+                                    IconButton(
+                                      icon: const Icon(Icons.arrow_back_rounded),
+                                      onPressed: () =>
+                                          Navigator.of(context).maybePop(),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            _titleText,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          Text(
+                                            _currentArgs.isOffline
+                                                ? 'Offline Direct Play'
+                                                : (_isTranscoding
+                                                    ? 'HLS Transcode • ${_quality.label}'
+                                                    : 'Direct Play • libmpv'),
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              color: KinoColors.mutedForeground,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Lock screen',
+                                      icon: const Icon(Icons.lock_open_rounded),
+                                      onPressed: () =>
+                                          setState(() => _locked = true),
+                                    ),
+                                  ],
+                                ),
+                              ),
+
+                              const Spacer(),
+
+                              // Center transport controls
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  IconButton(
+                                    iconSize: 36,
+                                    icon: const Icon(Icons.replay_10_rounded),
+                                    onPressed: () => _seekRelative(-10),
+                                  ),
+                                  const SizedBox(width: 24),
+                                  IconButton.filled(
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: KinoColors.accent,
+                                      padding: const EdgeInsets.all(14),
+                                    ),
+                                    iconSize: 38,
+                                    icon: Icon(
+                                      _playing
+                                          ? Icons.pause_rounded
+                                          : Icons.play_arrow_rounded,
+                                    ),
+                                    onPressed: () {
+                                      _player.playOrPause();
+                                      _showOsd();
+                                    },
+                                  ),
+                                  const SizedBox(width: 24),
+                                  IconButton(
+                                    iconSize: 36,
+                                    icon: const Icon(Icons.forward_10_rounded),
+                                    onPressed: () => _seekRelative(10),
+                                  ),
+                                ],
+                              ),
+
+                              const Spacer(),
+
+                              // Bottom seek bar + track/quality controls
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  0,
+                                  16,
+                                  10,
+                                ),
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Text(
+                                          _fmt(_position),
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                        Expanded(
+                                          child: Slider(
+                                            value: posMs,
+                                            max: durationMs,
+                                            activeColor: KinoColors.accent,
+                                            inactiveColor: Colors.white24,
+                                            onChanged: (v) {
+                                              _player.seek(
+                                                Duration(
+                                                  milliseconds: v.round(),
+                                                ),
+                                              );
+                                              _showOsd();
+                                            },
+                                          ),
+                                        ),
+                                        Text(
+                                          _fmt(_duration),
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                      ],
+                                    ),
+                                    Wrap(
+                                      spacing: 8,
+                                      alignment: WrapAlignment.center,
+                                      children: [
+                                        TextButton.icon(
+                                          onPressed: _openAudioSheet,
+                                          icon: const Icon(
+                                            Icons.audiotrack_rounded,
+                                            size: 18,
+                                          ),
+                                          label: const Text('Audio'),
+                                        ),
+                                        TextButton.icon(
+                                          onPressed: _openSubtitleSheet,
+                                          icon: const Icon(
+                                            Icons.subtitles_rounded,
+                                            size: 18,
+                                          ),
+                                          label: const Text('Subtitles'),
+                                        ),
+                                        if (!_currentArgs.isOffline)
+                                          TextButton.icon(
+                                            onPressed: _openQualitySheet,
+                                            icon: const Icon(
+                                              Icons.high_quality_rounded,
+                                              size: 18,
+                                            ),
+                                            label: Text(
+                                              _quality.isDirect
+                                                  ? 'Direct'
+                                                  : _quality.label.split(' ').first,
+                                            ),
+                                          ),
+                                        TextButton.icon(
+                                          onPressed: _openSpeedSheet,
+                                          icon: const Icon(
+                                            Icons.speed_rounded,
+                                            size: 18,
+                                          ),
+                                          label: Text('${_playbackRate}x'),
+                                        ),
+                                        if (_hasNextEpisode)
+                                          TextButton.icon(
+                                            onPressed: _playNextEpisode,
+                                            icon: const Icon(
+                                              Icons.skip_next_rounded,
+                                              size: 18,
+                                            ),
+                                            label: const Text('Next Ep'),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+extension on String {
+  String ifEmpty(String fallback) => isEmpty ? fallback : this;
+}

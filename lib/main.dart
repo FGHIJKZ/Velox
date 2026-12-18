@@ -1,0 +1,56 @@
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:media_kit/media_kit.dart';
+
+import 'app/router.dart';
+import 'app/theme.dart';
+import 'core/api/ssl_trust_registry.dart';
+import 'core/providers.dart';
+import 'core/storage/app_database.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  MediaKit.ensureInitialized();
+  HttpOverrides.global = KinoHttpOverrides();
+
+  final db = await AppDatabase.open();
+  final servers = await db.getServers();
+  SslTrustRegistry.syncFromUrls(
+    servers.where((s) => s.allowInsecureSsl).map((s) => s.baseUrl),
+  );
+
+  runApp(
+    ProviderScope(
+      overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+      ],
+      child: const KinoStreamApp(),
+    ),
+  );
+}
+
+class KinoStreamApp extends StatefulWidget {
+  const KinoStreamApp({super.key});
+
+  @override
+  State<KinoStreamApp> createState() => _KinoStreamAppState();
+}
+
+class _KinoStreamAppState extends State<KinoStreamApp> {
+  late final _router = createAppRouter();
+
+  @override
+  Widget build(BuildContext context) {
+    final darkTheme = buildKinoDarkTheme();
+    return MaterialApp.router(
+      title: 'Velox',
+      debugShowCheckedModeBanner: false,
+      themeMode: ThemeMode.dark,
+      theme: darkTheme,
+      darkTheme: darkTheme,
+      routerConfig: _router,
+    );
+  }
+}

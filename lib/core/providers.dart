@@ -1,0 +1,128 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+
+import 'api/media_server_api.dart';
+import 'models/server_profile.dart';
+import 'platform_bridge.dart';
+import 'storage/app_database.dart';
+import 'storage/secure_token_store.dart';
+
+final appDatabaseProvider = Provider<AppDatabase>((ref) {
+  throw UnimplementedError('Must be overridden in main()');
+});
+
+final tokenStoreProvider = Provider<TokenStore>((ref) => SecureTokenStore());
+
+final platformBridgeProvider = Provider<PlatformBridge>((ref) => PlatformBridge());
+
+final isAndroidTvProvider = FutureProvider<bool>((ref) async {
+  return ref.read(platformBridgeProvider).isAndroidTv();
+});
+
+final deviceModelProvider = FutureProvider<String>((ref) async {
+  return ref.read(platformBridgeProvider).getDeviceModel();
+});
+
+class ServersState {
+  const ServersState({
+    required this.servers,
+    required this.activeServer,
+  });
+
+  final List<ServerProfile> servers;
+  final ServerProfile? activeServer;
+}
+
+class ServersNotifier extends AsyncNotifier<ServersState> {
+  @override
+  Future<ServersState> build() async {
+    final db = ref.read(appDatabaseProvider);
+    final servers = await db.getServers();
+    final active = await db.getActiveServer();
+    return ServersState(servers: servers, activeServer: active);
+  }
+
+  Future<ServerProfile> addServer({
+    required String rawUrl,
+    required String username,
+    required String password,
+    String? customName,
+    bool allowInsecureSsl = false,
+  }) async {
+    final tokenStore = ref.read(tokenStoreProvider);
+    final deviceId = await tokenStore.getOrCreateDeviceId();
+    final deviceName = await ref.read(platformBridgeProvider).getDeviceModel();
+
+    final probe = await MediaServerApi.probeServer(
+      rawUrl,
+      allowInsecureSsl: allowInsecureSsl,
+    );
+    final auth = await MediaServerApi.authenticate(
+      baseUrl: probe.baseUrl,
+      apiPrefix: probe.apiPrefix,
+      username: username.trim(),
+      password: password,
+      deviceId: deviceId,
+      deviceName: deviceName,
+      allowInsecureSsl: allowInsecureSsl,
+    );
+
+    final id = const Uuid().v4();
+    final profile = ServerProfile(
+      id: id,
+      name: (customName != null && customName.trim().isNotEmpty)
+          ? customName.trim()
+          : probe.serverName,
+      baseUrl: probe.baseUrl,
+      apiPrefix: probe.apiPrefix,
+      serverType: probe.serverType,
+      userId: auth.userId,
+      username: auth.username,
+      allowInsecureSsl: allowInsecureSsl,
+      isActive: true,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    );
+
+    await tokenStore.writeToken(id, auth.accessToken);
+    await ref.read(appDatabaseProvider).upsertServer(profile);
+    ref.invalidateSelf();
+    await future;
+    return profile;
+  }
+
+  Future<void> switchServer(String serverId) async {
+    await ref.read(appDatabaseProvider).setActiveServer(serverId);
+    ref.invalidateSelf();
+    await future;
+  }
+
+  Future<void> deleteServer(String serverId) async {
+    await ref.read(appDatabaseProvider).deleteServer(serverId);
+    await ref.read(tokenStoreProvider).deleteToken(serverId);
+    ref.invalidateSelf();
+    await future;
+  }
+}
+
+final serversProvider =
+    AsyncNotifierProvider<ServersNotifier, ServersState>(ServersNotifier.new);
+
+final activeApiProvider = FutureProvider<MediaServerApi?>((ref) async {
+  final state = await ref.watch(serversProvider.future);
+  final server = state.activeServer;
+  if (server == null) return null;
+
+  final tokenStore = ref.read(tokenStoreProvider);
+  final token = await tokenStore.readToken(server.id);
+  if (token == null || token.isEmpty) return null;
+
+  final deviceId = await tokenStore.getOrCreateDeviceId();
+  final deviceName = await ref.read(platformBridgeProvider).getDeviceModel();
+
+  return MediaServerApi(
+    server: server,
+    token: token,
+    deviceId: deviceId,
+    deviceName: deviceName,
+  );
+});
