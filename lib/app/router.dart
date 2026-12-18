@@ -7,7 +7,7 @@ import '../features/home/home_screen.dart';
 import '../features/library/library_screen.dart';
 import '../features/library/search_screen.dart';
 import '../features/player/player_args.dart';
-import '../features/player/video_player_screen.dart';
+import '../features/player/video_player_screen_v2.dart';
 import '../features/servers/servers_screen.dart';
 import '../shared/widgets/adaptive_shell.dart';
 
@@ -78,7 +78,7 @@ GoRouter createAppRouter() {
         path: '/player',
         builder: (context, state) {
           final args = state.extra as PlayerArgs;
-          return VideoPlayerScreen(args: args);
+          return VideoPlayerScreenV2(args: args);
         },
       ),
     ],

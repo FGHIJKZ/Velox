@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-import 'api/media_server_api.dart';
+import 'api/media_server_api_v2.dart';
 import 'models/server_profile.dart';
 import 'platform_bridge.dart';
 import 'storage/app_database.dart';

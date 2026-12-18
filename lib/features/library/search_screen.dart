@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
-import '../../core/models/media_item.dart';
+import '../../core/models/media_item_v2.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/poster_image.dart';

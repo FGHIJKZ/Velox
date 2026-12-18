@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kinostream/core/api/media_server_api.dart';
-import 'package:kinostream/core/models/media_item.dart';
+import 'package:kinostream/core/api/media_server_api_v2.dart';
+import 'package:kinostream/core/models/media_item_v2.dart';
 import 'package:kinostream/core/models/server_profile.dart';
 
 class _FakeAdapter implements HttpClientAdapter {
@@ -66,7 +66,7 @@ void main() {
     expect(emby.serverName, 'Living Room Emby');
   });
 
-  test('URL builders handle Direct Play, HLS Transcode, and External Subtitles', () {
+  test('URL builders prefer DirectStreamUrl, handle HLS, subtitles, and redact api_key', () {
     const embyServer = ServerProfile(
       id: 's1',
       name: 'Emby',
@@ -86,9 +86,21 @@ void main() {
       deviceName: 'Pixel',
     );
 
+    const sourceWithDirect = MediaSource(
+      id: 'src1',
+      name: '4K',
+      container: 'mkv',
+      directStreamUrl: '/emby/videos/item9/original.mkv?DeviceId=dev1&MediaSourceId=src1',
+    );
     expect(
-      api.buildDirectStreamUrl('item9', 'src1'),
-      'https://nas.home:8920/emby/Videos/item9/stream?Static=true&MediaSourceId=src1&api_key=tok123',
+      api.buildDirectStreamUrl('item9', 'src1', source: sourceWithDirect),
+      'https://nas.home:8920/emby/videos/item9/original.mkv?DeviceId=dev1&MediaSourceId=src1&api_key=tok123',
+    );
+
+    const sourceNoDirect = MediaSource(id: 'src1', name: '1080p', container: 'mkv');
+    expect(
+      api.buildDirectStreamUrl('item9', 'src1', source: sourceNoDirect, playSessionId: 'ps1'),
+      'https://nas.home:8920/emby/Videos/item9/stream.mkv?Static=true&MediaSourceId=src1&DeviceId=dev1&PlaySessionId=ps1&api_key=tok123',
     );
 
     expect(
@@ -106,6 +118,11 @@ void main() {
     expect(
       api.buildExternalSubtitleUrl('item9', 'src1', sub),
       'https://nas.home:8920/emby/Videos/item9/src1/Subtitles/3/0/Stream.ass?api_key=tok123',
+    );
+
+    expect(
+      redactSecretsInText('Failed to open https://nas:8920/stream?Static=true&api_key=secret999&x=1'),
+      'Failed to open https://nas:8920/stream?Static=true&api_key=***&x=1',
     );
   });
 }

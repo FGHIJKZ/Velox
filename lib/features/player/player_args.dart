@@ -1,5 +1,5 @@
 import '../../core/models/download_task.dart';
-import '../../core/models/media_item.dart';
+import '../../core/models/media_item_v2.dart';
 
 /// Arguments passed to the VideoPlayerScreen for either online or offline playback.
 class PlayerArgs {

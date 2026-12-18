@@ -6,6 +6,8 @@ import '../../app/theme.dart';
 import '../../core/api/ssl_trust_registry.dart';
 import '../../core/models/server_profile.dart';
 import '../../core/providers.dart';
+import '../../core/services/update_checker_v2.dart';
+import '../../shared/widgets/update_dialog_v2.dart';
 
 class ServersScreen extends ConsumerWidget {
   const ServersScreen({super.key});
@@ -18,6 +20,31 @@ class ServersScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Servers'),
         actions: [
+          IconButton(
+            tooltip: 'เช็กอัปเดต (v${UpdateCheckerV2.currentVersionName})',
+            icon: const Icon(Icons.system_update_rounded),
+            onPressed: () async {
+              final info = await ref
+                  .read(appUpdateProviderV2.notifier)
+                  .checkForUpdate();
+              if (!context.mounted) return;
+              if (info != null) {
+                await showDialog<void>(
+                  context: context,
+                  builder: (_) => UpdateDialogV2(update: info),
+                );
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'ใช้เวอร์ชันล่าสุดแล้ว (v${UpdateCheckerV2.currentVersionName})',
+                    ),
+                    backgroundColor: KinoColors.elevated,
+                  ),
+                );
+              }
+            },
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: FilledButton.icon(

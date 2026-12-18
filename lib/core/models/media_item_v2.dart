@@ -88,6 +88,7 @@ class MediaSource {
     this.supportsDirectStream = true,
     this.supportsDirectPlay = true,
     this.supportsTranscoding = true,
+    this.directStreamUrl,
     this.transcodingUrl,
     this.streams = const [],
   });
@@ -100,6 +101,7 @@ class MediaSource {
   final bool supportsDirectStream;
   final bool supportsDirectPlay;
   final bool supportsTranscoding;
+  final String? directStreamUrl;
   final String? transcodingUrl;
   final List<MediaStream> streams;
 
@@ -147,6 +149,7 @@ class MediaSource {
       supportsDirectStream: (json['SupportsDirectStream'] as bool?) ?? true,
       supportsDirectPlay: (json['SupportsDirectPlay'] as bool?) ?? true,
       supportsTranscoding: (json['SupportsTranscoding'] as bool?) ?? true,
+      directStreamUrl: json['DirectStreamUrl'] as String?,
       transcodingUrl: json['TranscodingUrl'] as String?,
       streams: rawStreams
           .whereType<Map<String, dynamic>>()
@@ -233,7 +236,7 @@ class MediaItem {
 
   final String id;
   final String name;
-  final String type; // Movie, Series, Season, Episode, CollectionFolder, etc.
+  final String type;
   final String? overview;
   final int? productionYear;
   final double? communityRating;
@@ -245,8 +248,8 @@ class MediaItem {
   final String? seriesId;
   final String? seriesName;
   final String? seasonId;
-  final int? parentIndexNumber; // Season number
-  final int? indexNumber; // Episode number
+  final int? parentIndexNumber;
+  final int? indexNumber;
   final String? primaryImageTag;
   final String? backdropImageTag;
   final String? parentBackdropItemId;

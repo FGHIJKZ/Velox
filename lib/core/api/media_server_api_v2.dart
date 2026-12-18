@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
 
-import '../models/media_item.dart';
+import '../models/media_item_v2.dart';
 import '../models/server_profile.dart';
 import 'dio_factory.dart';
 
@@ -30,6 +30,14 @@ class AuthResult {
   final String accessToken;
   final String userId;
   final String username;
+}
+
+/// Redacts sensitive query parameters (`api_key`, `ApiKey`, `token`) before displaying URLs in UI errors.
+String redactSecretsInText(String input) {
+  return input.replaceAllMapped(
+    RegExp(r'(api_key|ApiKey|token)=([^&\s]+)', caseSensitive: false),
+    (m) => '${m.group(1)}=***',
+  );
 }
 
 class MediaServerApi {
@@ -65,7 +73,7 @@ class MediaServerApi {
     final tokenPart =
         (token != null && token.isNotEmpty) ? ', Token="$token"' : '';
     final mediaBrowserHeader =
-        'MediaBrowser Client="Velox", Device="$deviceLabel", DeviceId="$deviceId", Version="1.0.0"$tokenPart';
+        'MediaBrowser Client="Velox", Device="$deviceLabel", DeviceId="$deviceId", Version="1.0.1"$tokenPart';
     return {
       'Authorization': mediaBrowserHeader,
       'X-Emby-Authorization': mediaBrowserHeader,
@@ -73,7 +81,6 @@ class MediaServerApi {
     };
   }
 
-  /// Probes a server URL and auto-detects Emby vs Jellyfin and whether `/emby` prefix is needed.
   static Future<ServerProbeResult> probeServer(
     String rawUrl, {
     bool allowInsecureSsl = false,
@@ -287,8 +294,6 @@ class MediaServerApi {
     return _parseItemsList(res.data);
   }
 
-  /// Requests PlaybackInfo with a libmpv-capable DeviceProfile supporting both
-  /// Direct Play (MKV/MP4/HEVC/AV1 + ASS/SRT/PGS) and HLS Transcoding fallback.
   Future<PlaybackInfoResult> getPlaybackInfo(
     String itemId, {
     String? mediaSourceId,
@@ -361,10 +366,33 @@ class MediaServerApi {
     };
   }
 
-  String buildDirectStreamUrl(String itemId, String mediaSourceId) {
-    final encodedSource = Uri.encodeQueryComponent(mediaSourceId);
-    final encodedToken = Uri.encodeQueryComponent(token);
-    return '$_apiBase/Videos/$itemId/stream?Static=true&MediaSourceId=$encodedSource&api_key=$encodedToken';
+  /// Resolves the best Direct Stream URL: prefers Emby/Jellyfin's `DirectStreamUrl`
+  /// when provided, otherwise constructs the Static stream URL with DeviceId & PlaySessionId.
+  String buildDirectStreamUrl(
+    String itemId,
+    String mediaSourceId, {
+    MediaSource? source,
+    String? playSessionId,
+  }) {
+    final serverDirectUrl = source?.directStreamUrl;
+    if (serverDirectUrl != null && serverDirectUrl.isNotEmpty) {
+      return buildTranscodingUrl(serverDirectUrl);
+    }
+    final ext = source?.container?.split(',').first.trim();
+    final streamSegment =
+        (ext != null && ext.isNotEmpty) ? 'stream.$ext' : 'stream';
+    final params = <String, String>{
+      'Static': 'true',
+      'MediaSourceId': mediaSourceId,
+      'DeviceId': deviceId,
+      if (playSessionId != null && playSessionId.isNotEmpty)
+        'PlaySessionId': playSessionId,
+      'api_key': token,
+    };
+    final qs = params.entries
+        .map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}')
+        .join('&');
+    return '$_apiBase/Videos/$itemId/$streamSegment?$qs';
   }
 
   String buildTranscodingUrl(String transcodingUrl) {
@@ -442,9 +470,7 @@ class MediaServerApi {
         },
         options: _opts,
       );
-    } catch (_) {
-      // Best-effort reporting should never crash playback.
-    }
+    } catch (_) {}
   }
 
   Future<void> reportPlaybackProgress({

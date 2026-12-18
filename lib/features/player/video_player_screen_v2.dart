@@ -1,30 +1,31 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../app/theme.dart';
-import '../../core/api/media_server_api.dart';
+import '../../core/api/media_server_api_v2.dart';
 import '../../core/models/download_task.dart';
-import '../../core/models/media_item.dart';
+import '../../core/models/media_item_v2.dart';
 import '../../core/providers.dart';
 import '../downloads/download_controller.dart';
 import 'player_args.dart';
 
-class VideoPlayerScreen extends ConsumerStatefulWidget {
-  const VideoPlayerScreen({super.key, required this.args});
+class VideoPlayerScreenV2 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV2({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreen> createState() => _VideoPlayerScreenState();
+  ConsumerState<VideoPlayerScreenV2> createState() =>
+      _VideoPlayerScreenV2State();
 }
 
-class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
+class _VideoPlayerScreenV2State extends ConsumerState<VideoPlayerScreenV2> {
   late final Player _player;
   late final VideoController _videoController;
 
@@ -56,7 +57,6 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   double _dragStartValue = 0.5;
   bool _draggingLeft = true;
 
-  // Next episode countdown
   bool _showNextCountdown = false;
   int _countdownSeconds = 10;
   Timer? _countdownTimer;
@@ -130,17 +130,24 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
         _triedHlsFallback = true;
         _fallbackToHls();
       } else if (mounted) {
-        setState(() => _error = 'Playback error: $err');
+        setState(() => _error = 'Playback error: ${redactSecretsInText(err)}');
       }
     }));
   }
 
-  Future<void> _configureMpvProperties({required bool allowInsecureSsl}) async {
+  /// Android's bundled libmpv does not ship a system CA bundle, so setting
+  /// `tls-verify=yes` breaks all HTTPS streams. Server TLS verification is
+  /// already enforced by Dio on login/API calls unless the user opted into
+  /// self-signed certificates.
+  Future<void> _configureMpvProperties() async {
     final platform = _player.platform;
     if (platform is NativePlayer) {
       await platform.setProperty('hwdec', 'auto-safe');
       await platform.setProperty('sub-ass', 'yes');
-      await platform.setProperty('tls-verify', allowInsecureSsl ? 'no' : 'yes');
+      await platform.setProperty('tls-verify', 'no');
+      await platform.setProperty('ytdl', 'no');
+      await platform.setProperty('network-timeout', '30');
+      await platform.setProperty('user-agent', 'Velox/1.0');
     }
   }
 
@@ -153,9 +160,9 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     });
 
     try {
+      await _configureMpvProperties();
       if (_currentArgs.isOffline) {
         final task = _currentArgs.offlineTask!;
-        await _configureMpvProperties(allowInsecureSsl: false);
         _pendingSeek = resumeOverride ??
             (_currentArgs.startFromBeginning
                 ? null
@@ -168,9 +175,6 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
         final api = await ref.read(activeApiProvider.future);
         if (api == null) throw Exception('No active server connected.');
         _api = api;
-        await _configureMpvProperties(
-          allowInsecureSsl: api.server.allowInsecureSsl,
-        );
         await _openOnlineStream(
           quality: _quality,
           resumeOverride: resumeOverride,
@@ -186,7 +190,9 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = e.toString().replaceFirst('Exception: ', '');
+          _error = redactSecretsInText(
+            e.toString().replaceFirst('Exception: ', ''),
+          );
         });
       }
     }
@@ -219,25 +225,43 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     _playSessionId = info.playSessionId;
     _quality = quality;
 
-    final canDirect = quality.isDirect && source.supportsDirectStream;
+    final canDirect = quality.isDirect &&
+        (source.supportsDirectStream ||
+            source.supportsDirectPlay ||
+            (source.directStreamUrl?.isNotEmpty ?? false));
     String streamUrl;
     if (canDirect) {
       _isTranscoding = false;
-      streamUrl = api.buildDirectStreamUrl(item.id, source.id);
+      streamUrl = api.buildDirectStreamUrl(
+        item.id,
+        source.id,
+        source: source,
+        playSessionId: _playSessionId,
+      );
     } else if (source.transcodingUrl != null &&
         source.transcodingUrl!.isNotEmpty) {
       _isTranscoding = true;
       streamUrl = api.buildTranscodingUrl(source.transcodingUrl!);
     } else {
       _isTranscoding = false;
-      streamUrl = api.buildDirectStreamUrl(item.id, source.id);
+      streamUrl = api.buildDirectStreamUrl(
+        item.id,
+        source.id,
+        source: source,
+        playSessionId: _playSessionId,
+      );
     }
 
     _pendingSeek = resumeOverride ??
         (_currentArgs.startFromBeginning ? null : item.resumePosition);
 
+    // Keep libmpv headers minimal (auth is passed via api_key query param)
+    // so 302 cloud/STRM redirects never fail on forwarded auth headers.
     await _player.open(
-      Media(streamUrl, httpHeaders: api.authHeaders),
+      Media(
+        streamUrl,
+        httpHeaders: const {'User-Agent': 'Velox/1.0'},
+      ),
     );
 
     await api.reportPlaybackStart(
@@ -259,7 +283,11 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
       );
       _flashGesture('Switched to HLS Transcoding');
     } catch (e) {
-      if (mounted) setState(() => _error = 'Direct Play & HLS failed: $e');
+      if (mounted) {
+        setState(
+          () => _error = 'Direct Play & HLS failed: ${redactSecretsInText('$e')}',
+        );
+      }
     }
   }
 
@@ -278,7 +306,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = 'Failed to switch quality: $e';
+          _error = 'Failed to switch quality: ${redactSecretsInText('$e')}';
         });
       }
     }
@@ -319,8 +347,6 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
           _position.inMicroseconds * 10,
         );
   }
-
-  // --- Series Continuity ---
 
   MediaItem? get _nextOnlineEpisode {
     final cur = _currentArgs.item;
@@ -409,8 +435,6 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     }
   }
 
-  // --- Controls & Gestures ---
-
   void _showOsd() {
     _osdTimer?.cancel();
     if (!_osdVisible && mounted) setState(() => _osdVisible = true);
@@ -439,8 +463,10 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   }
 
   void _seekRelative(int seconds) {
-    final targetMs = (_position.inMilliseconds + seconds * 1000)
-        .clamp(0, _duration.inMilliseconds > 0 ? _duration.inMilliseconds : 1 << 30);
+    final targetMs = (_position.inMilliseconds + seconds * 1000).clamp(
+      0,
+      _duration.inMilliseconds > 0 ? _duration.inMilliseconds : 1 << 30,
+    );
     _player.seek(Duration(milliseconds: targetMs));
     _flashGesture(seconds > 0 ? '+${seconds}s' : '${seconds}s');
     _showOsd();
@@ -492,8 +518,6 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     return KeyEventResult.ignored;
   }
 
-  // --- Track / Quality / Speed Sheets ---
-
   void _openAudioSheet() {
     final tracks = _player.state.tracks.audio
         .where((t) => t.id != 'auto' && t.id != 'no')
@@ -513,8 +537,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
               style: TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
-          if (tracks.isEmpty)
-            const ListTile(title: Text('Default audio track')),
+          if (tracks.isEmpty) const ListTile(title: Text('Default audio track')),
           for (final t in tracks)
             ListTile(
               leading: Icon(
@@ -778,8 +801,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     final bridge = ref.read(platformBridgeProvider);
     final durationMs =
         _duration.inMilliseconds > 0 ? _duration.inMilliseconds.toDouble() : 1.0;
-    final posMs =
-        _position.inMilliseconds.toDouble().clamp(0.0, durationMs);
+    final posMs = _position.inMilliseconds.toDouble().clamp(0.0, durationMs);
 
     return Focus(
       focusNode: _keyboardFocus,
@@ -790,15 +812,12 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            // Video surface
             Center(
               child: Video(
                 controller: _videoController,
                 controls: NoVideoControls,
               ),
             ),
-
-            // Mobile touch gesture detector
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
@@ -836,14 +855,10 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                 },
               ),
             ),
-
-            // Buffering / loading indicator
             if (_loading || _buffering)
               const Center(
                 child: CircularProgressIndicator(color: KinoColors.accent),
               ),
-
-            // Gesture feedback pill
             if (_gestureFeedback != null)
               Center(
                 child: Container(
@@ -863,8 +878,6 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                   ),
                 ),
               ),
-
-            // Error overlay
             if (_error != null)
               Center(
                 child: Container(
@@ -895,8 +908,6 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                   ),
                 ),
               ),
-
-            // Next Episode Auto-Play overlay
             if (_showNextCountdown)
               Positioned(
                 right: 24,
@@ -939,8 +950,6 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                   ),
                 ),
               ),
-
-            // OSD Overlay
             if (_osdVisible && _error == null)
               AnimatedOpacity(
                 opacity: _osdVisible ? 1.0 : 0.0,
@@ -978,7 +987,6 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                           )
                         : Column(
                             children: [
-                              // Top bar
                               Padding(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 12,
@@ -987,7 +995,8 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                                 child: Row(
                                   children: [
                                     IconButton(
-                                      icon: const Icon(Icons.arrow_back_rounded),
+                                      icon:
+                                          const Icon(Icons.arrow_back_rounded),
                                       onPressed: () =>
                                           Navigator.of(context).maybePop(),
                                     ),
@@ -1029,10 +1038,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                                   ],
                                 ),
                               ),
-
                               const Spacer(),
-
-                              // Center transport controls
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
@@ -1066,17 +1072,10 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                                   ),
                                 ],
                               ),
-
                               const Spacer(),
-
-                              // Bottom seek bar + track/quality controls
                               Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  0,
-                                  16,
-                                  10,
-                                ),
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 0, 16, 10),
                                 child: Column(
                                   children: [
                                     Row(
@@ -1137,7 +1136,9 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                                             label: Text(
                                               _quality.isDirect
                                                   ? 'Direct'
-                                                  : _quality.label.split(' ').first,
+                                                  : _quality.label
+                                                      .split(' ')
+                                                      .first,
                                             ),
                                           ),
                                         TextButton.icon(

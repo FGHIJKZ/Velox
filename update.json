@@ -1,6 +1,6 @@
 {
-  "versionCode": 1,
-  "versionName": "1.0.0",
-  "apkUrl": "https://raw.githubusercontent.com/FGHIJKZ/Velox/main/releases/velox_v1.apk",
-  "notes": "v1.0.0 (v1): เวอร์ชั่นแรกของ Velox — รองรับ Emby & Jellyfin, มือถือ/แท็บเล็ต + Android TV, Direct Play + HLS Transcoding (libmpv + ASS/SRT/PGS), เลือกหลายเวอร์ชัน, เล่นตอนถัดไปอัตโนมัติ และดาวน์โหลดดูออฟไลน์"
+  "versionCode": 2,
+  "versionName": "1.0.1",
+  "apkUrl": "https://raw.githubusercontent.com/FGHIJKZ/Velox/main/releases/velox_v2.apk",
+  "notes": "v1.0.1 (v2): แก้ปัญหา libmpv เปิดสตรีม https:// บน Android ไม่ได้, รองรับ DirectStreamUrl จาก Emby/Jellyfin + 302 redirect, ซ่อน api_key บนหน้าจอ Error, และเพิ่มระบบเช็ก/ดาวน์โหลดอัปเดตผ่านตัวแอปอัตโนมัติ"
 }

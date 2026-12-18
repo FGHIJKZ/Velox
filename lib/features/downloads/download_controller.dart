@@ -8,9 +8,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/api/dio_factory.dart';
-import '../../core/api/media_server_api.dart';
+import '../../core/api/media_server_api_v2.dart';
 import '../../core/models/download_task.dart';
-import '../../core/models/media_item.dart';
+import '../../core/models/media_item_v2.dart';
 import '../../core/providers.dart';
 
 class DownloadController extends AsyncNotifier<List<DownloadTask>> {
