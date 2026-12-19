@@ -55,6 +55,27 @@ class PlatformBridge {
     } catch (_) {}
   }
 
+  Future<int?> getBatteryLevel() async {
+    try {
+      final level = await _channel.invokeMethod<int>('getBatteryLevel');
+      if (level == null || level < 0 || level > 100) return null;
+      return level;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> openExternalUrl(String url) async {
+    try {
+      return await _channel.invokeMethod<bool>('openExternalUrl', {
+            'url': url,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> enterPip() async {
     try {
       return await _channel.invokeMethod<bool>('enterPip') ?? false;

@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/models/media_item_v1_4_1.dart';
+import '../../core/models/media_item_v1_4_6.dart';
 import 'focusable_card.dart';
 import 'poster_image.dart';
 

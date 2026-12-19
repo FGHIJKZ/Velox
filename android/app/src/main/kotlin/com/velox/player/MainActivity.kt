@@ -2,9 +2,12 @@ package com.velox.player
 
 import android.app.PictureInPictureParams
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
+import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.util.Rational
 import io.flutter.embedding.android.FlutterActivity
@@ -65,6 +68,26 @@ class MainActivity : FlutterActivity() {
                     val target = (value * max).toInt().coerceIn(0, max)
                     am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
                     result.success(null)
+                }
+                "getBatteryLevel" -> {
+                    val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+                    val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                    result.success(if (level in 0..100) level else -1)
+                }
+                "openExternalUrl" -> {
+                    val raw = call.argument<String>("url")?.trim() ?: ""
+                    if (raw.startsWith("https://") || raw.startsWith("http://")) {
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(raw))
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    } else {
+                        result.success(false)
+                    }
                 }
                 "enterPip" -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&

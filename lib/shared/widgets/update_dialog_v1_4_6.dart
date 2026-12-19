@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
-import '../../core/services/update_checker_v1_4_5.dart';
+import '../../core/services/update_checker_v1_4_6.dart';
 import 'velox_logo_v1_4_5.dart';
 import 'glass_components_v3.dart';
 
@@ -65,10 +65,10 @@ List<UpdateNoteSection> parseUpdateNotes(String raw) {
   return sections;
 }
 
-class UpdateDialogV145 extends ConsumerWidget {
-  const UpdateDialogV145({super.key, required this.update});
+class UpdateDialogV146 extends ConsumerWidget {
+  const UpdateDialogV146({super.key, required this.update});
 
-  final AppUpdateInfoV145 update;
+  final AppUpdateInfoV146 update;
 
   Color _badgeColor(String title) {
     switch (title) {
@@ -89,7 +89,7 @@ class UpdateDialogV145 extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(appStringsProviderV144);
-    final state = ref.watch(appUpdateProviderV145);
+    final state = ref.watch(appUpdateProviderV146);
     final downloading = state.downloading;
     final progress = state.progress.clamp(0.0, 1.0);
     final pct = (progress * 100).round();
@@ -146,7 +146,7 @@ class UpdateDialogV145 extends ConsumerWidget {
                                 children: [
                                   PillTag(
                                     label:
-                                        'v${UpdateCheckerV145.currentVersionName} → v${update.versionName}',
+                                        'v${UpdateCheckerV146.currentVersionName} → v${update.versionName}',
                                     textColor: VeloxColors.mutedForeground,
                                   ),
                                   PillTag(
@@ -299,7 +299,7 @@ class UpdateDialogV145 extends ConsumerWidget {
                           : () {
                               HapticFeedback.mediumImpact();
                               ref
-                                  .read(appUpdateProviderV145.notifier)
+                                  .read(appUpdateProviderV146.notifier)
                                   .downloadAndInstall();
                             },
                       icon: Icon(

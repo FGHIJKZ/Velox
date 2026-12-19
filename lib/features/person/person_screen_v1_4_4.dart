@@ -3,9 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_4.dart';
+import '../../core/api/media_server_api_v1_4_6.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
-import '../../core/models/media_item_v1_4_1.dart';
+import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
 import '../../core/services/overview_translator_v6.dart';
 import '../../shared/widgets/glass_components_v3.dart';

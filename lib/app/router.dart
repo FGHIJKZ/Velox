@@ -1,7 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../features/detail/detail_screen_v1_4_3.dart';
+import '../features/detail/detail_screen_v1_4_6.dart';
 import '../features/downloads/downloads_screen_v5.dart';
 import '../features/favorites/favorites_screen_v1_4_1.dart';
 import '../features/home/home_screen_v1_4_5.dart';
@@ -9,10 +9,10 @@ import '../features/library/library_screen_v1_4_3.dart';
 import '../features/library/search_screen_v1_4_1.dart';
 import '../features/person/person_screen_v1_4_4.dart';
 import '../features/player/player_args.dart';
-import '../features/player/video_player_screen_v1_4_5.dart';
+import '../features/player/video_player_screen_v1_4_6.dart';
 import '../features/requests/requests_screen_v6.dart';
-import '../features/servers/servers_screen_v1_4_5.dart';
-import '../shared/widgets/adaptive_shell_v1_4_5.dart';
+import '../features/servers/servers_screen_v1_4_6.dart';
+import '../shared/widgets/adaptive_shell_v1_4_6.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -49,7 +49,7 @@ GoRouter createAppRouter() {
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return AdaptiveShellV145(navigationShell: navigationShell);
+          return AdaptiveShellV146(navigationShell: navigationShell);
         },
         branches: [
           StatefulShellBranch(
@@ -90,7 +90,7 @@ GoRouter createAppRouter() {
             routes: [
               GoRoute(
                 path: '/servers',
-                builder: (_, _) => const ServersScreenV145(),
+                builder: (_, _) => const ServersScreenV146(),
               ),
             ],
           ),
@@ -121,7 +121,7 @@ GoRouter createAppRouter() {
           final alts = extra is List<String> ? extra : const <String>[];
           return _zoomFadePage(
             key: state.pageKey,
-            child: DetailScreenV143(itemId: id, alternateItemIds: alts),
+            child: DetailScreenV146(itemId: id, alternateItemIds: alts),
           );
         },
       ),
@@ -142,7 +142,7 @@ GoRouter createAppRouter() {
         path: '/player',
         builder: (context, state) {
           final args = state.extra as PlayerArgs;
-          return VideoPlayerScreenV145(args: args);
+          return VideoPlayerScreenV146(args: args);
         },
       ),
     ],

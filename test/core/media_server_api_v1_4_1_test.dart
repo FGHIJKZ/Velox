@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kinostream/core/api/media_server_api_v1_4_4.dart';
-import 'package:kinostream/core/models/media_item_v1_4_1.dart';
+import 'package:kinostream/core/api/media_server_api_v1_4_6.dart';
+import 'package:kinostream/core/models/media_item_v1_4_6.dart';
 
 void main() {
   group('MediaItem v1.4.1 deduplication & metadata', () {

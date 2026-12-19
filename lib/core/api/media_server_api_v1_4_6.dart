@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
 
-import '../models/media_item_v1_4_1.dart';
+import '../models/media_item_v1_4_6.dart';
 import '../models/server_profile.dart';
 import 'dio_factory.dart';
 
@@ -415,7 +415,7 @@ class MediaServerApi {
       '$_apiBase/Users/${server.userId}/Items/$itemId',
       queryParameters: const {
         'Fields':
-            'Overview,Genres,People,MediaSources,MediaStreams,Studios,Chapters,ProductionYear,PremiereDate,ProviderIds,RecursiveItemCount,ChildCount',
+            'Overview,Genres,People,MediaSources,MediaStreams,Studios,Chapters,ProductionYear,PremiereDate,DateCreated,ProviderIds,RecursiveItemCount,ChildCount',
       },
       options: _opts,
     );
@@ -440,7 +440,7 @@ class MediaServerApi {
       queryParameters: {
         'UserId': server.userId,
         if (seasonId != null && seasonId.isNotEmpty) 'SeasonId': seasonId,
-        'Fields': 'Overview,MediaSources,MediaStreams,PrimaryImageAspectRatio,Chapters,ProductionYear,PremiereDate',
+        'Fields': 'Overview,MediaSources,MediaStreams,PrimaryImageAspectRatio,Chapters,ProductionYear,PremiereDate,DateCreated',
       },
       options: _opts,
     );

@@ -9,10 +9,10 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_4.dart';
+import '../../core/api/media_server_api_v1_4_6.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/download_task_v4.dart';
-import '../../core/models/media_item_v1_4_1.dart';
+import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../downloads/download_controller_v4.dart';
@@ -63,17 +63,17 @@ enum AspectFitMode {
   }
 }
 
-class VideoPlayerScreenV145 extends ConsumerStatefulWidget {
-  const VideoPlayerScreenV145({super.key, required this.args});
+class VideoPlayerScreenV146 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV146({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreenV145> createState() =>
-      _VideoPlayerScreenV145State();
+  ConsumerState<VideoPlayerScreenV146> createState() =>
+      _VideoPlayerScreenV146State();
 }
 
-class _VideoPlayerScreenV145State extends ConsumerState<VideoPlayerScreenV145> {
+class _VideoPlayerScreenV146State extends ConsumerState<VideoPlayerScreenV146> {
   static const _speedSteps = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
   late final Player _player;
@@ -117,6 +117,16 @@ class _VideoPlayerScreenV145State extends ConsumerState<VideoPlayerScreenV145> {
   double _hudValue = 0.5;
   Timer? _hudHideTimer;
 
+  int? _batteryLevel;
+
+  // Horizontal swipe-to-seek + Yamby top-center Seek Preview HUD
+  bool _seekHudVisible = false;
+  bool _isHorizontalDragging = false;
+  Duration _seekDragStartPos = Duration.zero;
+  Duration _seekHudTarget = Duration.zero;
+  int _seekHudDeltaSec = 0;
+  Timer? _seekHudTimer;
+
   String? _gestureFeedback;
   Timer? _gestureTimer;
 
@@ -143,17 +153,27 @@ class _VideoPlayerScreenV145State extends ConsumerState<VideoPlayerScreenV145> {
     _bindPlayerStreams();
     _initPlayback();
     _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      _refreshBattery();
       if (mounted) setState(() {});
     });
+  }
+
+  Future<void> _refreshBattery() async {
+    final lvl = await ref.read(platformBridgeProvider).getBatteryLevel();
+    if (mounted && lvl != null && lvl != _batteryLevel) {
+      setState(() => _batteryLevel = lvl);
+    }
   }
 
   Future<void> _preloadBrightnessAndVolume() async {
     final bridge = ref.read(platformBridgeProvider);
     final b = await bridge.getBrightness();
     final v = await bridge.getVolume();
+    final bat = await bridge.getBatteryLevel();
     if (mounted) {
       _brightness = b.clamp(0.01, 1.0);
       _volume = v.clamp(0.0, 1.0);
+      if (bat != null) setState(() => _batteryLevel = bat);
     }
   }
 
@@ -660,6 +680,7 @@ class _VideoPlayerScreenV145State extends ConsumerState<VideoPlayerScreenV145> {
   void _flashGesture(String text) {
     _gestureTimer?.cancel();
     _hudHideTimer?.cancel();
+    _seekHudTimer?.cancel();
     if (mounted) setState(() => _gestureFeedback = text);
     _gestureTimer = Timer(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _gestureFeedback = null);
@@ -667,13 +688,64 @@ class _VideoPlayerScreenV145State extends ConsumerState<VideoPlayerScreenV145> {
   }
 
   void _seekRelative(int seconds) {
-    final targetMs = (_position.inMilliseconds + seconds * 1000).clamp(
-      0,
-      _duration.inMilliseconds > 0 ? _duration.inMilliseconds : 1 << 30,
+    final maxMs =
+        _duration.inMilliseconds > 0 ? _duration.inMilliseconds : 1 << 30;
+    final targetMs = (_position.inMilliseconds + seconds * 1000).clamp(0, maxMs);
+    final target = Duration(milliseconds: targetMs);
+    _player.seek(target);
+    _seekHudTimer?.cancel();
+    setState(() {
+      _seekHudVisible = true;
+      _seekHudTarget = target;
+      _seekHudDeltaSec = seconds;
+    });
+    _seekHudTimer = Timer(const Duration(milliseconds: 950), () {
+      if (mounted && !_isHorizontalDragging) {
+        setState(() => _seekHudVisible = false);
+      }
+    });
+  }
+
+  void _onHorizontalDragStart(DragStartDetails _) {
+    if (_locked || _inPipMode || _duration.inMilliseconds <= 0) return;
+    _seekHudTimer?.cancel();
+    _isHorizontalDragging = true;
+    _seekDragStartPos = _position;
+    setState(() {
+      _seekHudVisible = true;
+      _seekHudTarget = _position;
+      _seekHudDeltaSec = 0;
+    });
+  }
+
+  void _onHorizontalDragUpdate(DragUpdateDetails details) {
+    if (!_isHorizontalDragging || _locked || _inPipMode) return;
+    final width = MediaQuery.sizeOf(context).width.clamp(320.0, 2000.0);
+    // Full screen width drag = 120 seconds (capped nicely for short clips)
+    final spanSec = (_duration.inSeconds * 0.25).clamp(45.0, 180.0);
+    final deltaSec = (details.delta.dx / width) * spanSec;
+    final nextSec =
+        (_seekHudTarget.inMilliseconds / 1000.0 + deltaSec).clamp(
+      0.0,
+      _duration.inMilliseconds / 1000.0,
     );
-    _player.seek(Duration(milliseconds: targetMs));
-    _flashGesture(seconds > 0 ? '+${seconds}s' : '${seconds}s');
-    _showOsd();
+    final target = Duration(milliseconds: (nextSec * 1000).round());
+    setState(() {
+      _seekHudTarget = target;
+      _seekHudDeltaSec = (target - _seekDragStartPos).inSeconds;
+    });
+  }
+
+  void _onHorizontalDragEnd(DragEndDetails _) {
+    if (!_isHorizontalDragging) return;
+    _isHorizontalDragging = false;
+    _player.seek(_seekHudTarget);
+    _seekHudTimer?.cancel();
+    _seekHudTimer = Timer(const Duration(milliseconds: 550), () {
+      if (mounted && !_isHorizontalDragging) {
+        setState(() => _seekHudVisible = false);
+      }
+    });
   }
 
   void _onVerticalDragStart(DragStartDetails details) {
@@ -1385,6 +1457,9 @@ class _VideoPlayerScreenV145State extends ConsumerState<VideoPlayerScreenV145> {
                   onVerticalDragStart: _onVerticalDragStart,
                   onVerticalDragUpdate: _onVerticalDragUpdate,
                   onVerticalDragEnd: _onVerticalDragEnd,
+                  onHorizontalDragStart: _onHorizontalDragStart,
+                  onHorizontalDragUpdate: _onHorizontalDragUpdate,
+                  onHorizontalDragEnd: _onHorizontalDragEnd,
                 ),
               ),
 
@@ -1532,14 +1607,28 @@ class _VideoPlayerScreenV145State extends ConsumerState<VideoPlayerScreenV145> {
                                               ],
                                             ),
                                             const SizedBox(height: 5),
-                                            Text(
-                                              _clockText,
-                                              style: TextStyle(
-                                                color: Colors.white
-                                                    .withValues(alpha: 0.8),
-                                                fontSize: 11.5,
-                                                fontWeight: FontWeight.w600,
-                                              ),
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                if (_batteryLevel != null) ...[
+                                                  _YambyBatteryBadgeV146(
+                                                    level: _batteryLevel!,
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                ],
+                                                Text(
+                                                  _clockText,
+                                                  style: TextStyle(
+                                                    color: Colors.white
+                                                        .withValues(alpha: 0.88),
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    fontFeatures: const [
+                                                      FontFeature.tabularFigures(),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
                                             ),
                                           ],
                                         ),
@@ -1760,6 +1849,23 @@ class _VideoPlayerScreenV145State extends ConsumerState<VideoPlayerScreenV145> {
                               ),
                       ),
                     ],
+                  ),
+                ),
+              ),
+
+            // Yamby-style top-center Seek Preview HUD (horizontal swipe & +-10s)
+            if (_seekHudVisible && !_inPipMode)
+              Positioned(
+                top: 22,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: Center(
+                    child: _YambySeekHudV146(
+                      target: _seekHudTarget,
+                      duration: _duration,
+                      deltaSeconds: _seekHudDeltaSec,
+                    ),
                   ),
                 ),
               ),
@@ -2101,6 +2207,170 @@ class _YambyVerticalHudV145 extends StatelessWidget {
               const SizedBox(width: 8),
               SizedBox(width: 48, child: valueBadge),
             ],
+    );
+  }
+}
+
+
+class _YambyBatteryBadgeV146 extends StatelessWidget {
+  const _YambyBatteryBadgeV146({required this.level});
+
+  final int level;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = level <= 20
+        ? const Color(0xFFEF4444)
+        : (level <= 40 ? const Color(0xFFF59E0B) : const Color(0xFF22C55E));
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            '$level',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              height: 1.1,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+        Container(
+          width: 2,
+          height: 6,
+          margin: const EdgeInsets.only(left: 1),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: const BorderRadius.horizontal(
+              right: Radius.circular(1.5),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _YambySeekHudV146 extends StatelessWidget {
+  const _YambySeekHudV146({
+    required this.target,
+    required this.duration,
+    required this.deltaSeconds,
+  });
+
+  final Duration target;
+  final Duration duration;
+  final int deltaSeconds;
+
+  String _fmt(Duration d) {
+    final s = d.inSeconds.clamp(0, 86400 * 10);
+    final h = s ~/ 3600;
+    final m = (s % 3600) ~/ 60;
+    final sec = s % 60;
+    String two(int n) => n.toString().padLeft(2, '0');
+    return h > 0 ? '${two(h)}:${two(m)}:${two(sec)}' : '${two(m)}:${two(sec)}';
+  }
+
+  String _fmtDelta(int sec) {
+    final sign = sec >= 0 ? '+' : '-';
+    final abs = sec.abs();
+    if (abs < 60) return '$sign${abs}s';
+    final m = abs ~/ 60;
+    final rem = abs % 60;
+    return '$sign${m.toString().padLeft(2, '0')}:${rem.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = duration.inMilliseconds > 0
+        ? (target.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0)
+        : 0.0;
+    const barWidth = 128.0;
+    final dotLeft = (ratio * (barWidth - 8)).clamp(0.0, barWidth - 8);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xCC11131C),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.09)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x66000000),
+            blurRadius: 16,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '${_fmt(target)} / ${_fmt(duration)}',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 16.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.2,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            _fmtDelta(deltaSeconds),
+            style: const TextStyle(
+              color: Color(0xFF93C5FD),
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 9),
+          SizedBox(
+            width: barWidth,
+            height: 10,
+            child: Stack(
+              alignment: Alignment.centerLeft,
+              children: [
+                Container(
+                  width: barWidth,
+                  height: 3.5,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.25),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                Container(
+                  width: (ratio * barWidth).clamp(0.0, barWidth),
+                  height: 3.5,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF93C5FD),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                Positioned(
+                  left: dotLeft,
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF93C5FD),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

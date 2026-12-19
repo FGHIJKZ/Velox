@@ -76,6 +76,12 @@ class MediaStream {
     this.height,
     this.channels,
     this.deliveryUrl,
+    this.bitRate,
+    this.averageFrameRate,
+    this.videoRange,
+    this.profile,
+    this.bitDepth,
+    this.pixelFormat,
   });
 
   final int index;
@@ -91,6 +97,12 @@ class MediaStream {
   final int? height;
   final int? channels;
   final String? deliveryUrl;
+  final int? bitRate;
+  final double? averageFrameRate;
+  final String? videoRange;
+  final String? profile;
+  final int? bitDepth;
+  final String? pixelFormat;
 
   String get label {
     if (displayTitle != null && displayTitle!.trim().isNotEmpty) {
@@ -120,6 +132,14 @@ class MediaStream {
       height: (json['Height'] as num?)?.toInt(),
       channels: (json['Channels'] as num?)?.toInt(),
       deliveryUrl: json['DeliveryUrl'] as String?,
+      bitRate: (json['BitRate'] as num?)?.toInt(),
+      averageFrameRate: (json['AverageFrameRate'] as num?)?.toDouble() ??
+          (json['RealFrameRate'] as num?)?.toDouble(),
+      videoRange: (json['VideoRange'] as String?) ??
+          (json['VideoRangeType'] as String?),
+      profile: json['Profile'] as String?,
+      bitDepth: (json['BitDepth'] as num?)?.toInt(),
+      pixelFormat: json['PixelFormat'] as String?,
     );
   }
 }
@@ -260,6 +280,7 @@ class MediaItem {
     this.overview,
     this.productionYear,
     this.premiereDate,
+    this.dateCreated,
     this.communityRating,
     this.officialRating,
     this.runtimeTicks,
@@ -293,6 +314,7 @@ class MediaItem {
   final String? overview;
   final int? productionYear;
   final String? premiereDate;
+  final String? dateCreated;
   final double? communityRating;
   final String? officialRating;
   final int? runtimeTicks;
@@ -547,6 +569,7 @@ class MediaItem {
       overview: json['Overview'] as String?,
       productionYear: (json['ProductionYear'] as num?)?.toInt(),
       premiereDate: json['PremiereDate'] as String?,
+      dateCreated: json['DateCreated'] as String?,
       communityRating: (json['CommunityRating'] as num?)?.toDouble(),
       officialRating: json['OfficialRating'] as String?,
       runtimeTicks: (json['RunTimeTicks'] as num?)?.toInt(),

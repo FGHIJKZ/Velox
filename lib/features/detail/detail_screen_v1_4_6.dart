@@ -5,9 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_4.dart';
+import '../../core/api/media_server_api_v1_4_6.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
-import '../../core/models/media_item_v1_4_1.dart';
+import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
 import '../../core/services/overview_translator_v6.dart';
 import '../../shared/widgets/focusable_card.dart';
@@ -40,8 +40,8 @@ class _VersionEntry {
   }
 }
 
-class DetailScreenV143 extends ConsumerStatefulWidget {
-  const DetailScreenV143({
+class DetailScreenV146 extends ConsumerStatefulWidget {
+  const DetailScreenV146({
     super.key,
     required this.itemId,
     this.alternateItemIds = const [],
@@ -51,10 +51,10 @@ class DetailScreenV143 extends ConsumerStatefulWidget {
   final List<String> alternateItemIds;
 
   @override
-  ConsumerState<DetailScreenV143> createState() => _DetailScreenV143State();
+  ConsumerState<DetailScreenV146> createState() => _DetailScreenV146State();
 }
 
-class _DetailScreenV143State extends ConsumerState<DetailScreenV143> {
+class _DetailScreenV146State extends ConsumerState<DetailScreenV146> {
   MediaItem? _item;
   List<_VersionEntry> _versions = const [];
   int _selectedVersionIdx = 0;
@@ -871,191 +871,10 @@ class _DetailScreenV143State extends ConsumerState<DetailScreenV143> {
                     ),
                   ],
 
-                  // Seasons & Episodes
+                  // Seasons & Episodes (Yamby horizontal 16:9 carousel + < # > controls)
                   if (item.isSeries) ...[
                     const SizedBox(height: 22),
-                    if (_seasons.isNotEmpty)
-                      SizedBox(
-                        height: 38,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: _seasons.length,
-                          separatorBuilder: (_, _) => const SizedBox(width: 8),
-                          itemBuilder: (_, i) {
-                            final season = _seasons[i];
-                            final selected = season.id == _selectedSeasonId;
-                            return GestureDetector(
-                              onTap: () => _selectSeason(season.id),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 160),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 15,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: selected
-                                      ? VeloxColors.accent
-                                      : VeloxColors.surface,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: selected
-                                        ? VeloxColors.accent
-                                        : VeloxColors.glassBorder,
-                                  ),
-                                ),
-                                child: Text(
-                                  season.name,
-                                  style: TextStyle(
-                                    color: selected
-                                        ? Colors.white
-                                        : VeloxColors.mutedForeground,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 12.5,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    const SizedBox(height: 14),
-                    if (_loadingEpisodes)
-                      const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: CircularProgressIndicator(
-                            color: VeloxColors.accent,
-                          ),
-                        ),
-                      )
-                    else
-                      ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: _episodes.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
-                        itemBuilder: (context, i) {
-                          final ep = _episodes[i];
-                          final thumbUrl = api.buildImageUrl(
-                            ep.id,
-                            type: 'Primary',
-                            tag: ep.primaryImageTag,
-                            maxWidth: 420,
-                          );
-                          return FocusableCard(
-                            borderRadius: 14,
-                            onTap: () => context.push(
-                              '/player',
-                              extra: PlayerArgs.online(
-                                item: ep,
-                                episodeQueue: _episodes,
-                              ),
-                            ),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: VeloxColors.surface,
-                                border:
-                                    Border.all(color: VeloxColors.glassBorder),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              padding: const EdgeInsets.all(9),
-                              child: Row(
-                                children: [
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: SizedBox(
-                                      width: 128,
-                                      height: 74,
-                                      child: Stack(
-                                        fit: StackFit.expand,
-                                        children: [
-                                          PosterImage(
-                                            imageUrl: thumbUrl,
-                                            headers: api.authHeaders,
-                                          ),
-                                          if (ep.played)
-                                            const Positioned(
-                                              top: 5,
-                                              right: 5,
-                                              child: Icon(
-                                                Icons.check_circle_rounded,
-                                                color: VeloxColors.emerald,
-                                                size: 16,
-                                              ),
-                                            ),
-                                          if (ep.progressFraction > 0)
-                                            Align(
-                                              alignment: Alignment.bottomCenter,
-                                              child: LinearProgressIndicator(
-                                                value: ep.progressFraction,
-                                                minHeight: 3,
-                                                backgroundColor: Colors.black54,
-                                                valueColor:
-                                                    const AlwaysStoppedAnimation(
-                                                  VeloxColors.accent,
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 11),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          '${ep.episodeCode.isNotEmpty ? '${ep.episodeCode} • ' : ''}${ep.name}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 13.5,
-                                          ),
-                                        ),
-                                        if (ep.runtimeTicks != null &&
-                                            ep.runtimeTicks! > 0)
-                                          Text(
-                                            '${ep.runtime.inMinutes} ${s.minUnit}',
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              color: VeloxColors.mutedForeground,
-                                            ),
-                                          ),
-                                        if (ep.overview != null &&
-                                            ep.overview!.isNotEmpty) ...[
-                                          const SizedBox(height: 3),
-                                          Text(
-                                            ep.overview!,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              color: VeloxColors.mutedForeground,
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                  IconButton(
-                                    tooltip: s.download,
-                                    icon: const Icon(
-                                      Icons.download_rounded,
-                                      size: 20,
-                                      color: VeloxColors.mutedForeground,
-                                    ),
-                                    onPressed: () =>
-                                        _triggerDownload(api, ep, s),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                    _buildYambyEpisodesSection(api, s),
                   ],
 
                   // Cast & Crew
@@ -1135,6 +954,12 @@ class _DetailScreenV143State extends ConsumerState<DetailScreenV143> {
                       ),
                     ),
                   ],
+
+                  // External Links (IMDb / TMDB / TheTVDB / Trakt)
+                  _buildExternalLinksSection(item, s),
+
+                  // Media Info (Yamby horizontal stream spec cards)
+                  _buildMediaInfoSection(item, source, s),
                 ],
               ),
             ),
@@ -1142,6 +967,571 @@ class _DetailScreenV143State extends ConsumerState<DetailScreenV143> {
         ],
       ),
     );
+  }
+
+  Widget _buildYambyEpisodesSection(MediaServerApi api, AppStrings s) {
+    final currentIdx = _seasons.indexWhere((se) => se.id == _selectedSeasonId);
+    final safeIdx = currentIdx >= 0 ? currentIdx : 0;
+    final currentSeason = _seasons.isNotEmpty ? _seasons[safeIdx] : null;
+    final seasonNum = currentSeason?.indexNumber ?? (safeIdx + 1);
+    final headerLabel = s.isThai
+        ? 'ตอนจากซีซั่น $seasonNum'
+        : (currentSeason?.name ?? 'Season $seasonNum Episodes');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                headerLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ),
+            if (_seasons.isNotEmpty)
+              Container(
+                decoration: BoxDecoration(
+                  color: VeloxColors.surface,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: VeloxColors.glassBorder),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 30),
+                      padding: EdgeInsets.zero,
+                      onPressed: safeIdx > 0
+                          ? () => _selectSeason(_seasons[safeIdx - 1].id)
+                          : null,
+                      icon: Icon(
+                        Icons.chevron_left_rounded,
+                        size: 18,
+                        color: safeIdx > 0
+                            ? Colors.white
+                            : VeloxColors.mutedForeground.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: s.isThai ? 'เลือกซีซั่น' : 'Select Season',
+                      color: const Color(0xF5141824),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: const BorderSide(color: VeloxColors.glassBorder),
+                      ),
+                      onSelected: _selectSeason,
+                      itemBuilder: (_) => [
+                        for (final se in _seasons)
+                          PopupMenuItem<String>(
+                            value: se.id,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  se.id == _selectedSeasonId
+                                      ? Icons.check_rounded
+                                      : Icons.video_library_outlined,
+                                  size: 16,
+                                  color: se.id == _selectedSeasonId
+                                      ? VeloxColors.indigoGlow
+                                      : VeloxColors.mutedForeground,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  se.name,
+                                  style: TextStyle(
+                                    color: se.id == _selectedSeasonId
+                                        ? VeloxColors.indigoGlow
+                                        : Colors.white,
+                                    fontWeight: se.id == _selectedSeasonId
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                      child: const Padding(
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        child: Text(
+                          '#',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 30),
+                      padding: EdgeInsets.zero,
+                      onPressed: safeIdx < _seasons.length - 1
+                          ? () => _selectSeason(_seasons[safeIdx + 1].id)
+                          : null,
+                      icon: Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: safeIdx < _seasons.length - 1
+                            ? Colors.white
+                            : VeloxColors.mutedForeground.withValues(alpha: 0.35),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_loadingEpisodes)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: CircularProgressIndicator(color: VeloxColors.accent),
+            ),
+          )
+        else
+          SizedBox(
+            height: 174,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _episodes.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (context, i) {
+                final ep = _episodes[i];
+                final thumbUrl = api.buildImageUrl(
+                  ep.id,
+                  type: 'Primary',
+                  tag: ep.primaryImageTag,
+                  maxWidth: 480,
+                );
+                final durLabel = _formatDurationShort(ep.runtime, s.isThai);
+                final epTitle = ep.episodeCode.isNotEmpty
+                    ? '${ep.episodeCode} : ${ep.name}'
+                    : ep.name;
+                return SizedBox(
+                  width: 218,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      FocusableCard(
+                        borderRadius: 12,
+                        onTap: () => context.push(
+                          '/player',
+                          extra: PlayerArgs.online(
+                            item: ep,
+                            episodeQueue: _episodes,
+                          ),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: SizedBox(
+                            width: 218,
+                            height: 124,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                PosterImage(
+                                  imageUrl: thumbUrl,
+                                  headers: api.authHeaders,
+                                ),
+                                if (durLabel.isNotEmpty)
+                                  Positioned(
+                                    left: 7,
+                                    bottom: 7,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xCC1E3A5F),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        durLabel,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                Positioned(
+                                  right: 5,
+                                  top: 5,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (ep.played)
+                                        Container(
+                                          padding: const EdgeInsets.all(3),
+                                          decoration: const BoxDecoration(
+                                            color: Colors.black54,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const Icon(
+                                            Icons.check_circle,
+                                            color: Color(0xFF22C55E),
+                                            size: 16,
+                                          ),
+                                        ),
+                                      const SizedBox(width: 4),
+                                      GestureDetector(
+                                        onTap: () => _triggerDownload(api, ep, s),
+                                        child: Container(
+                                          padding: const EdgeInsets.all(5),
+                                          decoration: const BoxDecoration(
+                                            color: Colors.black54,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const Icon(
+                                            Icons.download_outlined,
+                                            color: Colors.white,
+                                            size: 14,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (ep.progressFraction > 0.01 && !ep.played)
+                                  Positioned(
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    child: LinearProgressIndicator(
+                                      value: ep.progressFraction,
+                                      minHeight: 3,
+                                      backgroundColor: Colors.black54,
+                                      valueColor: const AlwaysStoppedAnimation(
+                                        VeloxColors.accent,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 7),
+                      Text(
+                        epTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: VeloxColors.foreground,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12.5,
+                          height: 1.25,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildExternalLinksSection(MediaItem item, AppStrings s) {
+    final links = <({String label, String url})>[];
+    String? findId(String key) {
+      for (final e in item.providerIds.entries) {
+        if (e.key.toLowerCase() == key.toLowerCase() &&
+            e.value.trim().isNotEmpty) {
+          return e.value.trim();
+        }
+      }
+      return null;
+    }
+
+    final imdb = findId('imdb');
+    if (imdb != null) {
+      links.add((label: 'IMDb', url: 'https://www.imdb.com/title/$imdb/'));
+    }
+    final tmdb = findId('tmdb');
+    if (tmdb != null) {
+      final path = item.isSeries ? 'tv' : 'movie';
+      links.add((label: 'TMDB', url: 'https://www.themoviedb.org/$path/$tmdb'));
+    }
+    final tvdb = findId('tvdb');
+    if (tvdb != null) {
+      links.add((
+        label: 'TheTVDB',
+        url: 'https://thetvdb.com/dereferrer/series/$tvdb',
+      ));
+    }
+    final trakt = findId('trakt');
+    if (trakt != null) {
+      links.add((label: 'Trakt', url: 'https://trakt.tv/search/trakt/$trakt'));
+    } else if (imdb != null) {
+      links.add((label: 'Trakt', url: 'https://trakt.tv/search/imdb/$imdb'));
+    }
+
+    if (links.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 22),
+        Text(
+          s.isThai ? 'ลิงก์' : 'Links',
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            for (final link in links)
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () =>
+                    ref.read(platformBridgeProvider).openExternalUrl(link.url),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: VeloxColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: VeloxColors.glassBorder),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.link_rounded,
+                        size: 16,
+                        color: VeloxColors.mutedForeground,
+                      ),
+                      const SizedBox(width: 7),
+                      Text(
+                        link.label,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMediaInfoSection(
+    MediaItem item,
+    MediaSource? selectedSource,
+    AppStrings s,
+  ) {
+    MediaItem infoItem = item;
+    MediaSource? source = selectedSource;
+    if (source == null && item.isSeries && _episodes.isNotEmpty) {
+      final epWithSource = _episodes.firstWhere(
+        (e) => e.mediaSources.isNotEmpty,
+        orElse: () => _episodes.first,
+      );
+      if (epWithSource.mediaSources.isNotEmpty) {
+        infoItem = epWithSource;
+        source = epWithSource.mediaSources.first;
+      }
+    }
+    if (source == null || source.streams.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final fileTitle = source.name.trim().isNotEmpty
+        ? source.name.trim()
+        : infoItem.name;
+    final containerStr = (source.container ?? '').toUpperCase();
+    final sizeStr = source.sizeLabel;
+    final addedStr = _formatDateAdded(infoItem.dateCreated);
+    final metaParts = <String>[
+      if (containerStr.isNotEmpty) containerStr,
+      if (sizeStr.isNotEmpty) sizeStr,
+      if (addedStr.isNotEmpty)
+        '${s.isThai ? 'เพิ่มแล้ว' : 'Added'}: $addedStr',
+    ];
+
+    final streams = source.streams
+        .where((st) =>
+            st.type == 'Video' || st.type == 'Audio' || st.type == 'Subtitle')
+        .toList();
+    if (streams.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 24),
+        Text(
+          s.mediaInfo,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          fileTitle,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+            fontSize: 13.5,
+          ),
+        ),
+        if (metaParts.isNotEmpty) ...[
+          const SizedBox(height: 3),
+          Text(
+            metaParts.join('  '),
+            style: const TextStyle(
+              color: VeloxColors.mutedForeground,
+              fontSize: 12,
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 236,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: streams.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (_, i) => _MediaStreamSpecCard(
+              stream: streams[i],
+              isThai: s.isThai,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _formatDurationShort(Duration? d, bool isThai) {
+    if (d == null || d.inSeconds <= 0) return '';
+    final mins = d.inMinutes;
+    final secs = d.inSeconds.remainder(60);
+    if (isThai) return '$minsน. $secsวิ.';
+    return '${mins}m ${secs}s';
+  }
+
+  String _formatDateAdded(String? iso) {
+    if (iso == null || iso.isEmpty) return '';
+    final dt = DateTime.tryParse(iso)?.toLocal();
+    if (dt == null) return '';
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${dt.year}/${two(dt.month)}/${two(dt.day)} ${two(dt.hour)}:${two(dt.minute)}';
+  }
+}
+
+class _MediaStreamSpecCard extends StatelessWidget {
+  const _MediaStreamSpecCard({
+    required this.stream,
+    required this.isThai,
+  });
+
+  final MediaStream stream;
+  final bool isThai;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = switch (stream.type) {
+      'Video' => Icons.videocam_outlined,
+      'Audio' => Icons.music_note_rounded,
+      _ => Icons.subtitles_outlined,
+    };
+
+    final rows = <String>[
+      '${isThai ? 'ประเภท' : 'Type'}: ${stream.type}',
+      '${isThai ? 'ดัชนี' : 'Index'}: ${stream.index}',
+      if (stream.displayTitle != null && stream.displayTitle!.isNotEmpty)
+        '${isThai ? 'ชื่อที่แสดง' : 'Display'}: ${stream.displayTitle}',
+      if (stream.type != 'Video' &&
+          stream.title != null &&
+          stream.title!.isNotEmpty)
+        '${isThai ? 'ชื่อเรื่อง' : 'Title'}: ${stream.title}',
+      if (stream.type != 'Video' &&
+          stream.language != null &&
+          stream.language!.isNotEmpty)
+        '${isThai ? 'ภาษา' : 'Language'}: ${stream.language}',
+      if (stream.codec != null && stream.codec!.isNotEmpty)
+        '${isThai ? 'ตัวแปลงสัญญาณ' : 'Codec'}: ${stream.codec}',
+      if (stream.width != null && stream.height != null)
+        '${isThai ? 'ความละเอียด' : 'Resolution'}: ${stream.width}x${stream.height}',
+      if (stream.averageFrameRate != null)
+        '${isThai ? 'อัตราเฟรมเฉลี่ย' : 'Frame rate'}: ${stream.averageFrameRate!.toStringAsFixed(1)}',
+      if (stream.videoRange != null && stream.videoRange!.isNotEmpty)
+        '${isThai ? 'ช่วงวิดีโอ' : 'Video range'}: ${stream.videoRange}',
+      if (stream.profile != null && stream.profile!.isNotEmpty)
+        '${isThai ? 'โปรไฟล์' : 'Profile'}: ${stream.profile}',
+      if (stream.bitRate != null && stream.bitRate! > 0)
+        '${isThai ? 'บิตเรต' : 'Bitrate'}: ${_formatBitrate(stream.bitRate!)}',
+      if (stream.bitDepth != null)
+        '${isThai ? 'ความลึกของบิต' : 'Bit depth'}: ${stream.bitDepth}',
+      if (stream.pixelFormat != null && stream.pixelFormat!.isNotEmpty)
+        '${isThai ? 'รูปแบบพิกเซล' : 'Pixel format'}: ${stream.pixelFormat}',
+      if (stream.type != 'Video') ...[
+        '${isThai ? 'เป็นค่าเริ่มต้น' : 'Default'}: ${stream.isDefault}',
+        '${isThai ? 'ถูกบังคับ' : 'Forced'}: ${stream.isForced}',
+        '${isThai ? 'เป็นภายนอก' : 'External'}: ${stream.isExternal}',
+      ],
+    ];
+
+    return Container(
+      width: 224,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: VeloxColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: VeloxColors.glassBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: VeloxColors.mutedForeground),
+          const SizedBox(height: 8),
+          Expanded(
+            child: SingleChildScrollView(
+              child: Text(
+                rows.join('\n'),
+                style: const TextStyle(
+                  color: VeloxColors.foreground,
+                  fontSize: 11.5,
+                  height: 1.42,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatBitrate(int bps) {
+    if (bps >= 1000000) {
+      return '${(bps / 1000000).toStringAsFixed(2)} Mbps';
+    }
+    return '${(bps / 1000).round()} kbps';
   }
 }
 
