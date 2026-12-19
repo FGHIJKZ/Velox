@@ -24,23 +24,32 @@ class MediaChapter {
 
   final String name;
   final int startPositionTicks;
-  final String? markerType; // IntroStart, IntroEnd, CreditsStart, etc.
+  final String? markerType;
 
   Duration get startPosition =>
       Duration(microseconds: (startPositionTicks / 10).round());
 
   bool get isIntroStart {
     final mt = (markerType ?? '').toLowerCase();
-    final n = name.toLowerCase();
-    return mt == 'introstart' || n == 'intro' || n == 'opening' || n == 'op';
+    final n = name.toLowerCase().trim();
+    return mt == 'introstart' ||
+        n == 'intro' ||
+        n == 'opening' ||
+        n == 'op' ||
+        n == 'opening credits';
   }
 
   bool get isIntroEnd => (markerType ?? '').toLowerCase() == 'introend';
 
   bool get isCreditsStart {
     final mt = (markerType ?? '').toLowerCase();
-    final n = name.toLowerCase();
-    return mt == 'creditsstart' || n == 'credits' || n == 'outro' || n == 'ending' || n == 'ed';
+    final n = name.toLowerCase().trim();
+    return mt == 'creditsstart' ||
+        n == 'credits' ||
+        n == 'end credits' ||
+        n == 'outro' ||
+        n == 'ending' ||
+        n == 'ed';
   }
 
   factory MediaChapter.fromJson(Map<String, dynamic> json) {
@@ -250,6 +259,7 @@ class MediaItem {
     required this.type,
     this.overview,
     this.productionYear,
+    this.premiereDate,
     this.communityRating,
     this.officialRating,
     this.runtimeTicks,
@@ -278,6 +288,7 @@ class MediaItem {
   final String type;
   final String? overview;
   final int? productionYear;
+  final String? premiereDate;
   final double? communityRating;
   final String? officialRating;
   final int? runtimeTicks;
@@ -304,13 +315,26 @@ class MediaItem {
   bool get isSeries => type == 'Series';
   bool get isEpisode => type == 'Episode';
 
+  int? get effectiveYear {
+    if (productionYear != null && productionYear! > 1800) return productionYear;
+    final pd = premiereDate;
+    if (pd != null && pd.length >= 4) {
+      return int.tryParse(pd.substring(0, 4));
+    }
+    return null;
+  }
+
+  String get yearOrTypeLabel {
+    final y = effectiveYear;
+    return y != null ? '$y' : type;
+  }
+
   Duration get runtime =>
       Duration(microseconds: ((runtimeTicks ?? 0) / 10).round());
 
   Duration get resumePosition =>
       Duration(microseconds: (playbackPositionTicks / 10).round());
 
-  /// Resolves an Intro skip window `(start, end)` from Emby/Jellyfin chapter markers.
   ({Duration start, Duration end})? get introSkipWindow {
     if (chapters.isEmpty) return null;
     for (var i = 0; i < chapters.length; i++) {
@@ -326,6 +350,15 @@ class MediaItem {
         }
         end ??= start + const Duration(seconds: 90);
         if (end > start) return (start: start, end: end);
+      }
+    }
+    return null;
+  }
+
+  Duration? get creditsSkipStart {
+    for (final ch in chapters) {
+      if (ch.isCreditsStart && ch.startPosition > const Duration(seconds: 30)) {
+        return ch.startPosition;
       }
     }
     return null;
@@ -353,15 +386,18 @@ class MediaItem {
   }
 
   String get displaySubtitle {
+    final y = effectiveYear;
     if (isEpisode) {
       final code = episodeCode;
-      if (seriesName != null && seriesName!.isNotEmpty) {
-        return code.isEmpty ? seriesName! : '$seriesName • $code';
-      }
-      return code;
+      final parts = <String>[
+        if (seriesName != null && seriesName!.isNotEmpty) seriesName!,
+        if (code.isNotEmpty) code,
+        if (y != null) '$y',
+      ];
+      return parts.join(' • ');
     }
     final parts = <String>[
-      if (productionYear != null) '$productionYear',
+      if (y != null) '$y',
       if (runtimeTicks != null && runtimeTicks! > 0) _formatDuration(runtime),
       if (communityRating != null) '★ ${communityRating!.toStringAsFixed(1)}',
     ];
@@ -385,6 +421,7 @@ class MediaItem {
       type: type,
       overview: overview,
       productionYear: productionYear,
+      premiereDate: premiereDate,
       communityRating: communityRating,
       officialRating: officialRating,
       runtimeTicks: runtimeTicks,
@@ -427,6 +464,7 @@ class MediaItem {
       type: (json['Type'] as String?) ?? '',
       overview: json['Overview'] as String?,
       productionYear: (json['ProductionYear'] as num?)?.toInt(),
+      premiereDate: json['PremiereDate'] as String?,
       communityRating: (json['CommunityRating'] as num?)?.toDouble(),
       officialRating: json['OfficialRating'] as String?,
       runtimeTicks: (json['RunTimeTicks'] as num?)?.toInt(),

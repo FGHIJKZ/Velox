@@ -8,7 +8,7 @@ import 'app/router.dart';
 import 'app/theme_v4.dart';
 import 'core/api/ssl_trust_registry.dart';
 import 'core/providers.dart';
-import 'core/storage/app_database_v5.dart';
+import 'core/storage/app_database_v6.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

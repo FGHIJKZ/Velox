@@ -5,15 +5,15 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v4.dart';
-import '../../core/i18n/app_strings_v5.dart';
+import '../../core/i18n/app_strings_v6.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v5.dart';
+import '../../core/services/update_checker_v6.dart';
 import '../../features/downloads/download_controller_v4.dart';
 import 'glass_components_v3.dart';
-import 'update_dialog_v5.dart';
+import 'update_dialog_v6.dart';
 
-class AdaptiveShellV5 extends ConsumerStatefulWidget {
-  const AdaptiveShellV5({
+class AdaptiveShellV6 extends ConsumerStatefulWidget {
+  const AdaptiveShellV6({
     super.key,
     required this.navigationShell,
   });
@@ -21,12 +21,13 @@ class AdaptiveShellV5 extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
   @override
-  ConsumerState<AdaptiveShellV5> createState() => _AdaptiveShellV5State();
+  ConsumerState<AdaptiveShellV6> createState() => _AdaptiveShellV6State();
 }
 
-class _AdaptiveShellV5State extends ConsumerState<AdaptiveShellV5>
+class _AdaptiveShellV6State extends ConsumerState<AdaptiveShellV6>
     with WidgetsBindingObserver {
   bool _startupRan = false;
+  bool _updateDialogOpen = false;
 
   @override
   void initState() {
@@ -47,6 +48,7 @@ class _AdaptiveShellV5State extends ConsumerState<AdaptiveShellV5>
       unawaited(
         ref.read(downloadControllerProviderV4.notifier).syncPendingProgress(),
       );
+      unawaited(_checkUpdateAndPrompt(onlyIfStale: true));
     }
   }
 
@@ -56,14 +58,23 @@ class _AdaptiveShellV5State extends ConsumerState<AdaptiveShellV5>
     unawaited(
       ref.read(downloadControllerProviderV4.notifier).syncPendingProgress(),
     );
+    await _checkUpdateAndPrompt(onlyIfStale: false);
+  }
 
-    final info = await ref.read(appUpdateProviderV5.notifier).checkForUpdate();
-    if (info != null && mounted) {
+  Future<void> _checkUpdateAndPrompt({required bool onlyIfStale}) async {
+    if (_updateDialogOpen) return;
+    final notifier = ref.read(appUpdateProviderV6.notifier);
+    final info = onlyIfStale
+        ? await notifier.checkForUpdateIfStale()
+        : await notifier.checkForUpdate();
+    if (info != null && mounted && !_updateDialogOpen) {
+      _updateDialogOpen = true;
       await showDialog<void>(
         context: context,
         barrierDismissible: true,
-        builder: (_) => UpdateDialogV5(update: info),
+        builder: (_) => UpdateDialogV6(update: info),
       );
+      _updateDialogOpen = false;
     }
   }
 
@@ -76,7 +87,7 @@ class _AdaptiveShellV5State extends ConsumerState<AdaptiveShellV5>
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV5);
+    final s = ref.watch(appStringsProviderV6);
     final isTv = ref.watch(isAndroidTvProvider).valueOrNull ?? false;
     final width = MediaQuery.sizeOf(context).width;
     final useRail = isTv || width >= 600;
@@ -95,9 +106,9 @@ class _AdaptiveShellV5State extends ConsumerState<AdaptiveShellV5>
         activeIcon: Icons.search_rounded,
       ),
       (
-        label: s.navDownloads,
-        icon: Icons.download_outlined,
-        activeIcon: Icons.download_done_rounded,
+        label: s.navRequests,
+        icon: Icons.movie_filter_outlined,
+        activeIcon: Icons.movie_filter_rounded,
       ),
       (
         label: s.navServers,
@@ -161,66 +172,26 @@ class _AdaptiveShellV5State extends ConsumerState<AdaptiveShellV5>
                       ),
                       const SizedBox(height: 8),
                       for (var i = 0; i < destinations.length; i++)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 4,
-                          ),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () => _onTap(i),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
-                              padding: EdgeInsets.symmetric(
-                                horizontal: extended ? 14 : 0,
-                                vertical: 12,
-                              ),
-                              decoration: BoxDecoration(
-                                color: i == currentIdx
-                                    ? VeloxColors.accent.withValues(alpha: 0.18)
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: i == currentIdx
-                                      ? VeloxColors.accent
-                                          .withValues(alpha: 0.45)
-                                      : Colors.transparent,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: extended
-                                    ? MainAxisAlignment.start
-                                    : MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    i == currentIdx
-                                        ? destinations[i].activeIcon
-                                        : destinations[i].icon,
-                                    color: i == currentIdx
-                                        ? VeloxColors.accent
-                                        : VeloxColors.mutedForeground,
-                                    size: 24,
-                                  ),
-                                  if (extended) ...[
-                                    const SizedBox(width: 12),
-                                    Text(
-                                      destinations[i].label,
-                                      style: TextStyle(
-                                        color: i == currentIdx
-                                            ? VeloxColors.foreground
-                                            : VeloxColors.mutedForeground,
-                                        fontWeight: i == currentIdx
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
+                        _RailItem(
+                          extended: extended,
+                          selected: i == currentIdx,
+                          icon: destinations[i].icon,
+                          activeIcon: destinations[i].activeIcon,
+                          label: destinations[i].label,
+                          onTap: () => _onTap(i),
                         ),
+                      const Spacer(),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: _RailItem(
+                          extended: extended,
+                          selected: false,
+                          icon: Icons.download_outlined,
+                          activeIcon: Icons.download_done_rounded,
+                          label: s.navDownloads,
+                          onTap: () => context.push('/downloads'),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -240,13 +211,13 @@ class _AdaptiveShellV5State extends ConsumerState<AdaptiveShellV5>
       body: widget.navigationShell,
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
           child: GlassBox(
             borderRadius: 28,
             blur: 24,
             color: const Color(0xD90E1019),
             borderColor: const Color(0x2BFFFFFF),
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
@@ -299,6 +270,79 @@ class _AdaptiveShellV5State extends ConsumerState<AdaptiveShellV5>
                   ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RailItem extends StatelessWidget {
+  const _RailItem({
+    required this.extended,
+    required this.selected,
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final bool extended;
+  final bool selected;
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: EdgeInsets.symmetric(
+            horizontal: extended ? 14 : 0,
+            vertical: 12,
+          ),
+          decoration: BoxDecoration(
+            color: selected
+                ? VeloxColors.accent.withValues(alpha: 0.18)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected
+                  ? VeloxColors.accent.withValues(alpha: 0.45)
+                  : Colors.transparent,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment:
+                extended ? MainAxisAlignment.start : MainAxisAlignment.center,
+            children: [
+              Icon(
+                selected ? activeIcon : icon,
+                color: selected
+                    ? VeloxColors.accent
+                    : VeloxColors.mutedForeground,
+                size: 24,
+              ),
+              if (extended) ...[
+                const SizedBox(width: 12),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: selected
+                        ? VeloxColors.foreground
+                        : VeloxColors.mutedForeground,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ),

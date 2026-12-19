@@ -8,10 +8,10 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../app/theme_v4.dart';
-import '../../core/api/media_server_api_v4.dart';
-import '../../core/i18n/app_strings_v5.dart';
+import '../../core/api/media_server_api_v6.dart';
+import '../../core/i18n/app_strings_v6.dart';
 import '../../core/models/download_task_v4.dart';
-import '../../core/models/media_item_v4.dart';
+import '../../core/models/media_item_v6.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../downloads/download_controller_v4.dart';
@@ -62,17 +62,17 @@ enum AspectFitMode {
   }
 }
 
-class VideoPlayerScreenV5 extends ConsumerStatefulWidget {
-  const VideoPlayerScreenV5({super.key, required this.args});
+class VideoPlayerScreenV6 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV6({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreenV5> createState() =>
-      _VideoPlayerScreenV5State();
+  ConsumerState<VideoPlayerScreenV6> createState() =>
+      _VideoPlayerScreenV6State();
 }
 
-class _VideoPlayerScreenV5State extends ConsumerState<VideoPlayerScreenV5> {
+class _VideoPlayerScreenV6State extends ConsumerState<VideoPlayerScreenV6> {
   late final Player _player;
   late final VideoController _videoController;
 
@@ -207,7 +207,7 @@ class _VideoPlayerScreenV5State extends ConsumerState<VideoPlayerScreenV5> {
       await platform.setProperty('tls-verify', 'no');
       await platform.setProperty('ytdl', 'no');
       await platform.setProperty('network-timeout', '30');
-      await platform.setProperty('user-agent', 'Velox/1.2.1');
+      await platform.setProperty('user-agent', 'Velox/1.3');
     }
   }
 
@@ -316,7 +316,7 @@ class _VideoPlayerScreenV5State extends ConsumerState<VideoPlayerScreenV5> {
         (_currentArgs.startFromBeginning ? null : item.resumePosition);
 
     await _player.open(
-      Media(streamUrl, httpHeaders: const {'User-Agent': 'Velox/1.2.1'}),
+      Media(streamUrl, httpHeaders: const {'User-Agent': 'Velox/1.3'}),
     );
 
     await api.reportPlaybackStart(
@@ -416,6 +416,25 @@ class _VideoPlayerScreenV5State extends ConsumerState<VideoPlayerScreenV5> {
     if (win == null) return null;
     if (_position >= win.start && _position < win.end) return win;
     return null;
+  }
+
+  bool get _inCreditsWindow {
+    if (_currentArgs.isOffline) return false;
+    final creditsStart = _currentArgs.item?.creditsSkipStart;
+    if (creditsStart == null) return false;
+    if (_duration <= Duration.zero) return false;
+    return _position >= creditsStart &&
+        _position < _duration - const Duration(seconds: 3);
+  }
+
+  void _skipCredits(AppStrings s) {
+    if (_hasNextEpisode) {
+      _flashGesture(s.skippedCredits);
+      _playNextEpisode();
+    } else if (_duration > const Duration(seconds: 2)) {
+      _player.seek(_duration - const Duration(seconds: 1));
+      _flashGesture(s.skippedCredits);
+    }
   }
 
   MediaItem? get _nextOnlineEpisode {
@@ -928,12 +947,13 @@ class _VideoPlayerScreenV5State extends ConsumerState<VideoPlayerScreenV5> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV5);
+    final s = ref.watch(appStringsProviderV6);
     final bridge = ref.read(platformBridgeProvider);
     final durationMs =
         _duration.inMilliseconds > 0 ? _duration.inMilliseconds.toDouble() : 1.0;
     final posMs = _position.inMilliseconds.toDouble().clamp(0.0, durationMs);
     final introWin = _activeIntroWindow;
+    final inCredits = _inCreditsWindow;
 
     final subtitleConfig = SubtitleViewConfiguration(
       style: TextStyle(
@@ -1042,10 +1062,11 @@ class _VideoPlayerScreenV5State extends ConsumerState<VideoPlayerScreenV5> {
                   ),
                 ),
               ),
+            // Floating Skip Intro button
             if (introWin != null && !_inPipMode && !_locked && _error == null)
               Positioned(
                 right: 24,
-                bottom: _osdVisible ? 128 : 36,
+                bottom: _osdVisible ? 132 : 36,
                 child: FilledButton.icon(
                   onPressed: () {
                     _player.seek(introWin.end);
@@ -1053,6 +1074,22 @@ class _VideoPlayerScreenV5State extends ConsumerState<VideoPlayerScreenV5> {
                   },
                   icon: const Icon(Icons.skip_next_rounded),
                   label: Text(s.skipIntro),
+                ),
+              ),
+            // Floating Skip Credits button
+            if (inCredits &&
+                introWin == null &&
+                !_showNextCountdown &&
+                !_inPipMode &&
+                !_locked &&
+                _error == null)
+              Positioned(
+                right: 24,
+                bottom: _osdVisible ? 132 : 36,
+                child: FilledButton.icon(
+                  onPressed: () => _skipCredits(s),
+                  icon: const Icon(Icons.fast_forward_rounded),
+                  label: Text(s.skipCredits),
                 ),
               ),
             if (_error != null)
@@ -1297,7 +1334,6 @@ class _VideoPlayerScreenV5State extends ConsumerState<VideoPlayerScreenV5> {
                                 ],
                               ),
                               const Spacer(),
-                              // Floating Frosted-Glass Control Capsule (Yamby / Infuse style)
                               Padding(
                                 padding:
                                     const EdgeInsets.fromLTRB(18, 0, 18, 12),

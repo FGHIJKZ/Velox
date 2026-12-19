@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
 
-import '../models/media_item_v4.dart';
+import '../models/media_item_v6.dart';
 import '../models/server_profile.dart';
 import 'dio_factory.dart';
 
@@ -72,7 +72,7 @@ class MediaServerApi {
     final tokenPart =
         (token != null && token.isNotEmpty) ? ', Token="$token"' : '';
     final mediaBrowserHeader =
-        'MediaBrowser Client="Velox", Device="$deviceLabel", DeviceId="$deviceId", Version="1.2.0"$tokenPart';
+        'MediaBrowser Client="Velox", Device="$deviceLabel", DeviceId="$deviceId", Version="1.3.0"$tokenPart';
     return {
       'Authorization': mediaBrowserHeader,
       'X-Emby-Authorization': mediaBrowserHeader,
@@ -154,6 +154,9 @@ class MediaServerApi {
 
   Options get _opts => Options(headers: authHeaders);
 
+  static const _listFields =
+      'PrimaryImageAspectRatio,Overview,ProductionYear,PremiereDate,CommunityRating,MediaSources,ParentId,Chapters';
+
   Future<List<MediaItem>> getViews() async {
     final res = await _dio.get<Map<String, dynamic>>(
       '$_apiBase/Users/${server.userId}/Views',
@@ -169,7 +172,7 @@ class MediaServerApi {
         'Limit': limit,
         'Recursive': true,
         'MediaTypes': 'Video',
-        'Fields': 'PrimaryImageAspectRatio,Overview,MediaSources,ParentId,Chapters',
+        'Fields': _listFields,
         'ImageTypeLimit': 1,
         'EnableImageTypes': 'Primary,Backdrop,Thumb',
       },
@@ -184,7 +187,7 @@ class MediaServerApi {
       queryParameters: {
         'UserId': server.userId,
         'Limit': limit,
-        'Fields': 'PrimaryImageAspectRatio,Overview,MediaSources,Chapters',
+        'Fields': _listFields,
         'ImageTypeLimit': 1,
         'EnableImageTypes': 'Primary,Backdrop,Thumb',
       },
@@ -199,7 +202,7 @@ class MediaServerApi {
       queryParameters: {
         'ParentId': parentId,
         'Limit': limit,
-        'Fields': 'PrimaryImageAspectRatio,Overview,MediaSources',
+        'Fields': _listFields,
         'ImageTypeLimit': 1,
         'EnableImageTypes': 'Primary,Backdrop',
       },
@@ -233,7 +236,7 @@ class MediaServerApi {
         'SortOrder': sortOrder,
         'StartIndex': startIndex,
         'Limit': limit,
-        'Fields': 'PrimaryImageAspectRatio,Overview,ProductionYear,CommunityRating',
+        'Fields': 'PrimaryImageAspectRatio,Overview,ProductionYear,PremiereDate,CommunityRating',
       },
       options: _opts,
     );
@@ -250,7 +253,7 @@ class MediaServerApi {
         'Recursive': true,
         'IncludeItemTypes': 'Movie,Series,Episode',
         'Limit': limit,
-        'Fields': 'PrimaryImageAspectRatio,Overview,ProductionYear,CommunityRating',
+        'Fields': 'PrimaryImageAspectRatio,Overview,ProductionYear,PremiereDate,CommunityRating',
       },
       options: _opts,
     );
@@ -261,7 +264,8 @@ class MediaServerApi {
     final res = await _dio.get<Map<String, dynamic>>(
       '$_apiBase/Users/${server.userId}/Items/$itemId',
       queryParameters: const {
-        'Fields': 'Overview,Genres,People,MediaSources,MediaStreams,Studios,Chapters',
+        'Fields':
+            'Overview,Genres,People,MediaSources,MediaStreams,Studios,Chapters,ProductionYear,PremiereDate',
       },
       options: _opts,
     );
@@ -273,7 +277,7 @@ class MediaServerApi {
       '$_apiBase/Shows/$seriesId/Seasons',
       queryParameters: {
         'UserId': server.userId,
-        'Fields': 'ItemCounts,PrimaryImageAspectRatio,Overview',
+        'Fields': 'ItemCounts,PrimaryImageAspectRatio,Overview,ProductionYear,PremiereDate',
       },
       options: _opts,
     );
@@ -286,7 +290,7 @@ class MediaServerApi {
       queryParameters: {
         'UserId': server.userId,
         if (seasonId != null && seasonId.isNotEmpty) 'SeasonId': seasonId,
-        'Fields': 'Overview,MediaSources,MediaStreams,PrimaryImageAspectRatio,Chapters',
+        'Fields': 'Overview,MediaSources,MediaStreams,PrimaryImageAspectRatio,Chapters,ProductionYear,PremiereDate',
       },
       options: _opts,
     );

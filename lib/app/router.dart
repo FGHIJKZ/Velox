@@ -1,15 +1,16 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../features/detail/detail_screen_v5.dart';
+import '../features/detail/detail_screen_v6.dart';
 import '../features/downloads/downloads_screen_v5.dart';
-import '../features/home/home_screen_v5.dart';
-import '../features/library/library_screen_v5.dart';
-import '../features/library/search_screen_v5.dart';
+import '../features/home/home_screen_v6.dart';
+import '../features/library/library_screen_v6.dart';
+import '../features/library/search_screen_v6.dart';
 import '../features/player/player_args.dart';
-import '../features/player/video_player_screen_v5.dart';
-import '../features/servers/servers_screen_v5.dart';
-import '../shared/widgets/adaptive_shell_v5.dart';
+import '../features/player/video_player_screen_v6.dart';
+import '../features/requests/requests_screen_v6.dart';
+import '../features/servers/servers_screen_v6.dart';
+import '../shared/widgets/adaptive_shell_v6.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -20,14 +21,14 @@ GoRouter createAppRouter() {
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return AdaptiveShellV5(navigationShell: navigationShell);
+          return AdaptiveShellV6(navigationShell: navigationShell);
         },
         branches: [
           StatefulShellBranch(
             routes: [
               GoRoute(
                 path: '/home',
-                builder: (_, _) => const HomeScreenV5(),
+                builder: (_, _) => const HomeScreenV6(),
               ),
             ],
           ),
@@ -35,7 +36,7 @@ GoRouter createAppRouter() {
             routes: [
               GoRoute(
                 path: '/library',
-                builder: (_, _) => const LibraryScreenV5(),
+                builder: (_, _) => const LibraryScreenV6(),
               ),
             ],
           ),
@@ -43,15 +44,15 @@ GoRouter createAppRouter() {
             routes: [
               GoRoute(
                 path: '/search',
-                builder: (_, _) => const SearchScreenV5(),
+                builder: (_, _) => const SearchScreenV6(),
               ),
             ],
           ),
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/downloads',
-                builder: (_, _) => const DownloadsScreenV5(),
+                path: '/requests',
+                builder: (_, _) => const RequestsScreenV6(),
               ),
             ],
           ),
@@ -59,7 +60,7 @@ GoRouter createAppRouter() {
             routes: [
               GoRoute(
                 path: '/servers',
-                builder: (_, _) => const ServersScreenV5(),
+                builder: (_, _) => const ServersScreenV6(),
               ),
             ],
           ),
@@ -67,10 +68,15 @@ GoRouter createAppRouter() {
       ),
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
+        path: '/downloads',
+        builder: (_, _) => const DownloadsScreenV5(),
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
         path: '/item/:id',
         builder: (context, state) {
           final id = state.pathParameters['id'] ?? '';
-          return DetailScreenV5(itemId: id);
+          return DetailScreenV6(itemId: id);
         },
       ),
       GoRoute(
@@ -78,7 +84,7 @@ GoRouter createAppRouter() {
         path: '/player',
         builder: (context, state) {
           final args = state.extra as PlayerArgs;
-          return VideoPlayerScreenV5(args: args);
+          return VideoPlayerScreenV6(args: args);
         },
       ),
     ],

@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v4.dart';
-import '../../core/i18n/app_strings_v5.dart';
-import '../../core/services/update_checker_v5.dart';
+import '../../core/i18n/app_strings_v6.dart';
+import '../../core/services/update_checker_v6.dart';
 import 'glass_components_v3.dart';
 
 class UpdateNoteSection {
@@ -64,10 +64,10 @@ List<UpdateNoteSection> parseUpdateNotes(String raw) {
   return sections;
 }
 
-class UpdateDialogV5 extends ConsumerWidget {
-  const UpdateDialogV5({super.key, required this.update});
+class UpdateDialogV6 extends ConsumerWidget {
+  const UpdateDialogV6({super.key, required this.update});
 
-  final AppUpdateInfoV5 update;
+  final AppUpdateInfoV6 update;
 
   Color _badgeColor(String title) {
     switch (title) {
@@ -87,8 +87,8 @@ class UpdateDialogV5 extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(appStringsProviderV5);
-    final state = ref.watch(appUpdateProviderV5);
+    final s = ref.watch(appStringsProviderV6);
+    final state = ref.watch(appUpdateProviderV6);
     final downloading = state.downloading;
     final progress = state.progress.clamp(0.0, 1.0);
     final pct = (progress * 100).round();
@@ -153,7 +153,7 @@ class UpdateDialogV5 extends ConsumerWidget {
                                 children: [
                                   PillTag(
                                     label:
-                                        'v${UpdateCheckerV5.currentVersionName} → v${update.versionName}',
+                                        'v${UpdateCheckerV6.currentVersionName} → v${update.versionName}',
                                     textColor: VeloxColors.mutedForeground,
                                   ),
                                   PillTag(
@@ -306,7 +306,7 @@ class UpdateDialogV5 extends ConsumerWidget {
                           : () {
                               HapticFeedback.mediumImpact();
                               ref
-                                  .read(appUpdateProviderV5.notifier)
+                                  .read(appUpdateProviderV6.notifier)
                                   .downloadAndInstall();
                             },
                       icon: Icon(

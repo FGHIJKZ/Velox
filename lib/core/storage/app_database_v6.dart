@@ -18,7 +18,7 @@ class AppDatabase {
     final db = await dbFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE servers (
@@ -68,6 +68,19 @@ class AppDatabase {
               value TEXT NOT NULL
             )
           ''');
+          await db.execute('''
+            CREATE TABLE search_history (
+              query TEXT PRIMARY KEY,
+              updated_at INTEGER NOT NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE translations (
+              cache_key TEXT PRIMARY KEY,
+              translated_text TEXT NOT NULL,
+              created_at INTEGER NOT NULL
+            )
+          ''');
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) {
@@ -83,6 +96,21 @@ class AppDatabase {
               CREATE TABLE IF NOT EXISTS settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
+              )
+            ''');
+          }
+          if (oldVersion < 4) {
+            await db.execute('''
+              CREATE TABLE IF NOT EXISTS search_history (
+                query TEXT PRIMARY KEY,
+                updated_at INTEGER NOT NULL
+              )
+            ''');
+            await db.execute('''
+              CREATE TABLE IF NOT EXISTS translations (
+                cache_key TEXT PRIMARY KEY,
+                translated_text TEXT NOT NULL,
+                created_at INTEGER NOT NULL
               )
             ''');
           }
@@ -110,6 +138,66 @@ class AppDatabase {
     await _db.insert(
       'settings',
       {'key': key, 'value': value},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  // --- Search History ---
+
+  Future<List<String>> getSearchHistory({int limit = 20}) async {
+    final rows = await _db.query(
+      'search_history',
+      orderBy: 'updated_at DESC',
+      limit: limit,
+    );
+    return rows.map((r) => r['query'] as String).toList();
+  }
+
+  Future<void> addSearchHistory(String rawQuery) async {
+    final q = rawQuery.trim();
+    if (q.isEmpty) return;
+    await _db.insert(
+      'search_history',
+      {'query': q, 'updated_at': DateTime.now().millisecondsSinceEpoch},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    // Keep at most 20 recent entries
+    await _db.rawDelete('''
+      DELETE FROM search_history
+      WHERE query NOT IN (
+        SELECT query FROM search_history ORDER BY updated_at DESC LIMIT 20
+      )
+    ''');
+  }
+
+  Future<void> deleteSearchHistoryItem(String query) async {
+    await _db.delete('search_history', where: 'query = ?', whereArgs: [query]);
+  }
+
+  Future<void> clearSearchHistory() async {
+    await _db.delete('search_history');
+  }
+
+  // --- Translations Cache ---
+
+  Future<String?> getTranslation(String cacheKey) async {
+    final rows = await _db.query(
+      'translations',
+      where: 'cache_key = ?',
+      whereArgs: [cacheKey],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first['translated_text'] as String?;
+  }
+
+  Future<void> saveTranslation(String cacheKey, String translatedText) async {
+    await _db.insert(
+      'translations',
+      {
+        'cache_key': cacheKey,
+        'translated_text': translatedText,
+        'created_at': DateTime.now().millisecondsSinceEpoch,
+      },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }

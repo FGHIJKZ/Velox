@@ -4,18 +4,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v4.dart';
 import '../../core/api/ssl_trust_registry.dart';
-import '../../core/i18n/app_strings_v5.dart';
+import '../../core/i18n/app_strings_v6.dart';
 import '../../core/models/server_profile.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v5.dart';
+import '../../core/services/update_checker_v6.dart';
 import '../../shared/widgets/glass_components_v3.dart';
-import '../../shared/widgets/update_dialog_v5.dart';
+import '../../shared/widgets/update_dialog_v6.dart';
 
-class ServersScreenV5 extends ConsumerWidget {
-  const ServersScreenV5({super.key});
+class ServersScreenV6 extends ConsumerWidget {
+  const ServersScreenV6({super.key});
 
   void _showLanguageDialog(BuildContext context, WidgetRef ref, AppStrings s) {
-    final current = ref.read(appLanguageProviderV5);
+    final current = ref.read(appLanguageProviderV6);
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -39,7 +39,7 @@ class ServersScreenV5 extends ConsumerWidget {
                 title: Text(lang.displayName),
                 onTap: () async {
                   await ref
-                      .read(appLanguageProviderV5.notifier)
+                      .read(appLanguageProviderV6.notifier)
                       .setLanguage(lang);
                   if (ctx.mounted) Navigator.pop(ctx);
                 },
@@ -68,7 +68,7 @@ class ServersScreenV5 extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'v${UpdateCheckerV5.currentVersionName} (${UpdateCheckerV5.currentVersionCode})',
+                'v${UpdateCheckerV6.currentVersionName} (${UpdateCheckerV6.currentVersionCode})',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               SizedBox(height: 4),
@@ -104,7 +104,7 @@ class ServersScreenV5 extends ConsumerWidget {
                 context: context,
                 applicationName: 'Velox',
                 applicationVersion:
-                    'v${UpdateCheckerV5.currentVersionName} (${UpdateCheckerV5.currentVersionCode})',
+                    'v${UpdateCheckerV6.currentVersionName} (${UpdateCheckerV6.currentVersionCode})',
                 applicationLegalese: 'MIT License • Copyright © 2026 FGHIJKZ',
               );
             },
@@ -124,18 +124,18 @@ class ServersScreenV5 extends ConsumerWidget {
     WidgetRef ref,
     AppStrings s,
   ) async {
-    final info = await ref.read(appUpdateProviderV5.notifier).checkForUpdate();
+    final info = await ref.read(appUpdateProviderV6.notifier).checkForUpdate();
     if (!context.mounted) return;
     if (info != null) {
       await showDialog<void>(
         context: context,
-        builder: (_) => UpdateDialogV5(update: info),
+        builder: (_) => UpdateDialogV6(update: info),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${s.upToDatePrefix} (v${UpdateCheckerV5.currentVersionName})',
+            '${s.upToDatePrefix} (v${UpdateCheckerV6.currentVersionName})',
           ),
         ),
       );
@@ -144,8 +144,9 @@ class ServersScreenV5 extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(appStringsProviderV5);
-    final currentLang = ref.watch(appLanguageProviderV5);
+    final s = ref.watch(appStringsProviderV6);
+    final currentLang = ref.watch(appLanguageProviderV6);
+    final autoTranslate = ref.watch(autoTranslateOverviewProviderV6);
     final serversAsync = ref.watch(serversProvider);
 
     return Scaffold(
@@ -226,7 +227,7 @@ class ServersScreenV5 extends ConsumerWidget {
                 )
               else
                 for (final srv in state.servers) ...[
-                  _ServerCardV5(
+                  _ServerCardV6(
                     s: s,
                     server: srv,
                     isActive: srv.id == state.activeServer?.id,
@@ -264,6 +265,26 @@ class ServersScreenV5 extends ConsumerWidget {
                   children: [
                     ListTile(
                       leading: const Icon(
+                        Icons.download_done_rounded,
+                        color: Color(0xFF38BDF8),
+                      ),
+                      title: Text(s.navDownloads),
+                      subtitle: Text(
+                        s.openDownloads,
+                        style: const TextStyle(
+                          color: VeloxColors.mutedForeground,
+                          fontSize: 12,
+                        ),
+                      ),
+                      trailing: const Icon(
+                        Icons.chevron_right_rounded,
+                        color: VeloxColors.mutedForeground,
+                      ),
+                      onTap: () => context.push('/downloads'),
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    ListTile(
+                      leading: const Icon(
                         Icons.language_rounded,
                         color: VeloxColors.accent,
                       ),
@@ -282,6 +303,25 @@ class ServersScreenV5 extends ConsumerWidget {
                       onTap: () => _showLanguageDialog(context, ref, s),
                     ),
                     const Divider(height: 1, indent: 56),
+                    SwitchListTile(
+                      secondary: const Icon(
+                        Icons.translate_rounded,
+                        color: Color(0xFFA78BFA),
+                      ),
+                      title: Text(s.autoTranslateTitle),
+                      subtitle: Text(
+                        s.autoTranslateSubtitle,
+                        style: const TextStyle(
+                          color: VeloxColors.mutedForeground,
+                          fontSize: 12,
+                        ),
+                      ),
+                      value: autoTranslate,
+                      onChanged: (v) => ref
+                          .read(autoTranslateOverviewProviderV6.notifier)
+                          .setEnabled(v),
+                    ),
+                    const Divider(height: 1, indent: 56),
                     ListTile(
                       leading: const Icon(
                         Icons.system_update_rounded,
@@ -289,7 +329,7 @@ class ServersScreenV5 extends ConsumerWidget {
                       ),
                       title: Text(s.checkUpdateTitle),
                       subtitle: const Text(
-                        'Velox v${UpdateCheckerV5.currentVersionName} (${UpdateCheckerV5.currentVersionCode})',
+                        'Velox v${UpdateCheckerV6.currentVersionName} (${UpdateCheckerV6.currentVersionCode})',
                         style: TextStyle(
                           color: VeloxColors.mutedForeground,
                           fontSize: 12,
@@ -362,13 +402,13 @@ class ServersScreenV5 extends ConsumerWidget {
   Future<void> _openAddServerDialog(BuildContext context) async {
     await showDialog<void>(
       context: context,
-      builder: (_) => const _AddServerDialogV5(),
+      builder: (_) => const _AddServerDialogV6(),
     );
   }
 }
 
-class _ServerCardV5 extends StatelessWidget {
-  const _ServerCardV5({
+class _ServerCardV6 extends StatelessWidget {
+  const _ServerCardV6({
     required this.s,
     required this.server,
     required this.isActive,
@@ -464,14 +504,14 @@ class _ServerCardV5 extends StatelessWidget {
   }
 }
 
-class _AddServerDialogV5 extends ConsumerStatefulWidget {
-  const _AddServerDialogV5();
+class _AddServerDialogV6 extends ConsumerStatefulWidget {
+  const _AddServerDialogV6();
 
   @override
-  ConsumerState<_AddServerDialogV5> createState() => _AddServerDialogV5State();
+  ConsumerState<_AddServerDialogV6> createState() => _AddServerDialogV6State();
 }
 
-class _AddServerDialogV5State extends ConsumerState<_AddServerDialogV5> {
+class _AddServerDialogV6State extends ConsumerState<_AddServerDialogV6> {
   final _formKey = GlobalKey<FormState>();
   final _urlCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
@@ -524,7 +564,7 @@ class _AddServerDialogV5State extends ConsumerState<_AddServerDialogV5> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV5);
+    final s = ref.watch(appStringsProviderV6);
     return AlertDialog(
       title: Text(s.addServerDialogTitle),
       content: SizedBox(

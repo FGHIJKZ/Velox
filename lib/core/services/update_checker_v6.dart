@@ -5,8 +5,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class AppUpdateInfoV5 {
-  const AppUpdateInfoV5({
+class AppUpdateInfoV6 {
+  const AppUpdateInfoV6({
     required this.versionCode,
     required this.versionName,
     required this.apkUrl,
@@ -19,18 +19,18 @@ class AppUpdateInfoV5 {
   final String notes;
 }
 
-class UpdateCheckerV5 {
-  UpdateCheckerV5({Future<String?> Function(String url)? fetcher})
+class UpdateCheckerV6 {
+  UpdateCheckerV6({Future<String?> Function(String url)? fetcher})
       : _fetcher = fetcher ?? _defaultHttpGet;
 
-  static const int currentVersionCode = 121;
-  static const String currentVersionName = '1.2.1';
+  static const int currentVersionCode = 130;
+  static const String currentVersionName = '1.3.0';
   static const String defaultManifestUrl =
       'https://raw.githubusercontent.com/FGHIJKZ/Velox/main/update.json';
 
   final Future<String?> Function(String url) _fetcher;
 
-  Future<AppUpdateInfoV5?> checkForUpdate({
+  Future<AppUpdateInfoV6?> checkForUpdate({
     String url = defaultManifestUrl,
   }) async {
     try {
@@ -45,9 +45,9 @@ class UpdateCheckerV5 {
     }
   }
 
-  static AppUpdateInfoV5? parseIfNewer(
+  static AppUpdateInfoV6? parseIfNewer(
     String rawJson, {
-    int currentVersionCode = UpdateCheckerV5.currentVersionCode,
+    int currentVersionCode = UpdateCheckerV6.currentVersionCode,
   }) {
     try {
       final decoded = jsonDecode(rawJson);
@@ -63,7 +63,7 @@ class UpdateCheckerV5 {
         return null;
       }
       if (remoteCode <= currentVersionCode) return null;
-      return AppUpdateInfoV5(
+      return AppUpdateInfoV6(
         versionCode: remoteCode,
         versionName: remoteName,
         apkUrl: apkUrl,
@@ -75,12 +75,13 @@ class UpdateCheckerV5 {
   }
 
   static Future<String?> _defaultHttpGet(String url) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 12);
     try {
       final req = await client.getUrl(Uri.parse(url));
       req.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
       req.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      final res = await req.close().timeout(const Duration(seconds: 8));
+      final res = await req.close().timeout(const Duration(seconds: 12));
       if (res.statusCode != 200) return null;
       return await res.transform(utf8.decoder).join();
     } finally {
@@ -89,8 +90,8 @@ class UpdateCheckerV5 {
   }
 }
 
-class AppUpdateStateV5 {
-  const AppUpdateStateV5({
+class AppUpdateStateV6 {
+  const AppUpdateStateV6({
     this.availableUpdate,
     this.checking = false,
     this.downloading = false,
@@ -99,15 +100,15 @@ class AppUpdateStateV5 {
     this.statusMessage,
   });
 
-  final AppUpdateInfoV5? availableUpdate;
+  final AppUpdateInfoV6? availableUpdate;
   final bool checking;
   final bool downloading;
   final double progress;
   final String? error;
   final String? statusMessage;
 
-  AppUpdateStateV5 copyWith({
-    AppUpdateInfoV5? availableUpdate,
+  AppUpdateStateV6 copyWith({
+    AppUpdateInfoV6? availableUpdate,
     bool clearUpdate = false,
     bool? checking,
     bool? downloading,
@@ -116,7 +117,7 @@ class AppUpdateStateV5 {
     bool clearError = false,
     String? statusMessage,
   }) {
-    return AppUpdateStateV5(
+    return AppUpdateStateV6(
       availableUpdate:
           clearUpdate ? null : (availableUpdate ?? this.availableUpdate),
       checking: checking ?? this.checking,
@@ -128,22 +129,34 @@ class AppUpdateStateV5 {
   }
 }
 
-class AppUpdateControllerV5 extends Notifier<AppUpdateStateV5> {
+class AppUpdateControllerV6 extends Notifier<AppUpdateStateV6> {
   static const _methodChannel = MethodChannel('velox/updater');
   static const _progressChannel = EventChannel('velox/updater_progress');
 
   StreamSubscription<dynamic>? _progressSub;
+  DateTime? _lastCheckedAt;
 
   @override
-  AppUpdateStateV5 build() {
+  AppUpdateStateV6 build() {
     ref.onDispose(() => _progressSub?.cancel());
-    return const AppUpdateStateV5();
+    return const AppUpdateStateV6();
   }
 
-  Future<AppUpdateInfoV5?> checkForUpdate() async {
+  Future<AppUpdateInfoV6?> checkForUpdateIfStale({
+    Duration minInterval = const Duration(minutes: 30),
+  }) async {
+    final last = _lastCheckedAt;
+    if (last != null && DateTime.now().difference(last) < minInterval) {
+      return state.availableUpdate;
+    }
+    return checkForUpdate();
+  }
+
+  Future<AppUpdateInfoV6?> checkForUpdate() async {
     if (state.checking) return state.availableUpdate;
     state = state.copyWith(checking: true, clearError: true);
-    final info = await UpdateCheckerV5().checkForUpdate();
+    _lastCheckedAt = DateTime.now();
+    final info = await UpdateCheckerV6().checkForUpdate();
     state = state.copyWith(
       checking: false,
       availableUpdate: info,
@@ -208,7 +221,7 @@ class AppUpdateControllerV5 extends Notifier<AppUpdateStateV5> {
   }
 }
 
-final appUpdateProviderV5 =
-    NotifierProvider<AppUpdateControllerV5, AppUpdateStateV5>(
-  AppUpdateControllerV5.new,
+final appUpdateProviderV6 =
+    NotifierProvider<AppUpdateControllerV6, AppUpdateStateV6>(
+  AppUpdateControllerV6.new,
 );

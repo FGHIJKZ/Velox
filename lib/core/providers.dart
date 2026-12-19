@@ -1,10 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-import 'api/media_server_api_v4.dart';
+import 'api/media_server_api_v6.dart';
 import 'models/server_profile.dart';
 import 'platform_bridge.dart';
-import 'storage/app_database_v5.dart';
+import 'services/overview_translator_v6.dart';
+import 'storage/app_database_v6.dart';
 import 'storage/secure_token_store.dart';
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
@@ -14,6 +15,10 @@ final appDatabaseProvider = Provider<AppDatabase>((ref) {
 final tokenStoreProvider = Provider<TokenStore>((ref) => SecureTokenStore());
 
 final platformBridgeProvider = Provider<PlatformBridge>((ref) => PlatformBridge());
+
+final overviewTranslatorProviderV6 = Provider<OverviewTranslatorV6>((ref) {
+  return OverviewTranslatorV6(db: ref.read(appDatabaseProvider));
+});
 
 final isAndroidTvProvider = FutureProvider<bool>((ref) async {
   return ref.read(platformBridgeProvider).isAndroidTv();
@@ -125,4 +130,35 @@ final activeApiProvider = FutureProvider<MediaServerApi?>((ref) async {
     deviceId: deviceId,
     deviceName: deviceName,
   );
+});
+
+/// Returns authenticated API clients for every saved server (active first)
+/// so cross-server search can query them in parallel.
+final allServerApisProviderV6 = FutureProvider<List<MediaServerApi>>((ref) async {
+  final state = await ref.watch(serversProvider.future);
+  if (state.servers.isEmpty) return const [];
+
+  final tokenStore = ref.read(tokenStoreProvider);
+  final deviceId = await tokenStore.getOrCreateDeviceId();
+  final deviceName = await ref.read(platformBridgeProvider).getDeviceModel();
+
+  final ordered = [
+    ...state.servers.where((s) => s.id == state.activeServer?.id),
+    ...state.servers.where((s) => s.id != state.activeServer?.id),
+  ];
+
+  final apis = <MediaServerApi>[];
+  for (final server in ordered) {
+    final token = await tokenStore.readToken(server.id);
+    if (token == null || token.isEmpty) continue;
+    apis.add(
+      MediaServerApi(
+        server: server,
+        token: token,
+        deviceId: deviceId,
+        deviceName: deviceName,
+      ),
+    );
+  }
+  return apis;
 });

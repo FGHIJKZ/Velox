@@ -3,17 +3,17 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v4.dart';
-import '../../core/api/media_server_api_v4.dart';
-import '../../core/i18n/app_strings_v5.dart';
-import '../../core/models/media_item_v4.dart';
+import '../../core/api/media_server_api_v6.dart';
+import '../../core/i18n/app_strings_v6.dart';
+import '../../core/models/media_item_v6.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/poster_image.dart';
 import '../player/player_args.dart';
 
-class HomeFeedDataV5 {
-  const HomeFeedDataV5({
+class HomeFeedDataV6 {
+  const HomeFeedDataV6({
     required this.api,
     required this.views,
     required this.resumeItems,
@@ -45,7 +45,7 @@ class HomeFeedDataV5 {
   }
 }
 
-final homeFeedProviderV5 = FutureProvider<HomeFeedDataV5?>((ref) async {
+final homeFeedProviderV6 = FutureProvider<HomeFeedDataV6?>((ref) async {
   final api = await ref.watch(activeApiProvider.future);
   if (api == null) return null;
 
@@ -73,7 +73,7 @@ final homeFeedProviderV5 = FutureProvider<HomeFeedDataV5?>((ref) async {
     }
   }
 
-  return HomeFeedDataV5(
+  return HomeFeedDataV6(
     api: api,
     views: views,
     resumeItems: resume,
@@ -82,20 +82,20 @@ final homeFeedProviderV5 = FutureProvider<HomeFeedDataV5?>((ref) async {
   );
 });
 
-class HomeScreenV5 extends ConsumerWidget {
-  const HomeScreenV5({super.key});
+class HomeScreenV6 extends ConsumerWidget {
+  const HomeScreenV6({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(appStringsProviderV5);
+    final s = ref.watch(appStringsProviderV6);
     final serversAsync = ref.watch(serversProvider);
-    final feedAsync = ref.watch(homeFeedProviderV5);
+    final feedAsync = ref.watch(homeFeedProviderV6);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
       body: serversAsync.when(
-        loading: () => const _HomeShimmerSkeletonV5(),
-        error: (e, _) => _OfflineFallbackV5(
+        loading: () => const _HomeShimmerSkeletonV6(),
+        error: (e, _) => _OfflineFallbackV6(
           s: s,
           message: 'Error: $e',
           onRetry: () => ref.invalidate(serversProvider),
@@ -103,20 +103,20 @@ class HomeScreenV5 extends ConsumerWidget {
         data: (serversState) {
           final active = serversState.activeServer;
           if (active == null) {
-            return _WelcomeEmptyStateV5(s: s);
+            return _WelcomeEmptyStateV6(s: s);
           }
 
           return feedAsync.when(
-            loading: () => const _HomeShimmerSkeletonV5(),
-            error: (err, _) => _OfflineFallbackV5(
+            loading: () => const _HomeShimmerSkeletonV6(),
+            error: (err, _) => _OfflineFallbackV6(
               s: s,
               serverName: active.name,
               message: s.serverUnreachableHint(active.name),
-              onRetry: () => ref.invalidate(homeFeedProviderV5),
+              onRetry: () => ref.invalidate(homeFeedProviderV6),
             ),
             data: (feed) {
               if (feed == null) {
-                return _OfflineFallbackV5(
+                return _OfflineFallbackV6(
                   s: s,
                   serverName: active.name,
                   message: s.serverUnreachableHint(active.name),
@@ -127,13 +127,13 @@ class HomeScreenV5 extends ConsumerWidget {
                 color: VeloxColors.accent,
                 backgroundColor: VeloxColors.surface,
                 onRefresh: () async {
-                  ref.invalidate(homeFeedProviderV5);
-                  await ref.read(homeFeedProviderV5.future);
+                  ref.invalidate(homeFeedProviderV6);
+                  await ref.read(homeFeedProviderV6.future);
                 },
                 child: CustomScrollView(
                   slivers: [
                     SliverToBoxAdapter(
-                      child: _CinemaHeroCarouselV5(
+                      child: _CinemaHeroCarouselV6(
                         s: s,
                         api: feed.api,
                         items: feed.heroItems,
@@ -147,7 +147,7 @@ class HomeScreenV5 extends ConsumerWidget {
                       ),
                     if (feed.resumeItems.isNotEmpty)
                       SliverToBoxAdapter(
-                        child: _LandscapeCarouselV5(
+                        child: _LandscapeCarouselV6(
                           s: s,
                           title: s.continueWatching,
                           api: feed.api,
@@ -156,7 +156,7 @@ class HomeScreenV5 extends ConsumerWidget {
                       ),
                     if (feed.nextUpItems.isNotEmpty)
                       SliverToBoxAdapter(
-                        child: _LandscapeCarouselV5(
+                        child: _LandscapeCarouselV6(
                           s: s,
                           title: s.nextUp,
                           api: feed.api,
@@ -165,7 +165,7 @@ class HomeScreenV5 extends ConsumerWidget {
                       ),
                     for (final section in feed.librarySections)
                       SliverToBoxAdapter(
-                        child: _PosterCarouselV5(
+                        child: _PosterCarouselV6(
                           s: s,
                           title: s.latestIn(section.library.name),
                           api: feed.api,
@@ -247,8 +247,8 @@ class _QuickLibrariesStrip extends StatelessWidget {
   }
 }
 
-class _WelcomeEmptyStateV5 extends StatelessWidget {
-  const _WelcomeEmptyStateV5({required this.s});
+class _WelcomeEmptyStateV6 extends StatelessWidget {
+  const _WelcomeEmptyStateV6({required this.s});
 
   final AppStrings s;
 
@@ -317,7 +317,7 @@ class _WelcomeEmptyStateV5 extends StatelessWidget {
                     label: Text(s.addServer),
                   ),
                   OutlinedButton.icon(
-                    onPressed: () => context.go('/downloads'),
+                    onPressed: () => context.push('/downloads'),
                     icon: const Icon(Icons.download_done_rounded),
                     label: Text(s.openDownloads),
                   ),
@@ -331,8 +331,8 @@ class _WelcomeEmptyStateV5 extends StatelessWidget {
   }
 }
 
-class _CinemaHeroCarouselV5 extends StatefulWidget {
-  const _CinemaHeroCarouselV5({
+class _CinemaHeroCarouselV6 extends StatefulWidget {
+  const _CinemaHeroCarouselV6({
     required this.s,
     required this.api,
     required this.items,
@@ -347,10 +347,10 @@ class _CinemaHeroCarouselV5 extends StatefulWidget {
   final String serverTypeLabel;
 
   @override
-  State<_CinemaHeroCarouselV5> createState() => _CinemaHeroCarouselV5State();
+  State<_CinemaHeroCarouselV6> createState() => _CinemaHeroCarouselV6State();
 }
 
-class _CinemaHeroCarouselV5State extends State<_CinemaHeroCarouselV5> {
+class _CinemaHeroCarouselV6State extends State<_CinemaHeroCarouselV6> {
   final _pageCtrl = PageController();
   int _page = 0;
 
@@ -370,7 +370,8 @@ class _CinemaHeroCarouselV5State extends State<_CinemaHeroCarouselV5> {
         bottom: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-          child: _FloatingTopHeaderV5(
+          child: _FloatingTopHeaderV6(
+            s: widget.s,
             serverName: widget.serverName,
             serverTypeLabel: widget.serverTypeLabel,
           ),
@@ -432,8 +433,8 @@ class _CinemaHeroCarouselV5State extends State<_CinemaHeroCarouselV5> {
                           children: [
                             if (item.communityRating != null)
                               RatingPill(rating: item.communityRating!),
-                            if (item.productionYear != null)
-                              PillTag(label: '${item.productionYear}'),
+                            if (item.effectiveYear != null)
+                              PillTag(label: '${item.effectiveYear}'),
                             if (item.officialRating != null &&
                                 item.officialRating!.isNotEmpty)
                               PillTag(label: item.officialRating!),
@@ -516,7 +517,8 @@ class _CinemaHeroCarouselV5State extends State<_CinemaHeroCarouselV5> {
               bottom: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                child: _FloatingTopHeaderV5(
+                child: _FloatingTopHeaderV6(
+                  s: widget.s,
                   serverName: widget.serverName,
                   serverTypeLabel: widget.serverTypeLabel,
                 ),
@@ -553,12 +555,14 @@ class _CinemaHeroCarouselV5State extends State<_CinemaHeroCarouselV5> {
   }
 }
 
-class _FloatingTopHeaderV5 extends StatelessWidget {
-  const _FloatingTopHeaderV5({
+class _FloatingTopHeaderV6 extends StatelessWidget {
+  const _FloatingTopHeaderV6({
+    required this.s,
     required this.serverName,
     required this.serverTypeLabel,
   });
 
+  final AppStrings s;
   final String serverName;
   final String serverTypeLabel;
 
@@ -600,6 +604,23 @@ class _FloatingTopHeaderV5 extends StatelessWidget {
         ),
         const Spacer(),
         GestureDetector(
+          onTap: () => context.push('/downloads'),
+          child: Tooltip(
+            message: s.navDownloads,
+            child: const GlassBox(
+              borderRadius: 999,
+              blur: 16,
+              padding: EdgeInsets.all(8),
+              child: Icon(
+                Icons.download_done_rounded,
+                size: 18,
+                color: VeloxColors.foreground,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        GestureDetector(
           onTap: () => context.go('/servers'),
           child: GlassBox(
             borderRadius: 999,
@@ -618,7 +639,7 @@ class _FloatingTopHeaderV5 extends StatelessWidget {
                 ),
                 const SizedBox(width: 7),
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 160),
+                  constraints: const BoxConstraints(maxWidth: 140),
                   child: Text(
                     '$serverName • $serverTypeLabel',
                     maxLines: 1,
@@ -644,8 +665,8 @@ class _FloatingTopHeaderV5 extends StatelessWidget {
   }
 }
 
-class _LandscapeCarouselV5 extends StatelessWidget {
-  const _LandscapeCarouselV5({
+class _LandscapeCarouselV6 extends StatelessWidget {
+  const _LandscapeCarouselV6({
     required this.s,
     required this.title,
     required this.api,
@@ -666,7 +687,7 @@ class _LandscapeCarouselV5 extends StatelessWidget {
         children: [
           SectionHeaderV3(title: title),
           SizedBox(
-            height: 202,
+            height: 204,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -688,6 +709,11 @@ class _LandscapeCarouselV5 extends StatelessWidget {
                             (kTicksPerSecond * 60))
                         .ceil()
                     : 0;
+                final subtitle = item.isEpisode
+                    ? (item.effectiveYear != null
+                        ? '${item.name} • ${item.effectiveYear}'
+                        : item.name)
+                    : item.yearOrTypeLabel;
 
                 return SizedBox(
                   width: 248,
@@ -792,7 +818,7 @@ class _LandscapeCarouselV5 extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        item.isEpisode ? item.name : item.displaySubtitle,
+                        subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -812,8 +838,8 @@ class _LandscapeCarouselV5 extends StatelessWidget {
   }
 }
 
-class _PosterCarouselV5 extends StatelessWidget {
-  const _PosterCarouselV5({
+class _PosterCarouselV6 extends StatelessWidget {
+  const _PosterCarouselV6({
     required this.s,
     required this.title,
     required this.api,
@@ -860,7 +886,7 @@ class _PosterCarouselV5 extends StatelessWidget {
             ),
           ),
           SizedBox(
-            height: 256,
+            height: 262,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -915,7 +941,7 @@ class _PosterCarouselV5 extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        item.productionYear?.toString() ?? item.type,
+                        item.yearOrTypeLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -935,8 +961,8 @@ class _PosterCarouselV5 extends StatelessWidget {
   }
 }
 
-class _HomeShimmerSkeletonV5 extends StatelessWidget {
-  const _HomeShimmerSkeletonV5();
+class _HomeShimmerSkeletonV6 extends StatelessWidget {
+  const _HomeShimmerSkeletonV6();
 
   @override
   Widget build(BuildContext context) {
@@ -965,8 +991,8 @@ class _HomeShimmerSkeletonV5 extends StatelessWidget {
   }
 }
 
-class _OfflineFallbackV5 extends StatelessWidget {
-  const _OfflineFallbackV5({
+class _OfflineFallbackV6 extends StatelessWidget {
+  const _OfflineFallbackV6({
     required this.s,
     this.serverName,
     required this.message,
@@ -1016,7 +1042,7 @@ class _OfflineFallbackV5 extends StatelessWidget {
                 children: [
                   FilledButton.icon(
                     autofocus: true,
-                    onPressed: () => context.go('/downloads'),
+                    onPressed: () => context.push('/downloads'),
                     icon: const Icon(Icons.download_done_rounded),
                     label: Text(s.openDownloads),
                   ),

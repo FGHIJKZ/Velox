@@ -27,6 +27,8 @@ class AppStrings {
 
   final bool isThai;
 
+  String get targetLangCode => isThai ? 'th' : 'en';
+
   factory AppStrings.resolve(AppLanguage lang) {
     if (lang == AppLanguage.th) return const AppStrings._(true);
     if (lang == AppLanguage.en) return const AppStrings._(false);
@@ -38,6 +40,7 @@ class AppStrings {
   String get navHome => isThai ? 'หน้าหลัก' : 'Home';
   String get navLibrary => isThai ? 'คลังสื่อ' : 'Library';
   String get navSearch => isThai ? 'ค้นหา' : 'Search';
+  String get navRequests => isThai ? 'ขอหนัง' : 'Requests';
   String get navDownloads => isThai ? 'ดาวน์โหลด' : 'Downloads';
   String get navServers => isThai ? 'เซิร์ฟเวอร์' : 'Servers';
 
@@ -94,12 +97,24 @@ class AppStrings {
       ? 'ค้นหาภาพยนตร์ ซีรีส์ หรือตอน...'
       : 'Search movies, series, episodes...';
   String get searchPrompt => isThai
-      ? 'พิมพ์ชื่อเรื่องเพื่อค้นหาในเซิร์ฟเวอร์ Emby / Jellyfin'
-      : 'Type a title to search your Emby or Jellyfin library';
+      ? 'พิมพ์ชื่อเรื่องเพื่อค้นหาข้ามทุกเซิร์ฟเวอร์ Emby / Jellyfin'
+      : 'Type a title to search across your Emby / Jellyfin servers';
   String get noMatches => isThai ? 'ไม่พบรายการที่ตรงกัน' : 'No matches found';
   String itemsCount(int n) => isThai ? '$n รายการ' : '$n items';
+  String get allServers => isThai ? 'ทุกเซิร์ฟเวอร์' : 'All Servers';
+  String get activeServerOnly =>
+      isThai ? 'เฉพาะเซิร์ฟเวอร์นี้' : 'Active Server Only';
+  String get searchHistory => isThai ? 'ประวัติการค้นหา' : 'Recent Searches';
+  String get clearHistory => isThai ? 'ล้างทั้งหมด' : 'Clear All';
+  String availableOnServers(int count) =>
+      isThai ? 'มีใน $count เซิร์ฟเวอร์' : 'On $count servers';
+  String get chooseServerToOpen =>
+      isThai ? 'เลือกเซิร์ฟเวอร์ที่ต้องการเปิด' : 'Choose server to open';
+  String searchingAcrossServers(int count) => isThai
+      ? 'กำลังค้นหาใน $count เซิร์ฟเวอร์...'
+      : 'Searching across $count servers...';
 
-  // Detail
+  // Detail & Translation
   String get versionLabel => isThai ? 'เวอร์ชันไฟล์' : 'VERSION';
   String get watched => isThai ? 'ดูแล้ว' : 'Watched';
   String get markWatched => isThai ? 'ดูแล้ว' : 'Mark Watched';
@@ -118,6 +133,42 @@ class AppStrings {
   String get castAndCrew => isThai ? 'นักแสดงและทีมงาน' : 'Cast & Crew';
   String get readMore => isThai ? 'อ่านเพิ่มเติม' : 'Read more';
   String get showLess => isThai ? 'ย่อลง' : 'Show less';
+  String get translatingOverview =>
+      isThai ? 'กำลังแปลเรื่องย่อ...' : 'Translating synopsis...';
+  String get showOriginal => isThai ? 'ดูต้นฉบับ' : 'Show Original';
+  String get showTranslated => isThai ? 'แปลเป็นไทย' : 'Translate';
+  String get translatedBadge => isThai ? 'แปลอัตโนมัติ' : 'Auto-translated';
+
+  // Requests (Seerr / Jellyseerr)
+  String get requestsTitle => isThai ? 'ขอหนัง / ซีรีส์' : 'Media Requests';
+  String get trending => isThai ? 'กำลังมาแรง' : 'Trending';
+  String get myRequests => isThai ? 'คำขอของฉัน' : 'My Requests';
+  String get searchRequestsHint =>
+      isThai ? 'ค้นหาหนังหรือซีรีส์ที่ต้องการขอ...' : 'Search movies or TV to request...';
+  String get requestBtn => isThai ? 'ขอเรื่องนี้' : 'Request';
+  String get requestSuccess =>
+      isThai ? 'ส่งคำขอสำเร็จแล้ว' : 'Request submitted successfully';
+  String get statusAvailable => isThai ? 'มีให้ดูแล้ว' : 'Available';
+  String get statusPartial => isThai ? 'มีบางตอน' : 'Partially Available';
+  String get statusProcessing => isThai ? 'กำลังดาวน์โหลด' : 'Processing';
+  String get statusPending => isThai ? 'รออนุมัติ' : 'Pending';
+  String get statusDeclined => isThai ? 'ถูกปฏิเสธ' : 'Declined';
+  String get seerrLoginTitle =>
+      isThai ? 'เข้าสู่ระบบขอหนัง' : 'Sign In to Request Server';
+  String get seerrLoginHint => isThai
+      ? 'ใช้บัญชี Emby เดียวกันหรือกรอก API Key เพื่อดูรายการและส่งคำขอหนัง'
+      : 'Sign in with your Emby account or API Key to browse and submit requests.';
+  String get seerrAuthEmby => isThai ? 'บัญชี Emby' : 'Emby Account';
+  String get seerrAuthApiKey => isThai ? 'API Key' : 'API Key';
+  String get seerrApiKeyLabel => isThai ? 'API Key จากหน้าตั้งค่า Seerr' : 'Seerr API Key';
+  String get seerrSignIn => isThai ? 'เข้าสู่ระบบ' : 'Sign In';
+  String get seerrSignOut => isThai ? 'ออกจากระบบ' : 'Sign Out';
+  String get seerrSignedIn => isThai ? 'เข้าสู่ระบบแล้ว' : 'Signed in';
+  String get seerrLoginRequired => isThai
+      ? 'กรุณาเข้าสู่ระบบเซิร์ฟเวอร์ขอหนังก่อน'
+      : 'Please sign in to the request server first';
+  String get noRequestsYet =>
+      isThai ? 'ยังไม่มีรายการที่ขอไว้' : 'No requests yet';
 
   // Downloads
   String get noDownloadsTitle =>
@@ -136,6 +187,11 @@ class AppStrings {
   String get appSettings => isThai ? 'การตั้งค่าแอป' : 'App Settings';
   String get languageTitle => isThai ? 'ภาษา / Language' : 'Language';
   String get chooseLanguage => isThai ? 'เลือกภาษาของแอป' : 'Choose App Language';
+  String get autoTranslateTitle =>
+      isThai ? 'แปลเรื่องย่ออัตโนมัติ' : 'Auto-Translate Synopsis';
+  String get autoTranslateSubtitle => isThai
+      ? 'แปลเรื่องย่อให้ตรงกับภาษาแอปอัตโนมัติพร้อมแคชในเครื่อง'
+      : 'Automatically translate overview to match app language';
   String get checkUpdateTitle => isThai ? 'ตรวจสอบอัปเดต' : 'Check for Updates';
   String get upToDatePrefix =>
       isThai ? 'ใช้เวอร์ชันล่าสุดแล้ว' : 'You are up to date';
@@ -171,6 +227,8 @@ class AppStrings {
   String get nextEp => isThai ? 'ตอนถัดไป' : 'Next Ep';
   String get skipIntro => isThai ? 'ข้าม Intro' : 'Skip Intro';
   String get skippedIntro => isThai ? 'ข้าม Intro แล้ว' : 'Skipped Intro';
+  String get skipCredits => isThai ? 'ข้ามเครดิต' : 'Skip Credits';
+  String get skippedCredits => isThai ? 'ข้ามเครดิตแล้ว' : 'Skipped Credits';
   String get subOff => isThai ? 'ปิดซับ' : 'Off';
   String get subSmall => isThai ? 'เล็ก' : 'Small';
   String get subMedium => isThai ? 'กลาง (Yamby)' : 'Medium (Yamby)';
@@ -199,7 +257,7 @@ class AppStrings {
       isThai ? 'กำลังดาวน์โหลด $pct%' : 'Downloading $pct%';
 }
 
-class AppLanguageNotifierV5 extends Notifier<AppLanguage> {
+class AppLanguageNotifierV6 extends Notifier<AppLanguage> {
   static const _settingKey = 'app_language';
 
   @override
@@ -228,12 +286,46 @@ class AppLanguageNotifierV5 extends Notifier<AppLanguage> {
   }
 }
 
-final appLanguageProviderV5 =
-    NotifierProvider<AppLanguageNotifierV5, AppLanguage>(
-  AppLanguageNotifierV5.new,
+class AutoTranslateOverviewNotifierV6 extends Notifier<bool> {
+  static const _settingKey = 'auto_translate_overview';
+
+  @override
+  bool build() {
+    _loadSaved();
+    return true;
+  }
+
+  Future<void> _loadSaved() async {
+    try {
+      final saved =
+          await ref.read(appDatabaseProvider).getSetting(_settingKey);
+      if (saved != null) {
+        state = saved != 'false';
+      }
+    } catch (_) {}
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    state = enabled;
+    try {
+      await ref
+          .read(appDatabaseProvider)
+          .setSetting(_settingKey, enabled ? 'true' : 'false');
+    } catch (_) {}
+  }
+}
+
+final appLanguageProviderV6 =
+    NotifierProvider<AppLanguageNotifierV6, AppLanguage>(
+  AppLanguageNotifierV6.new,
 );
 
-final appStringsProviderV5 = Provider<AppStrings>((ref) {
-  final lang = ref.watch(appLanguageProviderV5);
+final autoTranslateOverviewProviderV6 =
+    NotifierProvider<AutoTranslateOverviewNotifierV6, bool>(
+  AutoTranslateOverviewNotifierV6.new,
+);
+
+final appStringsProviderV6 = Provider<AppStrings>((ref) {
+  final lang = ref.watch(appLanguageProviderV6);
   return AppStrings.resolve(lang);
 });

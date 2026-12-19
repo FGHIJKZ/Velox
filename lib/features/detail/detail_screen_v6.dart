@@ -3,26 +3,27 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v4.dart';
-import '../../core/api/media_server_api_v4.dart';
-import '../../core/i18n/app_strings_v5.dart';
-import '../../core/models/media_item_v4.dart';
+import '../../core/api/media_server_api_v6.dart';
+import '../../core/i18n/app_strings_v6.dart';
+import '../../core/models/media_item_v6.dart';
 import '../../core/providers.dart';
+import '../../core/services/overview_translator_v6.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/poster_image.dart';
 import '../downloads/download_controller_v4.dart';
 import '../player/player_args.dart';
 
-class DetailScreenV5 extends ConsumerStatefulWidget {
-  const DetailScreenV5({super.key, required this.itemId});
+class DetailScreenV6 extends ConsumerStatefulWidget {
+  const DetailScreenV6({super.key, required this.itemId});
 
   final String itemId;
 
   @override
-  ConsumerState<DetailScreenV5> createState() => _DetailScreenV5State();
+  ConsumerState<DetailScreenV6> createState() => _DetailScreenV6State();
 }
 
-class _DetailScreenV5State extends ConsumerState<DetailScreenV5> {
+class _DetailScreenV6State extends ConsumerState<DetailScreenV6> {
   MediaItem? _item;
   List<MediaItem> _seasons = const [];
   List<MediaItem> _episodes = const [];
@@ -34,6 +35,10 @@ class _DetailScreenV5State extends ConsumerState<DetailScreenV5> {
   bool _expandOverview = false;
   String? _error;
 
+  String? _translatedOverview;
+  bool _translating = false;
+  bool _showOriginal = false;
+
   @override
   void initState() {
     super.initState();
@@ -44,6 +49,8 @@ class _DetailScreenV5State extends ConsumerState<DetailScreenV5> {
     setState(() {
       _loading = true;
       _error = null;
+      _translatedOverview = null;
+      _showOriginal = false;
     });
     try {
       final api = await ref.read(activeApiProvider.future);
@@ -78,6 +85,7 @@ class _DetailScreenV5State extends ConsumerState<DetailScreenV5> {
               item.mediaSources.isNotEmpty ? item.mediaSources.first.id : null;
           _loading = false;
         });
+        _maybeAutoTranslateOverview(item);
       }
     } catch (e) {
       if (mounted) {
@@ -87,6 +95,35 @@ class _DetailScreenV5State extends ConsumerState<DetailScreenV5> {
         });
       }
     }
+  }
+
+  Future<void> _maybeAutoTranslateOverview(MediaItem item) async {
+    final overview = item.overview;
+    if (overview == null || overview.trim().isEmpty) return;
+    final autoEnabled = ref.read(autoTranslateOverviewProviderV6);
+    if (!autoEnabled) return;
+    final targetLang = ref.read(appStringsProviderV6).targetLangCode;
+    if (!OverviewTranslatorV6.needsTranslation(overview,
+        targetLang: targetLang)) {
+      return;
+    }
+    await _translateOverviewNow(overview, targetLang);
+  }
+
+  Future<void> _translateOverviewNow(String overview, String targetLang) async {
+    if (_translating) return;
+    setState(() => _translating = true);
+    final translated = await ref
+        .read(overviewTranslatorProviderV6)
+        .translate(overview, targetLang: targetLang);
+    if (!mounted) return;
+    setState(() {
+      _translating = false;
+      if (translated != null && translated.isNotEmpty) {
+        _translatedOverview = translated;
+        _showOriginal = false;
+      }
+    });
   }
 
   Future<void> _selectSeason(String seasonId) async {
@@ -188,7 +225,7 @@ class _DetailScreenV5State extends ConsumerState<DetailScreenV5> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV5);
+    final s = ref.watch(appStringsProviderV6);
     final api = ref.watch(activeApiProvider).valueOrNull;
 
     if (_loading) {
@@ -225,6 +262,15 @@ class _DetailScreenV5State extends ConsumerState<DetailScreenV5> {
       tag: item.primaryImageTag,
       maxWidth: 420,
     );
+
+    final rawOverview = item.overview?.trim() ?? '';
+    final canTranslate = OverviewTranslatorV6.needsTranslation(
+      rawOverview,
+      targetLang: s.targetLangCode,
+    );
+    final showingTranslated =
+        !_showOriginal && _translatedOverview != null && _translatedOverview!.isNotEmpty;
+    final displayOverview = showingTranslated ? _translatedOverview! : rawOverview;
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
@@ -318,8 +364,8 @@ class _DetailScreenV5State extends ConsumerState<DetailScreenV5> {
                               children: [
                                 if (item.communityRating != null)
                                   RatingPill(rating: item.communityRating!),
-                                if (item.productionYear != null)
-                                  PillTag(label: '${item.productionYear}'),
+                                if (item.effectiveYear != null)
+                                  PillTag(label: '${item.effectiveYear}'),
                                 if (item.runtimeTicks != null &&
                                     item.runtimeTicks! > 0)
                                   PillTag(
@@ -379,7 +425,6 @@ class _DetailScreenV5State extends ConsumerState<DetailScreenV5> {
                     const SizedBox(height: 18),
                   ],
 
-                  // Full-width primary Play CTA + sleek circular glass action bar
                   if (item.isPlayable) ...[
                     SizedBox(
                       width: double.infinity,
@@ -499,7 +544,7 @@ class _DetailScreenV5State extends ConsumerState<DetailScreenV5> {
                     ),
                   ],
 
-                  if (item.overview != null && item.overview!.isNotEmpty) ...[
+                  if (rawOverview.isNotEmpty) ...[
                     const SizedBox(height: 18),
                     GestureDetector(
                       onTap: () =>
@@ -508,8 +553,8 @@ class _DetailScreenV5State extends ConsumerState<DetailScreenV5> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            item.overview!,
-                            maxLines: _expandOverview ? null : 3,
+                            displayOverview,
+                            maxLines: _expandOverview ? null : 4,
                             overflow: _expandOverview
                                 ? TextOverflow.visible
                                 : TextOverflow.ellipsis,
@@ -518,17 +563,67 @@ class _DetailScreenV5State extends ConsumerState<DetailScreenV5> {
                                 .bodyMedium
                                 ?.copyWith(
                                   color: VeloxColors.foreground
-                                      .withValues(alpha: 0.88),
+                                      .withValues(alpha: 0.90),
                                 ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            _expandOverview ? s.showLess : s.readMore,
-                            style: const TextStyle(
-                              color: VeloxColors.accent,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Text(
+                                _expandOverview ? s.showLess : s.readMore,
+                                style: const TextStyle(
+                                  color: VeloxColors.accent,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const Spacer(),
+                              if (_translating)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const SizedBox(
+                                      width: 12,
+                                      height: 12,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 1.8,
+                                        color: VeloxColors.accent,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      s.translatingOverview,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: VeloxColors.mutedForeground,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              else if (canTranslate)
+                                GestureDetector(
+                                  onTap: () {
+                                    if (_translatedOverview != null) {
+                                      setState(
+                                        () => _showOriginal = !_showOriginal,
+                                      );
+                                    } else {
+                                      _translateOverviewNow(
+                                        rawOverview,
+                                        s.targetLangCode,
+                                      );
+                                    }
+                                  },
+                                  child: PillTag(
+                                    icon: Icons.translate_rounded,
+                                    label: showingTranslated
+                                        ? s.showOriginal
+                                        : s.showTranslated,
+                                    color: VeloxColors.surface,
+                                    textColor: VeloxColors.mutedForeground,
+                                  ),
+                                ),
+                            ],
                           ),
                         ],
                       ),

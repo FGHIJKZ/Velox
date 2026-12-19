@@ -3,15 +3,15 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v4.dart';
-import '../../core/api/media_server_api_v4.dart';
-import '../../core/i18n/app_strings_v5.dart';
-import '../../core/models/media_item_v4.dart';
+import '../../core/api/media_server_api_v6.dart';
+import '../../core/i18n/app_strings_v6.dart';
+import '../../core/models/media_item_v6.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/poster_image.dart';
 
-final libraryViewsProviderV5 = FutureProvider<List<MediaItem>>((ref) async {
+final libraryViewsProviderV6 = FutureProvider<List<MediaItem>>((ref) async {
   final api = await ref.watch(activeApiProvider.future);
   if (api == null) return const [];
   final views = await api.getViews();
@@ -21,14 +21,14 @@ final libraryViewsProviderV5 = FutureProvider<List<MediaItem>>((ref) async {
   }).toList();
 });
 
-class LibraryScreenV5 extends ConsumerStatefulWidget {
-  const LibraryScreenV5({super.key});
+class LibraryScreenV6 extends ConsumerStatefulWidget {
+  const LibraryScreenV6({super.key});
 
   @override
-  ConsumerState<LibraryScreenV5> createState() => _LibraryScreenV5State();
+  ConsumerState<LibraryScreenV6> createState() => _LibraryScreenV6State();
 }
 
-class _LibraryScreenV5State extends ConsumerState<LibraryScreenV5> {
+class _LibraryScreenV6State extends ConsumerState<LibraryScreenV6> {
   String? _selectedViewId;
   String _sortBy = 'DateCreated';
   String _sortOrder = 'Descending';
@@ -48,9 +48,9 @@ class _LibraryScreenV5State extends ConsumerState<LibraryScreenV5> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV5);
+    final s = ref.watch(appStringsProviderV6);
     final apiAsync = ref.watch(activeApiProvider);
-    final viewsAsync = ref.watch(libraryViewsProviderV5);
+    final viewsAsync = ref.watch(libraryViewsProviderV6);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
@@ -177,7 +177,7 @@ class _LibraryScreenV5State extends ConsumerState<LibraryScreenV5> {
                   ),
                   const SizedBox(height: 10),
                   Expanded(
-                    child: _LibraryGridV5(
+                    child: _LibraryGridV6(
                       s: s,
                       api: api,
                       parentId: selectedView.id,
@@ -196,8 +196,8 @@ class _LibraryScreenV5State extends ConsumerState<LibraryScreenV5> {
   }
 }
 
-class _LibraryGridV5 extends StatefulWidget {
-  const _LibraryGridV5({
+class _LibraryGridV6 extends StatefulWidget {
+  const _LibraryGridV6({
     required this.s,
     required this.api,
     required this.parentId,
@@ -214,10 +214,10 @@ class _LibraryGridV5 extends StatefulWidget {
   final String sortOrder;
 
   @override
-  State<_LibraryGridV5> createState() => _LibraryGridV5State();
+  State<_LibraryGridV6> createState() => _LibraryGridV6State();
 }
 
-class _LibraryGridV5State extends State<_LibraryGridV5> {
+class _LibraryGridV6State extends State<_LibraryGridV6> {
   late Future<List<MediaItem>> _future;
 
   @override
@@ -227,7 +227,7 @@ class _LibraryGridV5State extends State<_LibraryGridV5> {
   }
 
   @override
-  void didUpdateWidget(covariant _LibraryGridV5 oldWidget) {
+  void didUpdateWidget(covariant _LibraryGridV6 oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.parentId != widget.parentId ||
         oldWidget.sortBy != widget.sortBy ||
@@ -263,7 +263,7 @@ class _LibraryGridV5State extends State<_LibraryGridV5> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 114),
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 155,
-              childAspectRatio: 0.58,
+              childAspectRatio: 0.56,
               crossAxisSpacing: 12,
               mainAxisSpacing: 16,
             ),
@@ -287,7 +287,7 @@ class _LibraryGridV5State extends State<_LibraryGridV5> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 114),
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 155,
-            childAspectRatio: 0.56,
+            childAspectRatio: 0.55,
             crossAxisSpacing: 12,
             mainAxisSpacing: 16,
           ),
@@ -335,7 +335,7 @@ class _LibraryGridV5State extends State<_LibraryGridV5> {
                   ),
                 ),
                 Text(
-                  item.productionYear?.toString() ?? item.type,
+                  item.yearOrTypeLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
