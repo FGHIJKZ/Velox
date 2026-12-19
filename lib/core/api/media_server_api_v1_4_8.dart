@@ -254,6 +254,25 @@ class MediaServerApi {
     return deduplicateMediaItems(_parseItemsList(res.data)).take(limit).toList();
   }
 
+  static bool _streamMatchesLang(MediaStream st, Set<String> targets) {
+    final l = (st.language ?? '').toLowerCase();
+    final t = '${st.title ?? ''} ${st.displayTitle ?? ''}'.toLowerCase();
+    return targets.any((target) =>
+        l == target ||
+        l.startsWith(target) ||
+        (target == 'tha' && (l == 'th' || t.contains('thai') || t.contains('ไทย'))) ||
+        (target == 'eng' && (l == 'en' || t.contains('english'))) ||
+        (target == 'zho' &&
+            (l == 'zh' ||
+                l == 'chi' ||
+                l == 'cmn' ||
+                t.contains('chinese') ||
+                t.contains('mandarin') ||
+                t.contains('จีน'))) ||
+        (target == 'jpn' && (l == 'ja' || t.contains('japanese') || t.contains('ญี่ปุ่น'))) ||
+        (target == 'kor' && (l == 'ko' || t.contains('korean') || t.contains('เกาหลี'))));
+  }
+
   Future<PagedMediaResult> getLibraryItemsPaged({
     required String parentId,
     String? includeItemTypes,
@@ -261,14 +280,25 @@ class MediaServerApi {
     String? genreIds,
     String? audioLanguages,
     String? audioCodecs,
+    String? subtitleLanguages,
+    bool only4k = false,
+    bool onlyHdr = false,
+    bool onlyUnplayed = false,
     String sortBy = 'DateCreated',
     String sortOrder = 'Descending',
     int startIndex = 0,
     int limit = 60,
   }) async {
-    final hasAudioFilter =
+    final hasStreamFilter =
         (audioLanguages != null && audioLanguages.isNotEmpty) ||
-            (audioCodecs != null && audioCodecs.isNotEmpty);
+            (audioCodecs != null && audioCodecs.isNotEmpty) ||
+            (subtitleLanguages != null && subtitleLanguages.isNotEmpty) ||
+            only4k ||
+            onlyHdr;
+    final filterParts = <String>[
+      if (filters != null && filters.isNotEmpty) filters,
+      if (onlyUnplayed) 'IsUnplayed',
+    ];
     final res = await _dio.get<Map<String, dynamic>>(
       '$_apiBase/Users/${server.userId}/Items',
       queryParameters: {
@@ -276,26 +306,35 @@ class MediaServerApi {
         'Recursive': true,
         if (includeItemTypes != null && includeItemTypes.isNotEmpty)
           'IncludeItemTypes': includeItemTypes,
-        if (filters != null && filters.isNotEmpty) 'Filters': filters,
+        if (filterParts.isNotEmpty) 'Filters': filterParts.join(','),
         if (genreIds != null && genreIds.isNotEmpty) 'GenreIds': genreIds,
         if (audioLanguages != null && audioLanguages.isNotEmpty)
           'AudioLanguages': audioLanguages,
         if (audioCodecs != null && audioCodecs.isNotEmpty)
           'AudioCodecs': audioCodecs,
+        if (subtitleLanguages != null && subtitleLanguages.isNotEmpty)
+          'SubtitleLanguages': subtitleLanguages,
+        if (only4k) 'Is4K': true,
+        if (onlyHdr) 'VideoTypes': 'Hdr10,Dovi,Hdr10Plus,Hlg',
         'SortBy': sortBy,
         'SortOrder': sortOrder,
         'StartIndex': startIndex,
         'Limit': limit,
-        'Fields': hasAudioFilter ? '$_listFields,MediaStreams' : _listFields,
+        'Fields': hasStreamFilter ? '$_listFields,MediaStreams' : _listFields,
       },
       options: _opts,
     );
     final total = (res.data?['TotalRecordCount'] as num?)?.toInt() ?? 0;
     var items = deduplicateMediaItems(_parseItemsList(res.data));
 
-    // Client-side safety verification when server returns MediaStreams
-    if (hasAudioFilter) {
-      final langTargets = (audioLanguages ?? '')
+    if (hasStreamFilter) {
+      final audioLangTargets = (audioLanguages ?? '')
+          .toLowerCase()
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toSet();
+      final subLangTargets = (subtitleLanguages ?? '')
           .toLowerCase()
           .split(',')
           .map((e) => e.trim())
@@ -308,27 +347,33 @@ class MediaServerApi {
           .where((e) => e.isNotEmpty)
           .toSet();
       items = items.where((item) {
-        final streams = item.mediaSources.expand((s) => s.audioStreams).toList();
-        if (streams.isEmpty) return true; // Keep Series or server-filtered items without inline streams
-        final langOk = langTargets.isEmpty ||
-            streams.any((st) {
-              final l = (st.language ?? '').toLowerCase();
-              final t = '${st.title ?? ''} ${st.displayTitle ?? ''}'.toLowerCase();
-              return langTargets.any((target) =>
-                  l == target ||
-                  l.startsWith(target) ||
-                  (target == 'tha' && (l == 'th' || t.contains('thai') || t.contains('ไทย'))) ||
-                  (target == 'eng' && (l == 'en' || t.contains('english'))) ||
-                  (target == 'zho' && (l == 'zh' || l == 'chi' || l == 'cmn' || t.contains('chinese') || t.contains('mandarin') || t.contains('จีน'))) ||
-                  (target == 'jpn' && (l == 'ja' || t.contains('japanese') || t.contains('ญี่ปุ่น'))) ||
-                  (target == 'kor' && (l == 'ko' || t.contains('korean') || t.contains('เกาหลี'))));
-            });
+        final allStreams = item.mediaSources.expand((s) => s.streams).toList();
+        if (allStreams.isEmpty) return true;
+        final audioStreams = allStreams.where((s) => s.type == 'Audio').toList();
+        final subStreams = allStreams.where((s) => s.type == 'Subtitle').toList();
+        final videoStreams = allStreams.where((s) => s.type == 'Video').toList();
+
+        final audioOk = audioLangTargets.isEmpty ||
+            audioStreams.any((st) => _streamMatchesLang(st, audioLangTargets));
+        final subOk = subLangTargets.isEmpty ||
+            subStreams.any((st) => _streamMatchesLang(st, subLangTargets));
         final codecOk = codecTargets.isEmpty ||
-            streams.any((st) {
+            audioStreams.any((st) {
               final c = (st.codec ?? '').toLowerCase();
-              return codecTargets.any((target) => c == target || c.contains(target));
+              return codecTargets.any((t) => c == t || c.contains(t));
             });
-        return langOk && codecOk;
+        final ok4k = !only4k ||
+            videoStreams.any((st) => (st.width ?? 0) >= 3400 || (st.height ?? 0) >= 2000);
+        final okHdr = !onlyHdr ||
+            videoStreams.any((st) {
+              final vr = (st.videoRange ?? '').toLowerCase();
+              final dt = (st.displayTitle ?? '').toLowerCase();
+              return (vr.isNotEmpty && vr != 'sdr') ||
+                  dt.contains('hdr') ||
+                  dt.contains('dolby vision') ||
+                  dt.contains('dv');
+            });
+        return audioOk && subOk && codecOk && ok4k && okHdr;
       }).toList();
     }
 

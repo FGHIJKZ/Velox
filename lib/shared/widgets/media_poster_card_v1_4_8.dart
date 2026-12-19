@@ -12,12 +12,13 @@ import 'poster_image.dart';
 /// - Top-right blue/indigo pill badge for Series episode count
 /// - Optional top-left Rank Crest (#1-#10) or multi-version pill
 /// - Title + Year always displayed underneath
-class MediaPosterCardV147 extends StatelessWidget {
-  const MediaPosterCardV147({
+class MediaPosterCardV148 extends StatelessWidget {
+  const MediaPosterCardV148({
     super.key,
     required this.item,
     required this.imageUrl,
     required this.onTap,
+    this.onLongPress,
     this.headers,
     this.rank,
     this.topLeftLabel,
@@ -30,6 +31,7 @@ class MediaPosterCardV147 extends StatelessWidget {
   final String? imageUrl;
   final Map<String, String>? headers;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final int? rank;
   final String? topLeftLabel;
   final Color? topLeftColor;
@@ -54,6 +56,7 @@ class MediaPosterCardV147 extends StatelessWidget {
     final poster = FocusableCard(
       borderRadius: 13,
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Container(
         decoration: BoxDecoration(
           color: VeloxColors.surface,

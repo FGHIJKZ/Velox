@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../home/home_screen_v1_4_7.dart';
+import '../home/home_screen_v1_4_8.dart';
 
 /// Cinematic OLED Indigo-Violet app launch overlay (~1.85s).
 /// Waits smoothly for Home data/cache to be ready (up to 2.6s max)

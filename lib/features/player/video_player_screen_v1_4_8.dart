@@ -9,11 +9,12 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_7.dart';
+import '../../core/api/media_server_api_v1_4_8.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/download_task_v4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
+import '../../core/services/player_prefs_v1_4_8.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../downloads/download_controller_v4.dart';
 import 'player_args.dart';
@@ -63,17 +64,17 @@ enum AspectFitMode {
   }
 }
 
-class VideoPlayerScreenV147 extends ConsumerStatefulWidget {
-  const VideoPlayerScreenV147({super.key, required this.args});
+class VideoPlayerScreenV148 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV148({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreenV147> createState() =>
-      _VideoPlayerScreenV147State();
+  ConsumerState<VideoPlayerScreenV148> createState() =>
+      _VideoPlayerScreenV148State();
 }
 
-class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
+class _VideoPlayerScreenV148State extends ConsumerState<VideoPlayerScreenV148> {
   static const _speedSteps = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
   late final Player _player;
@@ -105,6 +106,9 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
   bool _playing = false;
   bool _buffering = false;
   double _playbackRate = 1.0;
+  bool _holding2x = false;
+  double _preHoldRate = 1.0;
+  bool _stickyTracksApplied = false;
   double _subDelaySec = 0.0;
   bool _initialSeekDone = false;
   Duration? _pendingSeek;
@@ -226,6 +230,14 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
     _subs.add(_player.stream.buffering.listen((b) {
       if (mounted) setState(() => _buffering = b);
     }));
+    _subs.add(_player.stream.tracks.listen((tracks) {
+      if (!_stickyTracksApplied &&
+          (tracks.audio.length > 2 || tracks.subtitle.length > 2)) {
+        _stickyTracksApplied = true;
+        _applyStickyTracks(tracks);
+      }
+      if (mounted) setState(() {});
+    }));
     _subs.add(_player.stream.completed.listen((done) {
       if (done) {
         if (_currentArgs.isOffline) _saveOfflineProgress(completed: true);
@@ -286,6 +298,7 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
   }
 
   Future<void> _initPlayback({Duration? resumeOverride}) async {
+    _stickyTracksApplied = false;
     _cancelCountdown();
     setState(() {
       _loading = true;
@@ -748,6 +761,56 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
     });
   }
 
+  void _applyStickyTracks(Tracks tracks) {
+    final prefs = ref.read(playerPrefsProviderV148);
+    final audios = tracks.audio
+        .where((t) => t.id != 'auto' && t.id != 'no')
+        .toList();
+    for (final a in audios) {
+      final norm = PlayerPrefsNotifierV148.normalizeTrackLang(
+        a.language,
+        fallbackTitle: a.title,
+      );
+      if (norm == prefs.preferredAudioLang) {
+        _player.setAudioTrack(a);
+        break;
+      }
+    }
+    if (prefs.preferredSubLang == 'off') {
+      _player.setSubtitleTrack(SubtitleTrack.no());
+    } else {
+      final subs = tracks.subtitle
+          .where((t) => t.id != 'auto' && t.id != 'no')
+          .toList();
+      for (final st in subs) {
+        final norm = PlayerPrefsNotifierV148.normalizeTrackLang(
+          st.language,
+          fallbackTitle: st.title,
+        );
+        if (norm == prefs.preferredSubLang) {
+          _player.setSubtitleTrack(st);
+          break;
+        }
+      }
+    }
+  }
+
+  void _onLongPressStart(LongPressStartDetails _) {
+    if (_locked || _inPipMode || !_playing) return;
+    HapticFeedback.lightImpact();
+    _preHoldRate = _playbackRate;
+    _holding2x = true;
+    _player.setRate(2.0);
+    setState(() {});
+  }
+
+  void _onLongPressEnd(LongPressEndDetails _) {
+    if (!_holding2x) return;
+    _holding2x = false;
+    _player.setRate(_preHoldRate);
+    setState(() {});
+  }
+
   void _onVerticalDragStart(DragStartDetails details) {
     if (_locked || _inPipMode) return;
     _hudHideTimer?.cancel();
@@ -875,6 +938,69 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
             child: Text(s.close),
           ),
         ],
+      ),
+    );
+  }
+
+  void _showSubtitleStyleSheet(AppStrings s) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: VeloxColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Consumer(
+        builder: (ctx, cRef, _) {
+          final prefs = cRef.watch(playerPrefsProviderV148);
+          final notifier = cRef.read(playerPrefsProviderV148.notifier);
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.isThai ? 'ตำแหน่ง & พื้นหลังซับไตเติล' : 'Subtitle Position & Background',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Text(
+                      s.isThai ? 'ระยะห่างจากขอบล่าง' : 'Bottom Margin',
+                      style: const TextStyle(color: VeloxColors.mutedForeground),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '${prefs.subBottomPadding.round()} px',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+                Slider(
+                  value: prefs.subBottomPadding,
+                  min: 12,
+                  max: 120,
+                  divisions: 27,
+                  activeColor: VeloxColors.accent,
+                  onChanged: (v) => notifier.setSubBottomPadding(v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    s.isThai ? 'กล่องพื้นหลังซับโปร่งแสง' : 'Subtitle Background Box',
+                  ),
+                  value: prefs.subBackground,
+                  activeThumbColor: VeloxColors.accent,
+                  onChanged: (v) => notifier.setSubBackground(v),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -1075,6 +1201,12 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
       color: VeloxColors.surface.withValues(alpha: 0.96),
       onSelected: (track) {
         _player.setAudioTrack(track);
+        if (track.id != 'no') {
+          ref.read(playerPrefsProviderV148.notifier).setAudioLang(
+                track.language,
+                fallbackTitle: track.title,
+              );
+        }
         _showOsd();
       },
       itemBuilder: (_) => [
@@ -1110,16 +1242,38 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
                 ),
                 const SizedBox(width: 8),
                 Flexible(
-                  child: Text(
-                    [
-                      if (t.title != null && t.title!.isNotEmpty) t.title!,
-                      if (t.language != null && t.language!.isNotEmpty)
-                        t.language!.toUpperCase(),
-                      if (t.codec != null && t.codec!.isNotEmpty)
-                        '(${t.codec!.toLowerCase()})',
-                    ].join(' ').ifEmpty('Audio #${t.id}'),
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        [
+                          if (t.language != null && t.language!.isNotEmpty)
+                            t.language!.toUpperCase(),
+                          if (t.codec != null && t.codec!.isNotEmpty)
+                            '(${t.codec!.toLowerCase()})',
+                        ].join(' ').ifEmpty(t.title ?? 'Audio #${t.id}'),
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: t.id == current.id
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: t.id == current.id
+                              ? VeloxColors.indigoGlow
+                              : Colors.white,
+                        ),
+                      ),
+                      if (t.title != null && t.title!.isNotEmpty)
+                        Text(
+                          t.title!,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: VeloxColors.mutedForeground,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ],
@@ -1147,8 +1301,14 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
       offset: const Offset(0, -220),
       color: VeloxColors.surface.withValues(alpha: 0.96),
       onSelected: (choice) {
+        final prefsNotifier = ref.read(playerPrefsProviderV148.notifier);
         if (choice is SubtitleTrack) {
           _player.setSubtitleTrack(choice);
+          if (choice.id == 'no') {
+            prefsNotifier.setSubLang('off');
+          } else {
+            prefsNotifier.setSubLang(choice.language, fallbackTitle: choice.title);
+          }
         } else if (choice is MediaStream && _api != null) {
           final url = _api!.buildExternalSubtitleUrl(
             _currentArgs.item!.id,
@@ -1162,6 +1322,10 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
               language: choice.language,
             ),
           );
+          prefsNotifier.setSubLang(
+            choice.language,
+            fallbackTitle: '${choice.title ?? ''} ${choice.displayTitle ?? ''}',
+          );
         } else if (choice is DownloadedSubtitle) {
           _player.setSubtitleTrack(
             SubtitleTrack.uri(
@@ -1170,6 +1334,7 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
               language: choice.language,
             ),
           );
+          prefsNotifier.setSubLang(choice.language, fallbackTitle: choice.title);
         }
         _showOsd();
       },
@@ -1281,6 +1446,8 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
           _flashGesture(next.label(s));
         } else if (action == 'sub_delay') {
           _showSubDelayDialog(s);
+        } else if (action == 'sub_pos') {
+          _showSubtitleStyleSheet(s);
         } else if (action == 'quality') {
           _openQualitySheet(s);
         } else if (action == 'chapters') {
@@ -1317,6 +1484,16 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
               const Icon(Icons.aspect_ratio_rounded, size: 18),
               const SizedBox(width: 10),
               Text('${s.videoAspect}: ${_aspectMode.label(s)}'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'sub_pos',
+          child: Row(
+            children: [
+              const Icon(Icons.format_align_center_rounded, size: 18),
+              const SizedBox(width: 10),
+              Text(s.isThai ? 'ตำแหน่ง & พื้นหลังซับ' : 'Subtitle Position & BG'),
             ],
           ),
         ),
@@ -1390,6 +1567,7 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
           )
         : null;
 
+    final playerPrefs = ref.watch(playerPrefsProviderV148);
     final subtitleConfig = SubtitleViewConfiguration(
       style: TextStyle(
         height: 1.35,
@@ -1397,7 +1575,9 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
         letterSpacing: 0.15,
         color: Colors.white,
         fontWeight: FontWeight.w500,
-        backgroundColor: Colors.transparent,
+        backgroundColor: playerPrefs.subBackground
+            ? const Color(0xA6000000)
+            : Colors.transparent,
         shadows: const [
           Shadow(
             offset: Offset(0, 1.5),
@@ -1417,7 +1597,12 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
         ],
       ),
       textAlign: TextAlign.center,
-      padding: EdgeInsets.fromLTRB(28, 0, 28, _inPipMode ? 8 : 22),
+      padding: EdgeInsets.fromLTRB(
+        28,
+        0,
+        28,
+        _inPipMode ? 8 : playerPrefs.subBottomPadding,
+      ),
     );
 
     return Focus(
@@ -1457,6 +1642,8 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
                   onVerticalDragStart: _onVerticalDragStart,
                   onVerticalDragUpdate: _onVerticalDragUpdate,
                   onVerticalDragEnd: _onVerticalDragEnd,
+                  onLongPressStart: _onLongPressStart,
+                  onLongPressEnd: _onLongPressEnd,
                   onHorizontalDragStart: _onHorizontalDragStart,
                   onHorizontalDragUpdate: _onHorizontalDragUpdate,
                   onHorizontalDragEnd: _onHorizontalDragEnd,
@@ -1866,6 +2053,50 @@ class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                ),
+              ),
+
+            // Long-Press 2.0x Speed Pill at top-center
+            if (_holding2x && !_inPipMode)
+              Positioned(
+                top: 22,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xD911131C),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: VeloxColors.accent.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.fast_forward_rounded,
+                            size: 16,
+                            color: Color(0xFF93C5FD),
+                          ),
+                          SizedBox(width: 5),
+                          Text(
+                            '2.0x',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

@@ -4,21 +4,21 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_7.dart';
+import '../../core/api/media_server_api_v1_4_8.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
-import '../../shared/widgets/media_poster_card_v1_4_7.dart';
+import '../../shared/widgets/media_poster_card_v1_4_8.dart';
 import '../../shared/widgets/poster_image.dart';
-import '../../shared/widgets/tactile_press_v1_4_2.dart';
+import '../../shared/widgets/tactile_press_v1_4_8.dart';
 
 enum _LibSubTab { all, resume, recent, genres, favorites }
 
 enum _LibViewStyle { poster, backdrop }
 
-final libraryViewsProviderV147 = FutureProvider<List<MediaItem>>((ref) async {
+final libraryViewsProviderV148 = FutureProvider<List<MediaItem>>((ref) async {
   final api = await ref.watch(activeApiProvider.future);
   if (api == null) return const [];
   final views = await api.getViews();
@@ -28,16 +28,16 @@ final libraryViewsProviderV147 = FutureProvider<List<MediaItem>>((ref) async {
   }).toList();
 });
 
-class LibraryScreenV147 extends ConsumerStatefulWidget {
-  const LibraryScreenV147({super.key, this.initialViewId});
+class LibraryScreenV148 extends ConsumerStatefulWidget {
+  const LibraryScreenV148({super.key, this.initialViewId});
 
   final String? initialViewId;
 
   @override
-  ConsumerState<LibraryScreenV147> createState() => _LibraryScreenV147State();
+  ConsumerState<LibraryScreenV148> createState() => _LibraryScreenV148State();
 }
 
-class _LibraryScreenV147State extends ConsumerState<LibraryScreenV147> {
+class _LibraryScreenV148State extends ConsumerState<LibraryScreenV148> {
   String? _selectedViewId;
   _LibSubTab _subTab = _LibSubTab.all;
   _LibViewStyle _viewStyle = _LibViewStyle.poster;
@@ -46,7 +46,11 @@ class _LibraryScreenV147State extends ConsumerState<LibraryScreenV147> {
   String? _selectedGenreId;
   String? _selectedGenreName;
   String? _selectedAudioLang;
+  String? _selectedSubLang;
   String? _selectedAudioCodec;
+  bool _only4k = false;
+  bool _onlyHdr = false;
+  bool _onlyUnplayed = false;
 
   @override
   void initState() {
@@ -55,7 +59,7 @@ class _LibraryScreenV147State extends ConsumerState<LibraryScreenV147> {
   }
 
   @override
-  void didUpdateWidget(covariant LibraryScreenV147 oldWidget) {
+  void didUpdateWidget(covariant LibraryScreenV148 oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.initialViewId != null &&
         widget.initialViewId != oldWidget.initialViewId) {
@@ -181,7 +185,7 @@ class _LibraryScreenV147State extends ConsumerState<LibraryScreenV147> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => Padding(
+        builder: (ctx, setModal) => SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -197,19 +201,28 @@ class _LibraryScreenV147State extends ConsumerState<LibraryScreenV147> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      s.isThai ? 'กรองตามเสียง' : 'Filter by Audio',
+                      s.isThai ? 'ตัวกรองคลังสื่อ' : 'Library Filters',
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
-                  if (_selectedAudioLang != null || _selectedAudioCodec != null)
+                  if (_selectedAudioLang != null ||
+                      _selectedSubLang != null ||
+                      _selectedAudioCodec != null ||
+                      _only4k ||
+                      _onlyHdr ||
+                      _onlyUnplayed)
                     TextButton(
                       onPressed: () {
                         setState(() {
                           _selectedAudioLang = null;
+                          _selectedSubLang = null;
                           _selectedAudioCodec = null;
+                          _only4k = false;
+                          _onlyHdr = false;
+                          _onlyUnplayed = false;
                         });
                         Navigator.pop(ctx);
                       },
@@ -265,7 +278,83 @@ class _LibraryScreenV147State extends ConsumerState<LibraryScreenV147> {
                     ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
+              Text(
+                s.isThai ? 'ภาษาซับไตเติล' : 'Subtitle Language',
+                style: const TextStyle(
+                  color: VeloxColors.mutedForeground,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: Text(s.all),
+                    selected: _selectedSubLang == null,
+                    onSelected: (_) {
+                      setState(() => _selectedSubLang = null);
+                      setModal(() {});
+                    },
+                  ),
+                  for (final p in _presetAudioLangs)
+                    ChoiceChip(
+                      label: Text(s.isThai ? p.$2 : p.$3),
+                      selected: _selectedSubLang == p.$1,
+                      onSelected: (_) {
+                        setState(() {
+                          _selectedSubLang =
+                              _selectedSubLang == p.$1 ? null : p.$1;
+                        });
+                        setModal(() {});
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                s.isThai ? 'คุณภาพ & สถานะ' : 'Quality & Status',
+                style: const TextStyle(
+                  color: VeloxColors.mutedForeground,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilterChip(
+                    label: const Text('4K UHD'),
+                    selected: _only4k,
+                    onSelected: (v) {
+                      setState(() => _only4k = v);
+                      setModal(() {});
+                    },
+                  ),
+                  FilterChip(
+                    label: const Text('HDR / DV'),
+                    selected: _onlyHdr,
+                    onSelected: (v) {
+                      setState(() => _onlyHdr = v);
+                      setModal(() {});
+                    },
+                  ),
+                  FilterChip(
+                    label: Text(s.isThai ? 'ยังไม่เคยดู' : 'Unplayed'),
+                    selected: _onlyUnplayed,
+                    onSelected: (v) {
+                      setState(() => _onlyUnplayed = v);
+                      setModal(() {});
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
               Text(
                 s.isThai ? 'รูปแบบเสียง (Codec)' : 'Audio Codec',
                 style: const TextStyle(
@@ -405,7 +494,7 @@ class _LibraryScreenV147State extends ConsumerState<LibraryScreenV147> {
   Widget build(BuildContext context) {
     final s = ref.watch(appStringsProviderV144);
     final apiAsync = ref.watch(activeApiProvider);
-    final viewsAsync = ref.watch(libraryViewsProviderV147);
+    final viewsAsync = ref.watch(libraryViewsProviderV148);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
@@ -590,7 +679,7 @@ class _LibraryScreenV147State extends ConsumerState<LibraryScreenV147> {
                               _selectedGenreName = name;
                             }),
                           )
-                        : _PagedLibraryGridV147(
+                        : _PagedLibraryGridV148(
                             s: s,
                             api: api,
                             parentId: selectedView.id,
@@ -605,16 +694,29 @@ class _LibraryScreenV147State extends ConsumerState<LibraryScreenV147> {
                                 ? 'Descending'
                                 : _sortOrder,
                             audioLang: _selectedAudioLang,
+                            subLang: _selectedSubLang,
                             audioCodec: _selectedAudioCodec,
+                            only4k: _only4k,
+                            onlyHdr: _onlyHdr,
+                            onlyUnplayed: _onlyUnplayed,
                             audioFilterSummary: [
                               if (_selectedAudioLang != null)
-                                _audioLangLabel(_selectedAudioLang!, s.isThai),
+                                '${s.isThai ? 'เสียง' : 'Audio'} ${_audioLangLabel(_selectedAudioLang!, s.isThai)}',
+                              if (_selectedSubLang != null)
+                                '${s.isThai ? 'ซับ' : 'Sub'} ${_audioLangLabel(_selectedSubLang!, s.isThai)}',
+                              if (_only4k) '4K',
+                              if (_onlyHdr) 'HDR',
+                              if (_onlyUnplayed) (s.isThai ? 'ยังไม่ดู' : 'Unplayed'),
                               if (_selectedAudioCodec != null)
                                 _selectedAudioCodec!.toUpperCase(),
                             ].join(' · '),
                             onClearAudioFilter: () => setState(() {
                               _selectedAudioLang = null;
+                              _selectedSubLang = null;
                               _selectedAudioCodec = null;
+                              _only4k = false;
+                              _onlyHdr = false;
+                              _onlyUnplayed = false;
                             }),
                             sortLabel: _sortLabel(s),
                             onShuffle: () => _openRandom(api, selectedView),
@@ -713,8 +815,8 @@ class _GenresGridV143State extends State<_GenresGridV143> {
   }
 }
 
-class _PagedLibraryGridV147 extends StatefulWidget {
-  const _PagedLibraryGridV147({
+class _PagedLibraryGridV148 extends StatefulWidget {
+  const _PagedLibraryGridV148({
     required this.s,
     required this.api,
     required this.parentId,
@@ -723,7 +825,11 @@ class _PagedLibraryGridV147 extends StatefulWidget {
     required this.viewStyle,
     this.genreId,
     this.audioLang,
+    this.subLang,
     this.audioCodec,
+    this.only4k = false,
+    this.onlyHdr = false,
+    this.onlyUnplayed = false,
     required this.audioFilterSummary,
     required this.onClearAudioFilter,
     required this.sortBy,
@@ -743,7 +849,11 @@ class _PagedLibraryGridV147 extends StatefulWidget {
   final _LibViewStyle viewStyle;
   final String? genreId;
   final String? audioLang;
+  final String? subLang;
   final String? audioCodec;
+  final bool only4k;
+  final bool onlyHdr;
+  final bool onlyUnplayed;
   final String audioFilterSummary;
   final VoidCallback onClearAudioFilter;
   final String sortBy;
@@ -755,10 +865,10 @@ class _PagedLibraryGridV147 extends StatefulWidget {
   final VoidCallback onOpenSort;
 
   @override
-  State<_PagedLibraryGridV147> createState() => _PagedLibraryGridV147State();
+  State<_PagedLibraryGridV148> createState() => _PagedLibraryGridV148State();
 }
 
-class _PagedLibraryGridV147State extends State<_PagedLibraryGridV147> {
+class _PagedLibraryGridV148State extends State<_PagedLibraryGridV148> {
   static const _pageSize = 60;
   final _scrollCtrl = ScrollController();
 
@@ -785,13 +895,17 @@ class _PagedLibraryGridV147State extends State<_PagedLibraryGridV147> {
   }
 
   @override
-  void didUpdateWidget(covariant _PagedLibraryGridV147 oldWidget) {
+  void didUpdateWidget(covariant _PagedLibraryGridV148 oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.parentId != widget.parentId ||
         oldWidget.subTab != widget.subTab ||
         oldWidget.genreId != widget.genreId ||
         oldWidget.audioLang != widget.audioLang ||
+        oldWidget.subLang != widget.subLang ||
         oldWidget.audioCodec != widget.audioCodec ||
+        oldWidget.only4k != widget.only4k ||
+        oldWidget.onlyHdr != widget.onlyHdr ||
+        oldWidget.onlyUnplayed != widget.onlyUnplayed ||
         oldWidget.sortBy != widget.sortBy ||
         oldWidget.sortOrder != widget.sortOrder ||
         oldWidget.api.server.id != widget.api.server.id) {
@@ -851,6 +965,10 @@ class _PagedLibraryGridV147State extends State<_PagedLibraryGridV147> {
         genreIds: widget.genreId,
         audioLanguages: widget.audioLang,
         audioCodecs: widget.audioCodec,
+        subtitleLanguages: widget.subLang,
+        only4k: widget.only4k,
+        onlyHdr: widget.onlyHdr,
+        onlyUnplayed: widget.onlyUnplayed,
         sortBy: widget.sortBy,
         sortOrder: widget.sortOrder,
         startIndex: _nextStartIndex,
@@ -1020,7 +1138,7 @@ class _PagedLibraryGridV147State extends State<_PagedLibraryGridV147> {
                       ),
                       const SizedBox(width: 5),
                       Text(
-                        '${widget.s.isThai ? 'เสียง' : 'Audio'}: ${widget.audioFilterSummary}',
+                        widget.audioFilterSummary,
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 11.5,
@@ -1148,7 +1266,7 @@ class _PagedLibraryGridV147State extends State<_PagedLibraryGridV147> {
                                 tag: item.primaryImageTag,
                                 maxWidth: 320,
                               );
-                              return MediaPosterCardV147(
+                              return MediaPosterCardV148(
                                 item: item,
                                 imageUrl: imgUrl,
                                 headers: widget.api.authHeaders,

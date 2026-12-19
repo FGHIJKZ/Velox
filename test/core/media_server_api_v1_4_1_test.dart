@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kinostream/core/api/media_server_api_v1_4_7.dart';
+import 'package:kinostream/core/api/media_server_api_v1_4_8.dart';
 import 'package:kinostream/core/models/media_item_v1_4_6.dart';
 
 void main() {

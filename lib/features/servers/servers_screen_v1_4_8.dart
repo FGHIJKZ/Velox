@@ -7,12 +7,12 @@ import '../../core/api/ssl_trust_registry.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/server_profile.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v1_4_7.dart';
+import '../../core/services/update_checker_v1_4_8.dart';
 import '../../shared/widgets/glass_components_v3.dart';
-import '../../shared/widgets/update_dialog_v1_4_7.dart';
+import '../../shared/widgets/update_dialog_v1_4_8.dart';
 
-class ServersScreenV147 extends ConsumerWidget {
-  const ServersScreenV147({super.key});
+class ServersScreenV148 extends ConsumerWidget {
+  const ServersScreenV148({super.key});
 
   void _showLanguageDialog(BuildContext context, WidgetRef ref, AppStrings s) {
     final current = ref.read(appLanguageProviderV144);
@@ -56,18 +56,18 @@ class ServersScreenV147 extends ConsumerWidget {
     AppStrings s,
   ) async {
     final info =
-        await ref.read(appUpdateProviderV147.notifier).checkForUpdate();
+        await ref.read(appUpdateProviderV148.notifier).checkForUpdate();
     if (!context.mounted) return;
     if (info != null) {
       await showDialog<void>(
         context: context,
-        builder: (_) => UpdateDialogV147(update: info),
+        builder: (_) => UpdateDialogV148(update: info),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${s.upToDatePrefix} (v${UpdateCheckerV147.currentVersionName})',
+            '${s.upToDatePrefix} (v${UpdateCheckerV148.currentVersionName})',
           ),
         ),
       );
@@ -274,7 +274,7 @@ class ServersScreenV147 extends ConsumerWidget {
                       ),
                       title: Text(s.checkUpdateTitle),
                       subtitle: const Text(
-                        'Velox v${UpdateCheckerV147.currentVersionName} (${UpdateCheckerV147.currentVersionCode})',
+                        'Velox v${UpdateCheckerV148.currentVersionName} (${UpdateCheckerV148.currentVersionCode})',
                         style: TextStyle(
                           color: VeloxColors.mutedForeground,
                           fontSize: 12,

@@ -5,10 +5,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_7.dart';
+import '../../core/api/media_server_api_v1_4_8.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
+import '../../core/services/player_prefs_v1_4_8.dart';
 import '../../core/services/overview_translator_v6.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
@@ -40,8 +41,8 @@ class _VersionEntry {
   }
 }
 
-class DetailScreenV147 extends ConsumerStatefulWidget {
-  const DetailScreenV147({
+class DetailScreenV148 extends ConsumerStatefulWidget {
+  const DetailScreenV148({
     super.key,
     required this.itemId,
     this.alternateItemIds = const [],
@@ -51,10 +52,10 @@ class DetailScreenV147 extends ConsumerStatefulWidget {
   final List<String> alternateItemIds;
 
   @override
-  ConsumerState<DetailScreenV147> createState() => _DetailScreenV147State();
+  ConsumerState<DetailScreenV148> createState() => _DetailScreenV148State();
 }
 
-class _DetailScreenV147State extends ConsumerState<DetailScreenV147> {
+class _DetailScreenV148State extends ConsumerState<DetailScreenV148> {
   MediaItem? _item;
   List<_VersionEntry> _versions = const [];
   int _selectedVersionIdx = 0;
@@ -64,6 +65,8 @@ class _DetailScreenV147State extends ConsumerState<DetailScreenV147> {
   List<MediaItem> _seasons = const [];
   List<MediaItem> _episodes = const [];
   String? _selectedSeasonId;
+  String? _parentSeriesLogoId;
+  String? _parentSeriesLogoTag;
   bool _loading = true;
   bool _loadingEpisodes = false;
   bool _togglingState = false;
@@ -144,10 +147,22 @@ class _DetailScreenV147State extends ConsumerState<DetailScreenV147> {
           episodes = await api.getEpisodes(item.id);
         }
       } else if (item.isEpisode && item.seriesId != null) {
-        episodes = await api.getEpisodes(
-          item.seriesId!,
-          seasonId: item.seasonId,
-        );
+        seasonId = item.seasonId;
+        final epFutures = await Future.wait<dynamic>([
+          api.getSeasons(item.seriesId!).catchError((_) => const <MediaItem>[]),
+          api.getEpisodes(item.seriesId!, seasonId: item.seasonId),
+          api.getItemDetail(item.seriesId!).then<MediaItem?>((v) => v).catchError((_) => null),
+        ]);
+        seasons = epFutures[0] as List<MediaItem>;
+        episodes = epFutures[1] as List<MediaItem>;
+        final parentSeries = epFutures[2] as MediaItem?;
+        if (parentSeries != null && parentSeries.logoImageTag != null) {
+          _parentSeriesLogoId = parentSeries.id;
+          _parentSeriesLogoTag = parentSeries.logoImageTag;
+        }
+        if ((seasonId == null || seasonId.isEmpty) && seasons.isNotEmpty) {
+          seasonId = seasons.first.id;
+        }
       }
 
       if (mounted) {
@@ -185,13 +200,15 @@ class _DetailScreenV147State extends ConsumerState<DetailScreenV147> {
       _selectedSubtitleIndex = null;
       return;
     }
-    final defaultAudio = src.audioStreams.where((a) => a.isDefault).firstOrNull ??
-        src.audioStreams.firstOrNull;
-    final defaultSub =
-        src.subtitleStreams.where((s) => s.isDefault).firstOrNull ??
-            src.subtitleStreams.firstOrNull;
-    _selectedAudioIndex = defaultAudio?.index;
-    _selectedSubtitleIndex = defaultSub?.index;
+    final prefs = ref.read(playerPrefsProviderV148);
+    _selectedAudioIndex = PlayerPrefsNotifierV148.pickBestAudioIndex(
+      src.audioStreams,
+      prefs.preferredAudioLang,
+    );
+    _selectedSubtitleIndex = PlayerPrefsNotifierV148.pickBestSubtitleIndex(
+      src.subtitleStreams,
+      prefs.preferredSubLang,
+    );
   }
 
   Future<void> _maybeAutoTranslateOverview(MediaItem item) async {
@@ -357,11 +374,14 @@ class _DetailScreenV147State extends ConsumerState<DetailScreenV147> {
       tag: item.effectiveBackdropTag ?? item.primaryImageTag,
       maxWidth: 1280,
     );
-    final logoUrl = item.logoImageTag != null
+    final effectiveLogoId =
+        item.logoImageTag != null ? item.id : _parentSeriesLogoId;
+    final effectiveLogoTag = item.logoImageTag ?? _parentSeriesLogoTag;
+    final logoUrl = effectiveLogoId != null && effectiveLogoTag != null
         ? api.buildImageUrl(
-            item.id,
+            effectiveLogoId,
             type: 'Logo',
-            tag: item.logoImageTag,
+            tag: effectiveLogoTag,
             maxWidth: 640,
           )
         : null;
@@ -470,24 +490,54 @@ class _DetailScreenV147State extends ConsumerState<DetailScreenV147> {
                     left: 18,
                     right: 18,
                     bottom: 12,
-                    child: logoUrl != null
-                        ? Align(
-                            alignment: Alignment.bottomLeft,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                maxHeight: 74,
-                                maxWidth: 260,
-                              ),
-                              child: CachedNetworkImage(
-                                imageUrl: logoUrl,
-                                httpHeaders: api.authHeaders,
-                                fit: BoxFit.contain,
-                                alignment: Alignment.bottomLeft,
-                                errorWidget: (_, _, _) => _TitleText(item.name),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (logoUrl != null)
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              maxHeight: 74,
+                              maxWidth: 260,
+                            ),
+                            child: CachedNetworkImage(
+                              imageUrl: logoUrl,
+                              httpHeaders: api.authHeaders,
+                              fit: BoxFit.contain,
+                              alignment: Alignment.bottomLeft,
+                              errorWidget: (_, _, _) => _TitleText(
+                                item.isEpisode && item.seriesName != null
+                                    ? item.seriesName!
+                                    : item.name,
                               ),
                             ),
                           )
-                        : _TitleText(item.name),
+                        else
+                          _TitleText(
+                            item.isEpisode && item.seriesName != null
+                                ? item.seriesName!
+                                : item.name,
+                          ),
+                        if (item.isEpisode) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            item.episodeCode.isNotEmpty
+                                ? '${item.episodeCode} : ${item.name}'
+                                : item.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              shadows: [
+                                Shadow(color: Colors.black87, blurRadius: 8),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -648,6 +698,18 @@ class _DetailScreenV147State extends ConsumerState<DetailScreenV147> {
                         onSelected: (idx) {
                           HapticFeedback.selectionClick();
                           setState(() => _selectedAudioIndex = idx);
+                          final picked = audioTracks
+                              .where((a) => a.index == idx)
+                              .firstOrNull;
+                          if (picked != null) {
+                            ref
+                                .read(playerPrefsProviderV148.notifier)
+                                .setAudioLang(
+                                  picked.language,
+                                  fallbackTitle:
+                                      '${picked.title ?? ''} ${picked.displayTitle ?? ''}',
+                                );
+                          }
                         },
                         itemBuilder: (_) => [
                           for (final t in audioTracks)
@@ -661,15 +723,45 @@ class _DetailScreenV147State extends ConsumerState<DetailScreenV147> {
                                         : Icons.audiotrack_rounded,
                                     size: 16,
                                     color: t.index == _selectedAudioIndex
-                                        ? VeloxColors.accent
+                                        ? VeloxColors.indigoGlow
                                         : VeloxColors.mutedForeground,
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 10),
                                   Flexible(
-                                    child: Text(
-                                      t.label,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 13),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          t.label,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight:
+                                                t.index == _selectedAudioIndex
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500,
+                                            color: t.index == _selectedAudioIndex
+                                                ? VeloxColors.indigoGlow
+                                                : Colors.white,
+                                          ),
+                                        ),
+                                        if ((t.title ?? t.language ?? '')
+                                            .isNotEmpty)
+                                          Text(
+                                            (t.title != null &&
+                                                    t.title!.isNotEmpty)
+                                                ? t.title!
+                                                : (t.language ?? ''),
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              color:
+                                                  VeloxColors.mutedForeground,
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
                                 ],
@@ -691,6 +783,24 @@ class _DetailScreenV147State extends ConsumerState<DetailScreenV147> {
                         onSelected: (idx) {
                           HapticFeedback.selectionClick();
                           setState(() => _selectedSubtitleIndex = idx);
+                          if (idx == -1) {
+                            ref
+                                .read(playerPrefsProviderV148.notifier)
+                                .setSubLang('off');
+                          } else {
+                            final picked = subTracks
+                                .where((st) => st.index == idx)
+                                .firstOrNull;
+                            if (picked != null) {
+                              ref
+                                  .read(playerPrefsProviderV148.notifier)
+                                  .setSubLang(
+                                    picked.language,
+                                    fallbackTitle:
+                                        '${picked.title ?? ''} ${picked.displayTitle ?? ''}',
+                                  );
+                            }
+                          }
                         },
                         itemBuilder: (_) => [
                           PopupMenuItem<int>(
@@ -703,12 +813,19 @@ class _DetailScreenV147State extends ConsumerState<DetailScreenV147> {
                                       : Icons.subtitles_off_outlined,
                                   size: 16,
                                   color: _selectedSubtitleIndex == -1
-                                      ? VeloxColors.accent
+                                      ? VeloxColors.indigoGlow
                                       : VeloxColors.mutedForeground,
                                 ),
-                                const SizedBox(width: 8),
-                                Text(s.subOff,
-                                    style: const TextStyle(fontSize: 13)),
+                                const SizedBox(width: 10),
+                                Text(
+                                  s.subOff,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: _selectedSubtitleIndex == -1
+                                        ? VeloxColors.indigoGlow
+                                        : Colors.white,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -723,15 +840,46 @@ class _DetailScreenV147State extends ConsumerState<DetailScreenV147> {
                                         : Icons.subtitles_rounded,
                                     size: 16,
                                     color: t.index == _selectedSubtitleIndex
-                                        ? VeloxColors.accent
+                                        ? VeloxColors.indigoGlow
                                         : VeloxColors.mutedForeground,
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 10),
                                   Flexible(
-                                    child: Text(
-                                      t.label,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 13),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          t.label,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight:
+                                                t.index == _selectedSubtitleIndex
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500,
+                                            color:
+                                                t.index == _selectedSubtitleIndex
+                                                    ? VeloxColors.indigoGlow
+                                                    : Colors.white,
+                                          ),
+                                        ),
+                                        if ((t.title ?? t.language ?? '')
+                                            .isNotEmpty)
+                                          Text(
+                                            (t.title != null &&
+                                                    t.title!.isNotEmpty)
+                                                ? t.title!
+                                                : (t.language ?? ''),
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              color:
+                                                  VeloxColors.mutedForeground,
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
                                 ],
@@ -872,7 +1020,7 @@ class _DetailScreenV147State extends ConsumerState<DetailScreenV147> {
                   ],
 
                   // Seasons & Episodes (Yamby horizontal 16:9 carousel + < # > controls)
-                  if (item.isSeries) ...[
+                  if (item.isSeries || (item.isEpisode && _episodes.isNotEmpty)) ...[
                     const SizedBox(height: 22),
                     _buildYambyEpisodesSection(api, s),
                   ],
@@ -1230,9 +1378,13 @@ class _DetailScreenV147State extends ConsumerState<DetailScreenV147> {
                         epTitle,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: VeloxColors.foreground,
-                          fontWeight: FontWeight.w600,
+                        style: TextStyle(
+                          color: ep.id == _item?.id
+                              ? VeloxColors.indigoGlow
+                              : VeloxColors.foreground,
+                          fontWeight: ep.id == _item?.id
+                              ? FontWeight.w800
+                              : FontWeight.w600,
                           fontSize: 12.5,
                           height: 1.25,
                         ),

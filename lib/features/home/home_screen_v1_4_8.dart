@@ -6,17 +6,18 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_7.dart';
+import '../../core/api/media_server_api_v1_4_8.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/models/server_profile.dart';
 import '../../core/providers.dart';
+import '../downloads/download_controller_v4.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/velox_logo_v1_4_7.dart';
-import '../../shared/widgets/media_poster_card_v1_4_7.dart';
+import '../../shared/widgets/media_poster_card_v1_4_8.dart';
 import '../../shared/widgets/poster_image.dart';
-import '../../shared/widgets/tactile_press_v1_4_2.dart';
+import '../../shared/widgets/tactile_press_v1_4_8.dart';
 
 enum TopRankCategory { movie, series }
 
@@ -227,8 +228,8 @@ final topRankedQueryProviderV143 = FutureProvider.family<List<MediaItem>,
   );
 });
 
-class HomeScreenV147 extends ConsumerWidget {
-  const HomeScreenV147({super.key});
+class HomeScreenV148 extends ConsumerWidget {
+  const HomeScreenV148({super.key});
 
   void _openQuickServerSwitcher(
     BuildContext context,
@@ -509,7 +510,7 @@ class HomeScreenV147 extends ConsumerWidget {
                       ),
                     // Top 10 Server Ranking (deduplicated)
                     SliverToBoxAdapter(
-                      child: _TopRankedSectionV143(
+                      child: _Top10NetflixSectionV148(
                         s: s,
                         api: feed.api,
                         initialPopularMovies: feed.topMoviesPopular,
@@ -881,6 +882,12 @@ class _CompactLandscapeCarouselV143 extends StatelessWidget {
                           '/item/${item.id}',
                           extra: item.alternateItemIds,
                         ),
+                        onLongPress: () => _showQuickItemMenuV148(
+                          context: context,
+                          api: api,
+                          item: item,
+                          s: s,
+                        ),
                         child: Container(
                           width: 196,
                           height: 110,
@@ -976,8 +983,8 @@ class _CompactLandscapeCarouselV143 extends StatelessWidget {
   }
 }
 
-class _TopRankedSectionV143 extends ConsumerStatefulWidget {
-  const _TopRankedSectionV143({
+class _Top10NetflixSectionV148 extends ConsumerWidget {
+  const _Top10NetflixSectionV148({
     required this.s,
     required this.api,
     required this.initialPopularMovies,
@@ -988,164 +995,284 @@ class _TopRankedSectionV143 extends ConsumerStatefulWidget {
   final List<MediaItem> initialPopularMovies;
 
   @override
-  ConsumerState<_TopRankedSectionV143> createState() =>
-      _TopRankedSectionV143State();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final seriesAsync = ref.watch(
+      topRankedQueryProviderV143(
+        (cat: TopRankCategory.series, metric: TopRankMetric.popular),
+      ),
+    );
+    final topSeries = seriesAsync.valueOrNull ?? const <MediaItem>[];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (initialPopularMovies.isNotEmpty)
+          _NetflixTop10RowV148(
+            title: s.isThai
+                ? 'หนังยอดนิยมประจำสัปดาห์นี้'
+                : 'Top 10 Movies This Week',
+            items: initialPopularMovies.take(10).toList(),
+            api: api,
+            s: s,
+            onSeeAll: () => context.go('/library'),
+          ),
+        if (topSeries.isNotEmpty)
+          _NetflixTop10RowV148(
+            title: s.isThai
+                ? 'ซีรีส์ยอดนิยมประจำสัปดาห์นี้'
+                : 'Top 10 Series This Week',
+            items: topSeries.take(10).toList(),
+            api: api,
+            s: s,
+            onSeeAll: () => context.go('/library'),
+          ),
+      ],
+    );
+  }
 }
 
-class _TopRankedSectionV143State
-    extends ConsumerState<_TopRankedSectionV143> {
-  TopRankCategory _cat = TopRankCategory.movie;
-  TopRankMetric _metric = TopRankMetric.popular;
+class _NetflixTop10RowV148 extends StatelessWidget {
+  const _NetflixTop10RowV148({
+    required this.title,
+    required this.items,
+    required this.api,
+    required this.s,
+    required this.onSeeAll,
+  });
+
+  final String title;
+  final List<MediaItem> items;
+  final MediaServerApi api;
+  final AppStrings s;
+  final VoidCallback onSeeAll;
 
   @override
   Widget build(BuildContext context) {
-    final s = widget.s;
-    final useInitial =
-        _cat == TopRankCategory.movie && _metric == TopRankMetric.popular;
-
-    final AsyncValue<List<MediaItem>> itemsAsync = useInitial
-        ? AsyncData(widget.initialPopularMovies)
-        : ref.watch(topRankedQueryProviderV143((cat: _cat, metric: _metric)));
-
-    final items = itemsAsync.valueOrNull ?? const <MediaItem>[];
-    if (useInitial && items.isEmpty) return const SizedBox.shrink();
-
     return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.only(bottom: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-            child: Row(
-              children: [
-                ShaderMask(
-                  shaderCallback: (bounds) =>
-                      VeloxColors.heroTextGradient.createShader(bounds),
-                  child: const Icon(
-                    Icons.local_fire_department_rounded,
-                    color: Colors.white,
-                    size: 19,
-                  ),
-                ),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    s.top10Title,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                TactilePress(
-                  onTap: () => setState(() {
-                    _metric = _metric == TopRankMetric.popular
-                        ? TopRankMetric.rating
-                        : TopRankMetric.popular;
-                  }),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: VeloxColors.surface,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: VeloxColors.glassBorder),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          _metric == TopRankMetric.popular
-                              ? Icons.trending_up_rounded
-                              : Icons.star_rounded,
-                          size: 13,
-                          color: VeloxColors.accent,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          _metric == TopRankMetric.popular
-                              ? s.rankByPopular
-                              : s.rankByRating,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
             child: Row(
               children: [
-                _MiniPillTab(
-                  label: s.movies,
-                  selected: _cat == TopRankCategory.movie,
-                  onTap: () => setState(() => _cat = TopRankCategory.movie),
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
                 ),
                 const SizedBox(width: 8),
-                _MiniPillTab(
-                  label: s.series,
-                  selected: _cat == TopRankCategory.series,
-                  onTap: () => setState(() => _cat = TopRankCategory.series),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE50914),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.circle, size: 5, color: Colors.white),
+                      SizedBox(width: 4),
+                      Text(
+                        'TOP 10',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Spacer(),
+                TactilePress(
+                  onTap: onSeeAll,
+                  child: Text(
+                    '${s.moreLabel} ›',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: VeloxColors.mutedForeground,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
           SizedBox(
-            height: 212,
-            child: itemsAsync.isLoading
-                ? ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    itemCount: 5,
-                    separatorBuilder: (_, _) => const SizedBox(width: 10),
-                    itemBuilder: (_, _) => const ShimmerBox(
-                      width: 114,
-                      height: 166,
-                      borderRadius: 13,
-                    ),
-                  )
-                : items.isEmpty
-                    ? Center(
-                        child: Text(
-                          s.noMatches,
-                          style: const TextStyle(
-                            color: VeloxColors.mutedForeground,
+            height: 214,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              itemCount: items.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (context, index) {
+                final rank = index + 1;
+                final item = items[index];
+                final imgUrl = api.buildImageUrl(
+                  item.id,
+                  type: 'Primary',
+                  tag: item.primaryImageTag,
+                  maxWidth: 320,
+                );
+                final subParts = <String>[
+                  if (item.productionYear != null) '${item.productionYear}',
+                  if (item.genres.isNotEmpty) item.genres.first,
+                ];
+                final rankStr = '$rank';
+                return SizedBox(
+                  width: rank >= 10 ? 156 : 142,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      // Giant outlined hollow rank numeral tucked behind left edge
+                      Positioned(
+                        left: 0,
+                        bottom: 38,
+                        child: IgnorePointer(
+                          child: Stack(
+                            children: [
+                              Text(
+                                rankStr,
+                                style: TextStyle(
+                                  fontSize: rank >= 10 ? 64 : 76,
+                                  fontWeight: FontWeight.w900,
+                                  height: 0.9,
+                                  letterSpacing: rank >= 10 ? -5 : -2,
+                                  foreground: Paint()
+                                    ..style = PaintingStyle.stroke
+                                    ..strokeWidth = 3.0
+                                    ..color = Colors.white.withValues(alpha: 0.72),
+                                ),
+                              ),
+                              Text(
+                                rankStr,
+                                style: TextStyle(
+                                  fontSize: rank >= 10 ? 64 : 76,
+                                  fontWeight: FontWeight.w900,
+                                  height: 0.9,
+                                  letterSpacing: rank >= 10 ? -5 : -2,
+                                  color: const Color(0xFF0A0C12),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      )
-                    : ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        itemCount: items.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 10),
-                        itemBuilder: (context, index) {
-                          final item = items[index];
-                          final imgUrl = widget.api.buildImageUrl(
-                            item.id,
-                            type: 'Primary',
-                            tag: item.primaryImageTag,
-                            maxWidth: 320,
-                          );
-                          return MediaPosterCardV147(
-                            width: 114,
-                            posterHeight: 166,
-                            rank: index + 1,
-                            item: item,
-                            imageUrl: imgUrl,
-                            headers: widget.api.authHeaders,
-                            onTap: () => context.push(
-                              '/item/${item.id}',
-                              extra: item.alternateItemIds,
-                            ),
-                          );
-                        },
                       ),
+                      // Poster + Title shifted right so numeral peeks cleanly on the left
+                      Positioned(
+                        left: rank >= 10 ? 40 : 26,
+                        top: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: FocusableCard(
+                                borderRadius: 13,
+                                onTap: () => context.push(
+                                  '/item/${item.id}',
+                                  extra: item.alternateItemIds,
+                                ),
+                                onLongPress: () => _showQuickItemMenuV148(
+                                  context: context,
+                                  api: api,
+                                  item: item,
+                                  s: s,
+                                ),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: VeloxColors.surface,
+                                    borderRadius: BorderRadius.circular(13),
+                                  ),
+                                  foregroundDecoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(13),
+                                    border: Border.all(
+                                      color: VeloxColors.glassBorder,
+                                      width: 0.9,
+                                    ),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      PosterImage(
+                                        imageUrl: imgUrl,
+                                        headers: api.authHeaders,
+                                      ),
+                                      if (item.isSeries &&
+                                          item.episodeCount != null &&
+                                          item.episodeCount! > 0)
+                                        Positioned(
+                                          right: 6,
+                                          bottom: 6,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.black.withValues(
+                                                alpha: 0.72,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(5),
+                                            ),
+                                            child: Text(
+                                              'EP ${item.episodeCount}',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 9.5,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              item.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: VeloxColors.foreground,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (subParts.isNotEmpty)
+                              Text(
+                                subParts.join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: VeloxColors.mutedForeground,
+                                  fontSize: 10.5,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
         ],
       ),
@@ -1153,46 +1280,115 @@ class _TopRankedSectionV143State
   }
 }
 
-class _MiniPillTab extends StatelessWidget {
-  const _MiniPillTab({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return TactilePress(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-        decoration: BoxDecoration(
-          color: selected
-              ? VeloxColors.accent.withValues(alpha: 0.22)
-              : VeloxColors.surface,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: selected ? VeloxColors.accent : VeloxColors.glassBorder,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            color: selected
-                ? VeloxColors.foreground
-                : VeloxColors.mutedForeground,
+void _showQuickItemMenuV148({
+  required BuildContext context,
+  required MediaServerApi api,
+  required MediaItem item,
+  required AppStrings s,
+}) {
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: const Color(0xF5141824),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (ctx) => Consumer(
+      builder: (ctx, ref, _) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+                child: Text(
+                  item.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              if (item.isPlayable)
+                ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  leading: const Icon(Icons.download_outlined, color: Colors.white),
+                  title: Text(s.download),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    try {
+                      final detail = await api.getItemDetail(item.id);
+                      if (detail.mediaSources.isEmpty) return;
+                      await ref
+                          .read(downloadControllerProviderV4.notifier)
+                          .enqueueDownload(
+                            api: api,
+                            item: detail,
+                            selectedSource: detail.mediaSources.first,
+                          );
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('${s.download}: ${item.name}')),
+                        );
+                      }
+                    } catch (_) {}
+                  },
+                ),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                leading: Icon(
+                  item.isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                  color: item.isFavorite ? Colors.pinkAccent : Colors.white,
+                ),
+                title: Text(
+                  item.isFavorite
+                      ? (s.isThai ? 'นำออกจากรายการถูกใจ' : 'Remove Favorite')
+                      : (s.isThai ? 'ถูกใจ' : 'Favorite'),
+                ),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  try {
+                    await api.setFavorite(item.id, !item.isFavorite);
+                    ref.invalidate(homeFeedProviderV143);
+                  } catch (_) {}
+                },
+              ),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                leading: Icon(
+                  item.played ? Icons.check_circle : Icons.check_circle_outline_rounded,
+                  color: item.played ? const Color(0xFF22C55E) : Colors.white,
+                ),
+                title: Text(
+                  item.played
+                      ? (s.isThai ? 'ทำเครื่องหมายว่ายังไม่ได้ดู' : 'Mark Unplayed')
+                      : (s.isThai ? 'ทำเครื่องหมายว่าเล่นแล้ว' : 'Mark Played'),
+                ),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  try {
+                    await api.setPlayed(item.id, !item.played);
+                    ref.invalidate(homeFeedProviderV143);
+                  } catch (_) {}
+                },
+              ),
+            ],
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _CompactPosterCarouselV143 extends StatelessWidget {
@@ -1256,7 +1452,7 @@ class _CompactPosterCarouselV143 extends StatelessWidget {
                   tag: item.primaryImageTag,
                   maxWidth: 320,
                 );
-                return MediaPosterCardV147(
+                return MediaPosterCardV148(
                   width: 114,
                   posterHeight: 166,
                   item: item,
@@ -1265,6 +1461,12 @@ class _CompactPosterCarouselV143 extends StatelessWidget {
                   onTap: () => context.push(
                     '/item/${item.id}',
                     extra: item.alternateItemIds,
+                  ),
+                  onLongPress: () => _showQuickItemMenuV148(
+                    context: context,
+                    api: api,
+                    item: item,
+                    s: s,
                   ),
                 );
               },
