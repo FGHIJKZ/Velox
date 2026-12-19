@@ -5,8 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_3.dart';
-import '../../core/i18n/app_strings_v1_4_3.dart';
+import '../../core/api/media_server_api_v1_4_4.dart';
+import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_1.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/glass_components_v3.dart';
@@ -256,7 +256,7 @@ class _SearchScreenV141State extends ConsumerState<SearchScreenV141> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV143);
+    final s = ref.watch(appStringsProviderV144);
     final serverCount =
         ref.watch(serversProvider).valueOrNull?.servers.length ?? 0;
 

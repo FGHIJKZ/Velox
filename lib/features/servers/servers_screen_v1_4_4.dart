@@ -4,18 +4,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
 import '../../core/api/ssl_trust_registry.dart';
-import '../../core/i18n/app_strings_v1_4_3.dart';
+import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/server_profile.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v1_4_3.dart';
+import '../../core/services/update_checker_v1_4_4.dart';
 import '../../shared/widgets/glass_components_v3.dart';
-import '../../shared/widgets/update_dialog_v1_4_3.dart';
+import '../../shared/widgets/update_dialog_v1_4_4.dart';
 
-class ServersScreenV143 extends ConsumerWidget {
-  const ServersScreenV143({super.key});
+class ServersScreenV144 extends ConsumerWidget {
+  const ServersScreenV144({super.key});
 
   void _showLanguageDialog(BuildContext context, WidgetRef ref, AppStrings s) {
-    final current = ref.read(appLanguageProviderV143);
+    final current = ref.read(appLanguageProviderV144);
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -39,7 +39,7 @@ class ServersScreenV143 extends ConsumerWidget {
                 title: Text(lang.displayName),
                 onTap: () async {
                   await ref
-                      .read(appLanguageProviderV143.notifier)
+                      .read(appLanguageProviderV144.notifier)
                       .setLanguage(lang);
                   if (ctx.mounted) Navigator.pop(ctx);
                 },
@@ -56,18 +56,18 @@ class ServersScreenV143 extends ConsumerWidget {
     AppStrings s,
   ) async {
     final info =
-        await ref.read(appUpdateProviderV143.notifier).checkForUpdate();
+        await ref.read(appUpdateProviderV144.notifier).checkForUpdate();
     if (!context.mounted) return;
     if (info != null) {
       await showDialog<void>(
         context: context,
-        builder: (_) => UpdateDialogV143(update: info),
+        builder: (_) => UpdateDialogV144(update: info),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${s.upToDatePrefix} (v${UpdateCheckerV143.currentVersionName})',
+            '${s.upToDatePrefix} (v${UpdateCheckerV144.currentVersionName})',
           ),
         ),
       );
@@ -76,9 +76,9 @@ class ServersScreenV143 extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(appStringsProviderV143);
-    final currentLang = ref.watch(appLanguageProviderV143);
-    final autoTranslate = ref.watch(autoTranslateOverviewProviderV143);
+    final s = ref.watch(appStringsProviderV144);
+    final currentLang = ref.watch(appLanguageProviderV144);
+    final autoTranslate = ref.watch(autoTranslateOverviewProviderV144);
     final serversAsync = ref.watch(serversProvider);
 
     return Scaffold(
@@ -263,7 +263,7 @@ class ServersScreenV143 extends ConsumerWidget {
                       ),
                       value: autoTranslate,
                       onChanged: (v) => ref
-                          .read(autoTranslateOverviewProviderV143.notifier)
+                          .read(autoTranslateOverviewProviderV144.notifier)
                           .setEnabled(v),
                     ),
                     const Divider(height: 1, indent: 56),
@@ -274,7 +274,7 @@ class ServersScreenV143 extends ConsumerWidget {
                       ),
                       title: Text(s.checkUpdateTitle),
                       subtitle: const Text(
-                        'Velox v${UpdateCheckerV143.currentVersionName} (${UpdateCheckerV143.currentVersionCode})',
+                        'Velox v${UpdateCheckerV144.currentVersionName} (${UpdateCheckerV144.currentVersionCode})',
                         style: TextStyle(
                           color: VeloxColors.mutedForeground,
                           fontSize: 12,
@@ -491,7 +491,7 @@ class _AddServerDialogV141State
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV143);
+    final s = ref.watch(appStringsProviderV144);
     return AlertDialog(
       title: Text(s.addServerDialogTitle),
       content: SizedBox(

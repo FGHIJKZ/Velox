@@ -7,11 +7,12 @@ import '../features/favorites/favorites_screen_v1_4_1.dart';
 import '../features/home/home_screen_v1_4_3.dart';
 import '../features/library/library_screen_v1_4_3.dart';
 import '../features/library/search_screen_v1_4_1.dart';
+import '../features/person/person_screen_v1_4_4.dart';
 import '../features/player/player_args.dart';
-import '../features/player/video_player_screen_v6.dart';
+import '../features/player/video_player_screen_v1_4_4.dart';
 import '../features/requests/requests_screen_v6.dart';
-import '../features/servers/servers_screen_v1_4_3.dart';
-import '../shared/widgets/adaptive_shell_v1_4_3.dart';
+import '../features/servers/servers_screen_v1_4_4.dart';
+import '../shared/widgets/adaptive_shell_v1_4_4.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -48,7 +49,7 @@ GoRouter createAppRouter() {
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return AdaptiveShellV143(navigationShell: navigationShell);
+          return AdaptiveShellV144(navigationShell: navigationShell);
         },
         branches: [
           StatefulShellBranch(
@@ -89,7 +90,7 @@ GoRouter createAppRouter() {
             routes: [
               GoRoute(
                 path: '/servers',
-                builder: (_, _) => const ServersScreenV143(),
+                builder: (_, _) => const ServersScreenV144(),
               ),
             ],
           ),
@@ -126,10 +127,22 @@ GoRouter createAppRouter() {
       ),
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
+        path: '/person/:id',
+        pageBuilder: (context, state) {
+          final id = state.pathParameters['id'] ?? '';
+          final name = state.extra is String ? state.extra as String : null;
+          return _zoomFadePage(
+            key: state.pageKey,
+            child: PersonScreenV144(personId: id, initialName: name),
+          );
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
         path: '/player',
         builder: (context, state) {
           final args = state.extra as PlayerArgs;
-          return VideoPlayerScreenV6(args: args);
+          return VideoPlayerScreenV144(args: args);
         },
       ),
     ],

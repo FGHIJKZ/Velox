@@ -384,6 +384,32 @@ class MediaServerApi {
     return deduplicateMediaItems(_parseItemsList(res.data));
   }
 
+  Future<MediaItem> getPersonDetail(String personId) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '$_apiBase/Users/${server.userId}/Items/$personId',
+      queryParameters: const {'Fields': 'Overview,PremiereDate,ProductionYear'},
+      options: _opts,
+    );
+    return MediaItem.fromJson(res.data ?? const {});
+  }
+
+  Future<List<MediaItem>> getPersonItems(String personId, {int limit = 80}) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '$_apiBase/Users/${server.userId}/Items',
+      queryParameters: {
+        'PersonIds': personId,
+        'Recursive': true,
+        'IncludeItemTypes': 'Movie,Series,Episode',
+        'SortBy': 'ProductionYear,CommunityRating,SortName',
+        'SortOrder': 'Descending',
+        'Limit': limit,
+        'Fields': _listFields,
+      },
+      options: _opts,
+    );
+    return deduplicateMediaItems(_parseItemsList(res.data));
+  }
+
   Future<MediaItem> getItemDetail(String itemId) async {
     final res = await _dio.get<Map<String, dynamic>>(
       '$_apiBase/Users/${server.userId}/Items/$itemId',

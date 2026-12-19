@@ -1,0 +1,1998 @@
+import 'dart:async';
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+
+import '../../app/theme_v7.dart';
+import '../../core/api/media_server_api_v1_4_4.dart';
+import '../../core/i18n/app_strings_v1_4_4.dart';
+import '../../core/models/download_task_v4.dart';
+import '../../core/models/media_item_v1_4_1.dart';
+import '../../core/providers.dart';
+import '../../shared/widgets/glass_components_v3.dart';
+import '../downloads/download_controller_v4.dart';
+import 'player_args.dart';
+
+enum SubtitleSizePreset {
+  small(22.0),
+  medium(28.0),
+  large(34.0);
+
+  const SubtitleSizePreset(this.fontSize);
+
+  final double fontSize;
+
+  String label(AppStrings s) {
+    switch (this) {
+      case SubtitleSizePreset.small:
+        return s.subSmall;
+      case SubtitleSizePreset.medium:
+        return s.subMedium;
+      case SubtitleSizePreset.large:
+        return s.subLarge;
+    }
+  }
+}
+
+enum AspectFitMode {
+  fit(BoxFit.contain),
+  fill(BoxFit.cover),
+  stretch(BoxFit.fill);
+
+  const AspectFitMode(this.boxFit);
+
+  final BoxFit boxFit;
+
+  AspectFitMode get next =>
+      AspectFitMode.values[(index + 1) % AspectFitMode.values.length];
+
+  String label(AppStrings s) {
+    switch (this) {
+      case AspectFitMode.fit:
+        return s.aspectFit;
+      case AspectFitMode.fill:
+        return s.aspectFill;
+      case AspectFitMode.stretch:
+        return s.aspectStretch;
+    }
+  }
+}
+
+class VideoPlayerScreenV144 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV144({super.key, required this.args});
+
+  final PlayerArgs args;
+
+  @override
+  ConsumerState<VideoPlayerScreenV144> createState() =>
+      _VideoPlayerScreenV144State();
+}
+
+class _VideoPlayerScreenV144State extends ConsumerState<VideoPlayerScreenV144> {
+  static const _speedSteps = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+
+  late final Player _player;
+  late final VideoController _videoController;
+
+  late PlayerArgs _currentArgs;
+  MediaServerApi? _api;
+  MediaSource? _activeSource;
+  String _playSessionId = '';
+  QualityPreset _quality = QualityPreset.autoDirect;
+  SubtitleSizePreset _subSize = SubtitleSizePreset.medium;
+  AspectFitMode _aspectMode = AspectFitMode.fit;
+  bool _inPipMode = false;
+  bool _isTranscoding = false;
+  bool _triedHlsFallback = false;
+
+  bool _loading = true;
+  String? _error;
+  bool _osdVisible = true;
+  bool _locked = false;
+  Timer? _osdTimer;
+  Timer? _progressTimer;
+  Timer? _clockTimer;
+  Timer? _sleepTimer;
+  int _sleepMinutesLeft = 0;
+
+  Duration _position = Duration.zero;
+  Duration _duration = Duration.zero;
+  bool _playing = false;
+  bool _buffering = false;
+  double _playbackRate = 1.0;
+  double _subDelaySec = 0.0;
+  bool _initialSeekDone = false;
+  Duration? _pendingSeek;
+
+  // Synchronous brightness/volume swipe state (no async drag jitter!)
+  double _brightness = 0.5;
+  double _volume = 0.5;
+  bool _draggingLeft = true;
+  bool _draggingHud = false;
+  double _hudValue = 0.5;
+  IconData _hudIcon = Icons.brightness_6_rounded;
+
+  String? _gestureFeedback;
+  Timer? _gestureTimer;
+
+  bool _showNextCountdown = false;
+  int _countdownSeconds = 10;
+  Timer? _countdownTimer;
+
+  final List<StreamSubscription<dynamic>> _subs = [];
+  final FocusNode _keyboardFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _currentArgs = widget.args;
+    _player = Player(
+      configuration: const PlayerConfiguration(
+        bufferSize: 32 * 1024 * 1024,
+      ),
+    );
+    _videoController = VideoController(_player);
+
+    _enterFullscreen();
+    _preloadBrightnessAndVolume();
+    _bindPlayerStreams();
+    _initPlayback();
+    _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  Future<void> _preloadBrightnessAndVolume() async {
+    final bridge = ref.read(platformBridgeProvider);
+    final b = await bridge.getBrightness();
+    final v = await bridge.getVolume();
+    if (mounted) {
+      _brightness = b.clamp(0.01, 1.0);
+      _volume = v.clamp(0.0, 1.0);
+    }
+  }
+
+  Future<void> _enterFullscreen() async {
+    await WakelockPlus.enable();
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    await SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+  }
+
+  Future<void> _exitFullscreen() async {
+    await WakelockPlus.disable();
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+  }
+
+  void _bindPlayerStreams() {
+    _subs.add(
+      ref.read(platformBridgeProvider).pipModeStream.listen((inPip) {
+        if (mounted) {
+          setState(() {
+            _inPipMode = inPip;
+            if (inPip) _osdVisible = false;
+          });
+        }
+      }),
+    );
+    _subs.add(_player.stream.position.listen((pos) {
+      if (mounted) setState(() => _position = pos);
+    }));
+    _subs.add(_player.stream.duration.listen((dur) {
+      if (!mounted) return;
+      setState(() => _duration = dur);
+      if (!_initialSeekDone && dur > Duration.zero && _pendingSeek != null) {
+        _initialSeekDone = true;
+        final target = _pendingSeek!;
+        _pendingSeek = null;
+        if (target > const Duration(seconds: 3) &&
+            target.inMilliseconds < (dur.inMilliseconds * 0.95)) {
+          _player.seek(target);
+        }
+      }
+    }));
+    _subs.add(_player.stream.playing.listen((p) {
+      if (mounted) setState(() => _playing = p);
+      _reportOnlineProgress();
+    }));
+    _subs.add(_player.stream.buffering.listen((b) {
+      if (mounted) setState(() => _buffering = b);
+    }));
+    _subs.add(_player.stream.completed.listen((done) {
+      if (done) {
+        if (_currentArgs.isOffline) _saveOfflineProgress(completed: true);
+        if (_hasNextEpisode) _startNextEpisodeCountdown();
+      }
+    }));
+    _subs.add(_player.stream.error.listen((err) {
+      if (err.isEmpty) return;
+      if (!_currentArgs.isOffline && !_isTranscoding && !_triedHlsFallback) {
+        _triedHlsFallback = true;
+        _fallbackToHls();
+      } else if (mounted) {
+        setState(() => _error = 'Playback error: ${redactSecretsInText(err)}');
+      }
+    }));
+  }
+
+  Future<void> _configureMpvProperties() async {
+    final platform = _player.platform;
+    if (platform is NativePlayer) {
+      await platform.setProperty('hwdec', 'auto-safe');
+      await platform.setProperty('sub-ass', 'yes');
+      await platform.setProperty('sub-back-color', '0/0/0/0');
+      await platform.setProperty('sub-border-size', '2.2');
+      await platform.setProperty('sub-shadow-offset', '1.2');
+      await platform.setProperty('tls-verify', 'no');
+      await platform.setProperty('ytdl', 'no');
+      await platform.setProperty('network-timeout', '30');
+      await platform.setProperty('user-agent', 'Velox/1.4');
+    }
+  }
+
+  Future<void> _applySubDelay(double sec) async {
+    _subDelaySec = double.parse(sec.toStringAsFixed(1));
+    final platform = _player.platform;
+    if (platform is NativePlayer) {
+      await platform.setProperty('sub-delay', _subDelaySec.toStringAsFixed(1));
+    }
+    _flashGesture(
+      'Sub Delay ${_subDelaySec >= 0 ? '+' : ''}${_subDelaySec.toStringAsFixed(1)}s',
+    );
+  }
+
+  void _setSleepTimer(int minutes, AppStrings s) {
+    _sleepTimer?.cancel();
+    setState(() => _sleepMinutesLeft = minutes);
+    if (minutes <= 0) {
+      _flashGesture('${s.sleepTimer}: ${s.sleepOff}');
+      return;
+    }
+    _flashGesture('${s.sleepTimer}: ${s.sleepMinutes(minutes)}');
+    _sleepTimer = Timer(Duration(minutes: minutes), () {
+      if (mounted) {
+        _player.pause();
+        setState(() => _sleepMinutesLeft = 0);
+      }
+    });
+  }
+
+  Future<void> _initPlayback({Duration? resumeOverride}) async {
+    _cancelCountdown();
+    setState(() {
+      _loading = true;
+      _error = null;
+      _initialSeekDone = false;
+    });
+
+    try {
+      await _configureMpvProperties();
+      if (_currentArgs.isOffline) {
+        final task = _currentArgs.offlineTask!;
+        _pendingSeek = resumeOverride ??
+            (_currentArgs.startFromBeginning
+                ? null
+                : Duration(
+                    microseconds: (task.resumePositionTicks / 10).round(),
+                  ));
+        await _player.open(Media(task.localVideoPath));
+        _startProgressTimer();
+      } else {
+        final api = await ref.read(activeApiProvider.future);
+        if (api == null) throw Exception('No active server connected.');
+        _api = api;
+        await _openOnlineStream(
+          quality: _quality,
+          resumeOverride: resumeOverride,
+        );
+        _startProgressTimer();
+      }
+
+      if (mounted) {
+        setState(() => _loading = false);
+        _showOsd();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = redactSecretsInText(
+            e.toString().replaceFirst('Exception: ', ''),
+          );
+        });
+      }
+    }
+  }
+
+  Future<void> _openOnlineStream({
+    required QualityPreset quality,
+    Duration? resumeOverride,
+  }) async {
+    final api = _api!;
+    final item = _currentArgs.item!;
+
+    if (_playSessionId.isNotEmpty && _isTranscoding) {
+      await api.stopActiveEncodings(_playSessionId);
+    }
+
+    final info = await api.getPlaybackInfo(
+      item.id,
+      mediaSourceId: _currentArgs.mediaSourceId,
+      maxStreamingBitrate: quality.maxBitrate,
+    );
+
+    final source = info.mediaSources
+            .where((s) => s.id == _currentArgs.mediaSourceId)
+            .firstOrNull ??
+        info.mediaSources.firstOrNull ??
+        MediaSource(id: item.id, name: item.name);
+
+    _activeSource = source;
+    _playSessionId = info.playSessionId;
+    _quality = quality;
+
+    final canDirect = quality.isDirect &&
+        (source.supportsDirectStream ||
+            source.supportsDirectPlay ||
+            (source.directStreamUrl?.isNotEmpty ?? false));
+    String streamUrl;
+    if (canDirect) {
+      _isTranscoding = false;
+      streamUrl = api.buildDirectStreamUrl(
+        item.id,
+        source.id,
+        source: source,
+        playSessionId: _playSessionId,
+      );
+    } else if (source.transcodingUrl != null &&
+        source.transcodingUrl!.isNotEmpty) {
+      _isTranscoding = true;
+      streamUrl = api.buildTranscodingUrl(source.transcodingUrl!);
+    } else {
+      _isTranscoding = false;
+      streamUrl = api.buildDirectStreamUrl(
+        item.id,
+        source.id,
+        source: source,
+        playSessionId: _playSessionId,
+      );
+    }
+
+    _pendingSeek = resumeOverride ??
+        (_currentArgs.startFromBeginning ? null : item.resumePosition);
+
+    await _player.open(
+      Media(streamUrl, httpHeaders: const {'User-Agent': 'Velox/1.4'}),
+    );
+
+    await api.reportPlaybackStart(
+      itemId: item.id,
+      mediaSourceId: source.id,
+      playSessionId: _playSessionId,
+      positionTicks: (_pendingSeek?.inMicroseconds ?? 0) * 10,
+      isTranscoding: _isTranscoding,
+    );
+  }
+
+  Future<void> _fallbackToHls() async {
+    if (_api == null || _currentArgs.item == null) return;
+    final pos = _position;
+    try {
+      await _openOnlineStream(
+        quality: QualityPreset.p1080High,
+        resumeOverride: pos,
+      );
+      _flashGesture('HLS Transcoding');
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => _error = 'Direct Play & HLS failed: ${redactSecretsInText('$e')}',
+        );
+      }
+    }
+  }
+
+  Future<void> _switchQuality(QualityPreset preset) async {
+    if (_currentArgs.isOffline || _api == null) return;
+    final pos = _position;
+    setState(() => _loading = true);
+    try {
+      _initialSeekDone = false;
+      await _openOnlineStream(quality: preset, resumeOverride: pos);
+      if (mounted) {
+        setState(() => _loading = false);
+        _flashGesture(preset.label);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'Failed to switch quality: ${redactSecretsInText('$e')}';
+        });
+      }
+    }
+  }
+
+  void _startProgressTimer() {
+    _progressTimer?.cancel();
+    final interval = _currentArgs.isOffline
+        ? const Duration(seconds: 10)
+        : const Duration(seconds: 15);
+    _progressTimer = Timer.periodic(interval, (_) {
+      if (_currentArgs.isOffline) {
+        _saveOfflineProgress();
+      } else {
+        _reportOnlineProgress();
+      }
+    });
+  }
+
+  void _reportOnlineProgress() {
+    if (_currentArgs.isOffline || _api == null || _activeSource == null) return;
+    final item = _currentArgs.item!;
+    _api!.reportPlaybackProgress(
+      itemId: item.id,
+      mediaSourceId: _activeSource!.id,
+      playSessionId: _playSessionId,
+      positionTicks: _position.inMicroseconds * 10,
+      isPaused: !_playing,
+      isTranscoding: _isTranscoding,
+    );
+  }
+
+  void _saveOfflineProgress({bool completed = false}) {
+    final task = _currentArgs.offlineTask;
+    if (task == null) return;
+    final isNearEnd = completed ||
+        (_duration > Duration.zero &&
+            _position.inMilliseconds >= (_duration.inMilliseconds * 0.90));
+    ref.read(downloadControllerProviderV4.notifier).updateOfflineResume(
+          task.id,
+          _position.inMicroseconds * 10,
+          completed: isNearEnd,
+        );
+  }
+
+  List<MediaChapter> get _chapters =>
+      _currentArgs.isOffline ? const [] : (_currentArgs.item?.chapters ?? const []);
+
+  ({Duration start, Duration end})? get _activeIntroWindow {
+    if (_currentArgs.isOffline) return null;
+    final win = _currentArgs.item?.introSkipWindow;
+    if (win == null) return null;
+    if (_position >= win.start && _position < win.end) return win;
+    return null;
+  }
+
+  bool get _inCreditsWindow {
+    if (_currentArgs.isOffline) return false;
+    final creditsStart = _currentArgs.item?.creditsSkipStart;
+    if (creditsStart == null) return false;
+    if (_duration <= Duration.zero) return false;
+    return _position >= creditsStart &&
+        _position < _duration - const Duration(seconds: 3);
+  }
+
+  void _skipCredits(AppStrings s) {
+    if (_hasNextEpisode) {
+      _flashGesture(s.skippedCredits);
+      _playNextEpisode();
+    } else if (_duration > const Duration(seconds: 2)) {
+      _player.seek(_duration - const Duration(seconds: 1));
+      _flashGesture(s.skippedCredits);
+    }
+  }
+
+  MediaItem? get _prevOnlineEpisode {
+    final cur = _currentArgs.item;
+    if (cur == null || _currentArgs.episodeQueue.isEmpty) return null;
+    final idx = _currentArgs.episodeQueue.indexWhere((e) => e.id == cur.id);
+    if (idx <= 0) return null;
+    return _currentArgs.episodeQueue[idx - 1];
+  }
+
+  MediaItem? get _nextOnlineEpisode {
+    final cur = _currentArgs.item;
+    if (cur == null || _currentArgs.episodeQueue.isEmpty) return null;
+    final idx = _currentArgs.episodeQueue.indexWhere((e) => e.id == cur.id);
+    if (idx < 0 || idx + 1 >= _currentArgs.episodeQueue.length) return null;
+    return _currentArgs.episodeQueue[idx + 1];
+  }
+
+  DownloadTask? get _prevOfflineEpisode {
+    final cur = _currentArgs.offlineTask;
+    if (cur == null || _currentArgs.offlineQueue.isEmpty) return null;
+    final idx = _currentArgs.offlineQueue.indexWhere((t) => t.id == cur.id);
+    if (idx <= 0) return null;
+    return _currentArgs.offlineQueue[idx - 1];
+  }
+
+  DownloadTask? get _nextOfflineEpisode {
+    final cur = _currentArgs.offlineTask;
+    if (cur == null || _currentArgs.offlineQueue.isEmpty) return null;
+    final idx = _currentArgs.offlineQueue.indexWhere((t) => t.id == cur.id);
+    if (idx < 0 || idx + 1 >= _currentArgs.offlineQueue.length) return null;
+    return _currentArgs.offlineQueue[idx + 1];
+  }
+
+  bool get _hasPrevEpisode =>
+      _prevOnlineEpisode != null || _prevOfflineEpisode != null;
+
+  bool get _hasNextEpisode =>
+      _nextOnlineEpisode != null || _nextOfflineEpisode != null;
+
+  Future<void> _playPrevEpisode() async {
+    _cancelCountdown();
+    if (_currentArgs.isOffline) {
+      final prev = _prevOfflineEpisode;
+      if (prev == null) return;
+      _saveOfflineProgress();
+      _currentArgs = PlayerArgs.offline(
+        task: prev,
+        offlineQueue: _currentArgs.offlineQueue,
+        startFromBeginning: true,
+      );
+      await _initPlayback();
+    } else {
+      final prev = _prevOnlineEpisode;
+      if (prev == null) return;
+      await _stopOnlineSession();
+      _currentArgs = PlayerArgs.online(
+        item: prev,
+        episodeQueue: _currentArgs.episodeQueue,
+        startFromBeginning: true,
+      );
+      _triedHlsFallback = false;
+      await _initPlayback();
+    }
+  }
+
+  void _startNextEpisodeCountdown() {
+    if (!mounted) return;
+    _countdownTimer?.cancel();
+    setState(() {
+      _showNextCountdown = true;
+      _countdownSeconds = 10;
+    });
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_countdownSeconds <= 1) {
+        t.cancel();
+        _playNextEpisode();
+      } else {
+        setState(() => _countdownSeconds--);
+      }
+    });
+  }
+
+  void _cancelCountdown() {
+    _countdownTimer?.cancel();
+    if (_showNextCountdown && mounted) {
+      setState(() => _showNextCountdown = false);
+    }
+  }
+
+  Future<void> _playNextEpisode() async {
+    _cancelCountdown();
+    if (_currentArgs.isOffline) {
+      final next = _nextOfflineEpisode;
+      if (next == null) return;
+      _saveOfflineProgress(completed: true);
+      _currentArgs = PlayerArgs.offline(
+        task: next,
+        offlineQueue: _currentArgs.offlineQueue,
+        startFromBeginning: true,
+      );
+      await _initPlayback();
+    } else {
+      final next = _nextOnlineEpisode;
+      if (next == null) return;
+      await _stopOnlineSession();
+      _currentArgs = PlayerArgs.online(
+        item: next,
+        episodeQueue: _currentArgs.episodeQueue,
+        startFromBeginning: true,
+      );
+      _triedHlsFallback = false;
+      await _initPlayback();
+    }
+  }
+
+  Future<void> _stopOnlineSession() async {
+    if (_currentArgs.isOffline || _api == null || _activeSource == null) return;
+    final item = _currentArgs.item!;
+    try {
+      await _api!.reportPlaybackStopped(
+        itemId: item.id,
+        mediaSourceId: _activeSource!.id,
+        playSessionId: _playSessionId,
+        positionTicks: _position.inMicroseconds * 10,
+      );
+    } catch (_) {}
+    if (_isTranscoding && _playSessionId.isNotEmpty) {
+      await _api!.stopActiveEncodings(_playSessionId);
+    }
+  }
+
+  void _showOsd() {
+    if (_inPipMode) return;
+    _osdTimer?.cancel();
+    if (!_osdVisible && mounted) setState(() => _osdVisible = true);
+    _osdTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted && _playing && !_locked) {
+        setState(() => _osdVisible = false);
+      }
+    });
+  }
+
+  void _toggleOsd() {
+    if (_inPipMode) return;
+    if (_osdVisible) {
+      _osdTimer?.cancel();
+      setState(() => _osdVisible = false);
+    } else {
+      _showOsd();
+    }
+  }
+
+  void _stepSpeed(int delta) {
+    final curIdx = _speedSteps.indexOf(_playbackRate);
+    final nextIdx =
+        ((curIdx < 0 ? 2 : curIdx) + delta).clamp(0, _speedSteps.length - 1);
+    final nextRate = _speedSteps[nextIdx];
+    _player.setRate(nextRate);
+    setState(() => _playbackRate = nextRate);
+    _flashGesture('${nextRate}x');
+    _showOsd();
+  }
+
+  void _flashGesture(String text) {
+    _gestureTimer?.cancel();
+    if (mounted) setState(() => _gestureFeedback = text);
+    _gestureTimer = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _gestureFeedback = null);
+    });
+  }
+
+  void _seekRelative(int seconds) {
+    final targetMs = (_position.inMilliseconds + seconds * 1000).clamp(
+      0,
+      _duration.inMilliseconds > 0 ? _duration.inMilliseconds : 1 << 30,
+    );
+    _player.seek(Duration(milliseconds: targetMs));
+    _flashGesture(seconds > 0 ? '+${seconds}s' : '${seconds}s');
+    _showOsd();
+  }
+
+  void _onVerticalDragStart(DragStartDetails details) {
+    if (_locked || _inPipMode) return;
+    final width = MediaQuery.sizeOf(context).width;
+    _draggingLeft = details.localPosition.dx < width / 2;
+    setState(() {
+      _draggingHud = true;
+      _hudValue = _draggingLeft ? _brightness : _volume;
+      _hudIcon = _draggingLeft
+          ? Icons.brightness_6_rounded
+          : (_volume <= 0.01
+              ? Icons.volume_off_rounded
+              : Icons.volume_up_rounded);
+    });
+  }
+
+  void _onVerticalDragUpdate(DragUpdateDetails details) {
+    if (_locked || _inPipMode) return;
+    final bridge = ref.read(platformBridgeProvider);
+    final delta = -details.delta.dy / 220.0;
+    if (_draggingLeft) {
+      _brightness = (_brightness + delta).clamp(0.01, 1.0);
+      unawaited(bridge.setBrightness(_brightness));
+      setState(() {
+        _draggingHud = true;
+        _hudValue = _brightness;
+        _hudIcon = Icons.brightness_6_rounded;
+      });
+    } else {
+      _volume = (_volume + delta).clamp(0.0, 1.0);
+      unawaited(bridge.setVolume(_volume));
+      setState(() {
+        _draggingHud = true;
+        _hudValue = _volume;
+        _hudIcon = _volume <= 0.01
+            ? Icons.volume_off_rounded
+            : Icons.volume_up_rounded;
+      });
+    }
+  }
+
+  void _onVerticalDragEnd(DragEndDetails _) {
+    if (_draggingHud && mounted) {
+      setState(() => _draggingHud = false);
+    }
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+
+    if (key == LogicalKeyboardKey.escape ||
+        key == LogicalKeyboardKey.goBack) {
+      if (_showNextCountdown) {
+        _cancelCountdown();
+        return KeyEventResult.handled;
+      }
+      if (_osdVisible) {
+        setState(() => _osdVisible = false);
+        return KeyEventResult.handled;
+      }
+      Navigator.of(context).maybePop();
+      return KeyEventResult.handled;
+    }
+
+    if (_locked) return KeyEventResult.handled;
+
+    if (key == LogicalKeyboardKey.select ||
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.space ||
+        key == LogicalKeyboardKey.mediaPlayPause) {
+      _player.playOrPause();
+      _showOsd();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.mediaRewind) {
+      _seekRelative(-10);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowRight ||
+        key == LogicalKeyboardKey.mediaFastForward) {
+      _seekRelative(10);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.arrowDown) {
+      _showOsd();
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _showMediaInfoDialog(AppStrings s) {
+    final src = _activeSource;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.mediaInfo),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(_episodeSubtitle.isNotEmpty ? _episodeSubtitle : _titleText),
+            const SizedBox(height: 8),
+            Text(
+              _currentArgs.isOffline
+                  ? s.offlineDirectPlay
+                  : (_isTranscoding
+                      ? 'HLS • ${_quality.label}'
+                      : 'Direct Play • libmpv'),
+              style: const TextStyle(color: VeloxColors.indigoGlow),
+            ),
+            if (src != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                '${src.resolutionLabel}${src.sizeLabel.isNotEmpty ? ' • ${src.sizeLabel}' : ''}',
+                style: const TextStyle(color: VeloxColors.mutedForeground),
+              ),
+              Text(
+                '${src.audioStreams.length} ${s.audio} • ${src.subtitleStreams.length} ${s.subtitles}',
+                style: const TextStyle(color: VeloxColors.mutedForeground),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.close),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showSubDelayDialog(AppStrings s) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: Text(s.subtitleDelay),
+          content: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.remove_circle_outline_rounded),
+                onPressed: () {
+                  _applySubDelay(_subDelaySec - 0.5);
+                  setDlg(() {});
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  '${_subDelaySec >= 0 ? '+' : ''}${_subDelaySec.toStringAsFixed(1)}s',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.add_circle_outline_rounded),
+                onPressed: () {
+                  _applySubDelay(_subDelaySec + 0.5);
+                  setDlg(() {});
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                _applySubDelay(0.0);
+                setDlg(() {});
+              },
+              child: const Text('Reset'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(s.close),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openChaptersSheet(AppStrings s) {
+    final chapters = _chapters;
+    if (chapters.isEmpty) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: VeloxColors.surface,
+      builder: (ctx) => ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        children: [
+          ListTile(
+            title: Text(
+              s.chapters,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          for (final ch in chapters)
+            ListTile(
+              leading: const Icon(
+                Icons.bookmark_outline_rounded,
+                color: VeloxColors.accent,
+              ),
+              title: Text(ch.name),
+              trailing: Text(
+                _fmt(ch.startPosition),
+                style: const TextStyle(color: VeloxColors.mutedForeground),
+              ),
+              onTap: () {
+                _player.seek(ch.startPosition);
+                Navigator.pop(ctx);
+                _flashGesture(ch.name);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _openQualitySheet(AppStrings s) {
+    if (_currentArgs.isOffline) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: VeloxColors.surface,
+      builder: (ctx) => ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        children: [
+          ListTile(
+            title: Text(
+              s.quality,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          for (final preset in QualityPreset.values)
+            ListTile(
+              leading: Icon(
+                preset == _quality
+                    ? Icons.check_circle_rounded
+                    : Icons.high_quality_outlined,
+                color: preset == _quality
+                    ? VeloxColors.accent
+                    : VeloxColors.mutedForeground,
+              ),
+              title: Text(preset.label),
+              onTap: () {
+                Navigator.pop(ctx);
+                if (preset != _quality) _switchQuality(preset);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _osdTimer?.cancel();
+    _progressTimer?.cancel();
+    _clockTimer?.cancel();
+    _sleepTimer?.cancel();
+    _gestureTimer?.cancel();
+    _countdownTimer?.cancel();
+    for (final sub in _subs) {
+      sub.cancel();
+    }
+    if (_currentArgs.isOffline) {
+      _saveOfflineProgress();
+    } else {
+      unawaited(_stopOnlineSession());
+    }
+    _keyboardFocus.dispose();
+    _player.dispose();
+    unawaited(_exitFullscreen());
+    super.dispose();
+  }
+
+  String get _titleText {
+    if (_currentArgs.isOffline) {
+      return _currentArgs.offlineTask!.displayLabel;
+    }
+    final item = _currentArgs.item!;
+    return item.isEpisode && item.seriesName != null
+        ? item.seriesName!
+        : item.name;
+  }
+
+  String get _episodeSubtitle {
+    if (_currentArgs.isOffline) return '';
+    final item = _currentArgs.item!;
+    if (item.isEpisode) {
+      final code = item.episodeCode;
+      return code.isNotEmpty ? '$code : ${item.name}' : item.name;
+    }
+    return '';
+  }
+
+  String get _clockText {
+    final now = DateTime.now();
+    return '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+  }
+
+  String _fmt(Duration d) {
+    final totalSec = d.inSeconds.clamp(0, 1 << 30);
+    final h = totalSec ~/ 3600;
+    final m = (totalSec % 3600) ~/ 60;
+    final s = totalSec % 60;
+    final mm = m.toString().padLeft(2, '0');
+    final ss = s.toString().padLeft(2, '0');
+    return h > 0 ? '$h:$mm:$ss' : '$mm:$ss';
+  }
+
+  Widget _buildAudioPopup(AppStrings s) {
+    final tracks = _player.state.tracks.audio
+        .where((t) => t.id != 'auto' && t.id != 'no')
+        .toList();
+    final current = _player.state.track.audio;
+
+    return PopupMenuButton<AudioTrack>(
+      tooltip: s.audio,
+      offset: const Offset(0, -180),
+      color: VeloxColors.surface.withValues(alpha: 0.96),
+      onSelected: (track) {
+        _player.setAudioTrack(track);
+        _showOsd();
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem<AudioTrack>(
+          value: AudioTrack.no(),
+          child: Row(
+            children: [
+              Icon(
+                current.id == 'no' ? Icons.check_rounded : Icons.volume_off,
+                size: 16,
+                color: current.id == 'no'
+                    ? VeloxColors.accent
+                    : VeloxColors.mutedForeground,
+              ),
+              const SizedBox(width: 8),
+              Text(s.sleepOff),
+            ],
+          ),
+        ),
+        for (final t in tracks)
+          PopupMenuItem<AudioTrack>(
+            value: t,
+            child: Row(
+              children: [
+                Icon(
+                  t.id == current.id
+                      ? Icons.check_rounded
+                      : Icons.audiotrack_rounded,
+                  size: 16,
+                  color: t.id == current.id
+                      ? VeloxColors.accent
+                      : VeloxColors.mutedForeground,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    [
+                      if (t.title != null && t.title!.isNotEmpty) t.title!,
+                      if (t.language != null && t.language!.isNotEmpty)
+                        t.language!.toUpperCase(),
+                      if (t.codec != null && t.codec!.isNotEmpty)
+                        '(${t.codec!.toLowerCase()})',
+                    ].join(' ').ifEmpty('Audio #${t.id}'),
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+      child: const _PlayerCircleBtn(icon: Icons.music_note_rounded),
+    );
+  }
+
+  Widget _buildSubtitlePopup(AppStrings s) {
+    final embedded = _player.state.tracks.subtitle
+        .where((t) => t.id != 'auto' && t.id != 'no')
+        .toList();
+    final current = _player.state.track.subtitle;
+    final externalOnline = _currentArgs.isOffline
+        ? const <MediaStream>[]
+        : (_activeSource?.externalSubtitles ?? const <MediaStream>[]);
+    final externalOffline = _currentArgs.isOffline
+        ? (_currentArgs.offlineTask?.subtitles ?? const <DownloadedSubtitle>[])
+        : const <DownloadedSubtitle>[];
+
+    return PopupMenuButton<Object>(
+      tooltip: s.subtitles,
+      offset: const Offset(0, -220),
+      color: VeloxColors.surface.withValues(alpha: 0.96),
+      onSelected: (choice) {
+        if (choice is SubtitleTrack) {
+          _player.setSubtitleTrack(choice);
+        } else if (choice is MediaStream && _api != null) {
+          final url = _api!.buildExternalSubtitleUrl(
+            _currentArgs.item!.id,
+            _activeSource!.id,
+            choice,
+          );
+          _player.setSubtitleTrack(
+            SubtitleTrack.uri(
+              url,
+              title: choice.label,
+              language: choice.language,
+            ),
+          );
+        } else if (choice is DownloadedSubtitle) {
+          _player.setSubtitleTrack(
+            SubtitleTrack.uri(
+              choice.localPath,
+              title: choice.title,
+              language: choice.language,
+            ),
+          );
+        }
+        _showOsd();
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem<Object>(
+          value: SubtitleTrack.no(),
+          child: Row(
+            children: [
+              Icon(
+                current.id == 'no'
+                    ? Icons.check_rounded
+                    : Icons.subtitles_off_outlined,
+                size: 16,
+                color: current.id == 'no'
+                    ? VeloxColors.accent
+                    : VeloxColors.mutedForeground,
+              ),
+              const SizedBox(width: 8),
+              Text(s.subOff),
+            ],
+          ),
+        ),
+        for (final t in embedded)
+          PopupMenuItem<Object>(
+            value: t,
+            child: Row(
+              children: [
+                Icon(
+                  t.id == current.id
+                      ? Icons.check_rounded
+                      : Icons.subtitles_rounded,
+                  size: 16,
+                  color: t.id == current.id
+                      ? VeloxColors.accent
+                      : VeloxColors.mutedForeground,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    [
+                      if (t.title != null && t.title!.isNotEmpty) t.title!,
+                      if (t.language != null && t.language!.isNotEmpty)
+                        t.language!.toUpperCase(),
+                      if (t.codec != null && t.codec!.isNotEmpty)
+                        '(${t.codec!.toLowerCase()})',
+                    ].join(' ').ifEmpty('Subtitle #${t.id}'),
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        for (final ext in externalOnline)
+          PopupMenuItem<Object>(
+            value: ext,
+            child: Text('${ext.label} (EXT)', style: const TextStyle(fontSize: 13)),
+          ),
+        for (final ext in externalOffline)
+          PopupMenuItem<Object>(
+            value: ext,
+            child:
+                Text('${ext.title} (Offline)', style: const TextStyle(fontSize: 13)),
+          ),
+      ],
+      child: const _PlayerCircleBtn(icon: Icons.subtitles_outlined),
+    );
+  }
+
+  Widget _buildMorePopup(AppStrings s) {
+    return PopupMenuButton<String>(
+      tooltip: s.moreLabel,
+      offset: const Offset(0, 44),
+      color: VeloxColors.surface.withValues(alpha: 0.96),
+      onSelected: (action) {
+        if (action == 'sleep') {
+          showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text(s.sleepTimer),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final m in [0, 15, 30, 45, 60])
+                    ListTile(
+                      title: Text(m == 0 ? s.sleepOff : s.sleepMinutes(m)),
+                      trailing: _sleepMinutesLeft == m
+                          ? const Icon(Icons.check_rounded,
+                              color: VeloxColors.accent)
+                          : null,
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _setSleepTimer(m, s);
+                      },
+                    ),
+                ],
+              ),
+            ),
+          );
+        } else if (action == 'info') {
+          _showMediaInfoDialog(s);
+        } else if (action == 'aspect') {
+          setState(() => _aspectMode = _aspectMode.next);
+          _flashGesture(_aspectMode.label(s));
+        } else if (action == 'sub_size') {
+          final next = SubtitleSizePreset
+              .values[(_subSize.index + 1) % SubtitleSizePreset.values.length];
+          setState(() => _subSize = next);
+          _flashGesture(next.label(s));
+        } else if (action == 'sub_delay') {
+          _showSubDelayDialog(s);
+        } else if (action == 'quality') {
+          _openQualitySheet(s);
+        } else if (action == 'chapters') {
+          _openChaptersSheet(s);
+        }
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: 'sleep',
+          child: Row(
+            children: [
+              const Icon(Icons.bedtime_outlined, size: 18),
+              const SizedBox(width: 10),
+              Text(_sleepMinutesLeft > 0
+                  ? '${s.sleepTimer} (${_sleepMinutesLeft}m)'
+                  : s.sleepTimer),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'info',
+          child: Row(
+            children: [
+              const Icon(Icons.info_outline_rounded, size: 18),
+              const SizedBox(width: 10),
+              Text(s.mediaInfo),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'aspect',
+          child: Row(
+            children: [
+              const Icon(Icons.aspect_ratio_rounded, size: 18),
+              const SizedBox(width: 10),
+              Text('${s.videoAspect}: ${_aspectMode.label(s)}'),
+            ],
+          ),
+        ),
+        if (!_currentArgs.isOffline)
+          PopupMenuItem(
+            value: 'quality',
+            child: Row(
+              children: [
+                const Icon(Icons.high_quality_outlined, size: 18),
+                const SizedBox(width: 10),
+                Text('${s.quality}: ${_quality.isDirect ? 'Direct' : _quality.label.split(' ').first}'),
+              ],
+            ),
+          ),
+        if (_chapters.isNotEmpty)
+          PopupMenuItem(
+            value: 'chapters',
+            child: Row(
+              children: [
+                const Icon(Icons.bookmarks_outlined, size: 18),
+                const SizedBox(width: 10),
+                Text(s.chapters),
+              ],
+            ),
+          ),
+        PopupMenuItem(
+          value: 'sub_size',
+          child: Row(
+            children: [
+              const Icon(Icons.format_size_rounded, size: 18),
+              const SizedBox(width: 10),
+              Text('${s.subtitleScale}: ${_subSize.label(s)}'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'sub_delay',
+          child: Row(
+            children: [
+              const Icon(Icons.timer_outlined, size: 18),
+              const SizedBox(width: 10),
+              Text('${s.subtitleDelay} (${_subDelaySec.toStringAsFixed(1)}s)'),
+            ],
+          ),
+        ),
+      ],
+      child: const _PlayerCircleBtn(icon: Icons.more_horiz_rounded),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProviderV144);
+    final bridge = ref.read(platformBridgeProvider);
+    final durationMs =
+        _duration.inMilliseconds > 0 ? _duration.inMilliseconds.toDouble() : 1.0;
+    final posMs = _position.inMilliseconds.toDouble().clamp(0.0, durationMs);
+    final introWin = _activeIntroWindow;
+    final inCredits = _inCreditsWindow;
+
+    final item = _currentArgs.item;
+    final logoUrl = (item != null &&
+            !_currentArgs.isOffline &&
+            _api != null &&
+            item.logoImageTag != null)
+        ? _api!.buildImageUrl(
+            item.id,
+            type: 'Logo',
+            tag: item.logoImageTag,
+            maxWidth: 420,
+          )
+        : null;
+
+    final subtitleConfig = SubtitleViewConfiguration(
+      style: TextStyle(
+        height: 1.35,
+        fontSize: _inPipMode ? 14.0 : _subSize.fontSize,
+        letterSpacing: 0.15,
+        color: Colors.white,
+        fontWeight: FontWeight.w500,
+        backgroundColor: Colors.transparent,
+        shadows: const [
+          Shadow(
+            offset: Offset(0, 1.5),
+            blurRadius: 4.0,
+            color: Color(0xF0000000),
+          ),
+          Shadow(
+            offset: Offset(0, 0),
+            blurRadius: 8.0,
+            color: Color(0xCC000000),
+          ),
+          Shadow(
+            offset: Offset(1, 1),
+            blurRadius: 2.0,
+            color: Color(0xFF000000),
+          ),
+        ],
+      ),
+      textAlign: TextAlign.center,
+      padding: EdgeInsets.fromLTRB(28, 0, 28, _inPipMode ? 8 : 22),
+    );
+
+    return Focus(
+      focusNode: _keyboardFocus,
+      autofocus: true,
+      onKeyEvent: _handleKeyEvent,
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Video surface
+            Center(
+              child: Video(
+                controller: _videoController,
+                fit: _aspectMode.boxFit,
+                controls: NoVideoControls,
+                subtitleViewConfiguration: subtitleConfig,
+              ),
+            ),
+
+            // Full-screen gesture layer (ALWAYS active for tap-to-toggle, double-tap seek, left brightness, right volume)
+            if (!_inPipMode)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: _toggleOsd,
+                  onDoubleTapDown: (details) {
+                    if (_locked) return;
+                    final width = MediaQuery.sizeOf(context).width;
+                    if (details.localPosition.dx < width / 2) {
+                      _seekRelative(-10);
+                    } else {
+                      _seekRelative(10);
+                    }
+                  },
+                  onVerticalDragStart: _onVerticalDragStart,
+                  onVerticalDragUpdate: _onVerticalDragUpdate,
+                  onVerticalDragEnd: _onVerticalDragEnd,
+                ),
+              ),
+
+            if (_loading || _buffering)
+              const IgnorePointer(
+                child: Center(
+                  child: CircularProgressIndicator(color: VeloxColors.accent),
+                ),
+              ),
+
+            // Yamby-style OSD overlay (IgnorePointer on background gradient so taps pass cleanly to gesture layer!)
+            if (!_inPipMode && _error == null)
+              IgnorePointer(
+                ignoring: !_osdVisible,
+                child: AnimatedOpacity(
+                  opacity: _osdVisible ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 190),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Non-blocking dark gradient scrim (lets taps/drags hit GestureDetector underneath!)
+                      const IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              stops: [0.0, 0.28, 0.72, 1.0],
+                              colors: [
+                                Color(0xB8000000),
+                                Colors.transparent,
+                                Colors.transparent,
+                                Color(0xCC000000),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      SafeArea(
+                        child: _locked
+                            ? Align(
+                                alignment: Alignment.centerLeft,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(20),
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      setState(() => _locked = false);
+                                      _showOsd();
+                                    },
+                                    child: const _PlayerCircleBtn(
+                                      icon: Icons.lock_rounded,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : Stack(
+                                children: [
+                                  // TOP BAR: Back + Logo/Title (left) | PiP, Aspect, More + Clock (right)
+                                  Positioned(
+                                    top: 8,
+                                    left: 16,
+                                    right: 16,
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        GestureDetector(
+                                          onTap: () =>
+                                              Navigator.of(context).maybePop(),
+                                          child: const _PlayerCircleBtn(
+                                            icon: Icons.arrow_back_rounded,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: logoUrl != null
+                                              ? Align(
+                                                  alignment: Alignment.topLeft,
+                                                  child: ConstrainedBox(
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                      maxHeight: 42,
+                                                      maxWidth: 200,
+                                                    ),
+                                                    child: CachedNetworkImage(
+                                                      imageUrl: logoUrl,
+                                                      httpHeaders:
+                                                          _api!.authHeaders,
+                                                      fit: BoxFit.contain,
+                                                      alignment:
+                                                          Alignment.centerLeft,
+                                                      errorWidget: (_, _, _) =>
+                                                          _OsdTitleText(
+                                                              _titleText),
+                                                    ),
+                                                  ),
+                                                )
+                                              : Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                    top: 8,
+                                                  ),
+                                                  child:
+                                                      _OsdTitleText(_titleText),
+                                                ),
+                                        ),
+                                        Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.end,
+                                          children: [
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                GestureDetector(
+                                                  onTap: () async {
+                                                    final ok =
+                                                        await bridge.enterPip();
+                                                    if (!ok &&
+                                                        context.mounted) {
+                                                      _flashGesture(
+                                                          s.pipUnsupported);
+                                                    }
+                                                  },
+                                                  child: const _PlayerCircleBtn(
+                                                    icon: Icons
+                                                        .picture_in_picture_alt_rounded,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                GestureDetector(
+                                                  onTap: () {
+                                                    setState(() => _aspectMode =
+                                                        _aspectMode.next);
+                                                    _flashGesture(
+                                                        _aspectMode.label(s));
+                                                    _showOsd();
+                                                  },
+                                                  child: const _PlayerCircleBtn(
+                                                    icon: Icons
+                                                        .fit_screen_rounded,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                _buildMorePopup(s),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 5),
+                                            Text(
+                                              _clockText,
+                                              style: TextStyle(
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.8),
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+
+                                  // LEFT EDGE: Lock button
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(left: 16),
+                                      child: GestureDetector(
+                                        onTap: () =>
+                                            setState(() => _locked = true),
+                                        child: const _PlayerCircleBtn(
+                                          icon: Icons.lock_open_rounded,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+
+                                  // RIGHT EDGE: Speed control (- 1.0x +)
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(right: 16),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          GestureDetector(
+                                            onTap: () => _stepSpeed(-1),
+                                            child: const _PlayerCircleBtn(
+                                              icon: Icons.remove_rounded,
+                                              size: 34,
+                                            ),
+                                          ),
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 6,
+                                            ),
+                                            child: Text(
+                                              '${_playbackRate}x',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                          GestureDetector(
+                                            onTap: () => _stepSpeed(1),
+                                            child: const _PlayerCircleBtn(
+                                              icon: Icons.add_rounded,
+                                              size: 34,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+
+                                  // CENTER: -10s | Play/Pause | +10s
+                                  Center(
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        GestureDetector(
+                                          onTap: () => _seekRelative(-10),
+                                          child: const _PlayerCircleBtn(
+                                            icon: Icons.fast_rewind_rounded,
+                                            size: 48,
+                                            iconSize: 26,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 24),
+                                        GestureDetector(
+                                          onTap: () {
+                                            _player.playOrPause();
+                                            _showOsd();
+                                          },
+                                          child: Container(
+                                            width: 62,
+                                            height: 62,
+                                            decoration: BoxDecoration(
+                                              color: Colors.black
+                                                  .withValues(alpha: 0.45),
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.22),
+                                              ),
+                                            ),
+                                            child: Icon(
+                                              _playing
+                                                  ? Icons.pause_rounded
+                                                  : Icons.play_arrow_rounded,
+                                              color: Colors.white,
+                                              size: 36,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 24),
+                                        GestureDetector(
+                                          onTap: () => _seekRelative(10),
+                                          child: const _PlayerCircleBtn(
+                                            icon: Icons.fast_forward_rounded,
+                                            size: 48,
+                                            iconSize: 26,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+
+                                  // BOTTOM BAR: Prev/Next + Episode + Seekbar + Audio/Sub Floating Popups
+                                  Positioned(
+                                    left: 16,
+                                    right: 16,
+                                    bottom: 10,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        if (_hasPrevEpisode ||
+                                            _hasNextEpisode ||
+                                            _episodeSubtitle.isNotEmpty)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              bottom: 4,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                if (_hasPrevEpisode)
+                                                  GestureDetector(
+                                                    onTap: _playPrevEpisode,
+                                                    child: const Padding(
+                                                      padding: EdgeInsets.only(
+                                                        right: 8,
+                                                      ),
+                                                      child: _PlayerCircleBtn(
+                                                        icon: Icons
+                                                            .skip_previous_rounded,
+                                                        size: 32,
+                                                        iconSize: 18,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                if (_hasNextEpisode)
+                                                  GestureDetector(
+                                                    onTap: _playNextEpisode,
+                                                    child: const Padding(
+                                                      padding: EdgeInsets.only(
+                                                        right: 10,
+                                                      ),
+                                                      child: _PlayerCircleBtn(
+                                                        icon: Icons
+                                                            .skip_next_rounded,
+                                                        size: 32,
+                                                        iconSize: 18,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                if (_episodeSubtitle.isNotEmpty)
+                                                  Expanded(
+                                                    child: Text(
+                                                      _episodeSubtitle,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontSize: 13.5,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                        Row(
+                                          children: [
+                                            Text(
+                                              '${_fmt(_position)} / ${_fmt(_duration)}',
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                            Expanded(
+                                              child: Slider(
+                                                value: posMs,
+                                                max: durationMs,
+                                                activeColor: VeloxColors.accent,
+                                                inactiveColor: Colors.white24,
+                                                onChanged: (v) {
+                                                  _player.seek(
+                                                    Duration(
+                                                      milliseconds: v.round(),
+                                                    ),
+                                                  );
+                                                  _showOsd();
+                                                },
+                                              ),
+                                            ),
+                                            _buildAudioPopup(s),
+                                            const SizedBox(width: 8),
+                                            _buildSubtitlePopup(s),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+            // Glass HUD indicator for Brightness / Volume swipe
+            if (_draggingHud && !_inPipMode)
+              IgnorePointer(
+                child: Center(
+                  child: GlassBox(
+                    borderRadius: 18,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(_hudIcon, color: Colors.white, size: 22),
+                        const SizedBox(width: 12),
+                        SizedBox(
+                          width: 110,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: LinearProgressIndicator(
+                              value: _hudValue.clamp(0.0, 1.0),
+                              minHeight: 5,
+                              backgroundColor: Colors.white24,
+                              valueColor: const AlwaysStoppedAnimation(
+                                VeloxColors.accent,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        SizedBox(
+                          width: 38,
+                          child: Text(
+                            '${(_hudValue * 100).round()}%',
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+            if (_gestureFeedback != null && !_draggingHud && !_inPipMode)
+              IgnorePointer(
+                child: Center(
+                  child: GlassBox(
+                    borderRadius: 16,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                    child: Text(
+                      _gestureFeedback!,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+            // Floating Skip Intro button
+            if (introWin != null && !_inPipMode && !_locked && _error == null)
+              Positioned(
+                right: 24,
+                bottom: _osdVisible ? 92 : 28,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    _player.seek(introWin.end);
+                    _flashGesture(s.skippedIntro);
+                  },
+                  icon: const Icon(Icons.skip_next_rounded),
+                  label: Text(s.skipIntro),
+                ),
+              ),
+
+            // Floating Skip Credits button
+            if (inCredits &&
+                introWin == null &&
+                !_showNextCountdown &&
+                !_inPipMode &&
+                !_locked &&
+                _error == null)
+              Positioned(
+                right: 24,
+                bottom: _osdVisible ? 92 : 28,
+                child: FilledButton.icon(
+                  onPressed: () => _skipCredits(s),
+                  icon: const Icon(Icons.fast_forward_rounded),
+                  label: Text(s.skipCredits),
+                ),
+              ),
+
+            if (_error != null)
+              Center(
+                child: Container(
+                  margin: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(22),
+                  decoration: BoxDecoration(
+                    color: VeloxColors.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: VeloxColors.destructive),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        color: VeloxColors.destructive,
+                        size: 40,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                      const SizedBox(height: 14),
+                      FilledButton(
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        child: Text(s.back),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+            if (_showNextCountdown && !_inPipMode)
+              Positioned(
+                right: 24,
+                bottom: 92,
+                child: GlassBox(
+                  borderRadius: 18,
+                  padding: const EdgeInsets.all(16),
+                  borderColor: VeloxColors.accent.withValues(alpha: 0.65),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        s.nextEpIn(_countdownSeconds),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          FilledButton(
+                            autofocus: true,
+                            onPressed: _playNextEpisode,
+                            child: Text(s.playNext),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton(
+                            onPressed: _cancelCountdown,
+                            child: Text(s.cancel),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _OsdTitleText extends StatelessWidget {
+  const _OsdTitleText(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 16,
+        fontWeight: FontWeight.w800,
+        shadows: [Shadow(color: Colors.black87, blurRadius: 8)],
+      ),
+    );
+  }
+}
+
+class _PlayerCircleBtn extends StatelessWidget {
+  const _PlayerCircleBtn({
+    required this.icon,
+    this.size = 38,
+    this.iconSize = 20,
+  });
+
+  final IconData icon;
+  final double size;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.42),
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+      ),
+      child: Icon(icon, color: Colors.white, size: iconSize),
+    );
+  }
+}
+
+extension on String {
+  String ifEmpty(String fallback) => isEmpty ? fallback : this;
+}

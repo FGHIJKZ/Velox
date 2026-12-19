@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/i18n/app_strings_v1_4_3.dart';
+import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_1.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/media_poster_card_v1_4_1.dart';
@@ -27,7 +27,7 @@ class _FavoritesScreenV141State extends ConsumerState<FavoritesScreenV141> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV143);
+    final s = ref.watch(appStringsProviderV144);
     final api = ref.watch(activeApiProvider).valueOrNull;
     final favsAsync = ref.watch(favoritesProviderV141);
 

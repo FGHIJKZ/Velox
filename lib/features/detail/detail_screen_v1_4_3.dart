@@ -5,8 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_3.dart';
-import '../../core/i18n/app_strings_v1_4_3.dart';
+import '../../core/api/media_server_api_v1_4_4.dart';
+import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_1.dart';
 import '../../core/providers.dart';
 import '../../core/services/overview_translator_v6.dart';
@@ -197,9 +197,9 @@ class _DetailScreenV143State extends ConsumerState<DetailScreenV143> {
   Future<void> _maybeAutoTranslateOverview(MediaItem item) async {
     final overview = item.overview;
     if (overview == null || overview.trim().isEmpty) return;
-    final autoEnabled = ref.read(autoTranslateOverviewProviderV143);
+    final autoEnabled = ref.read(autoTranslateOverviewProviderV144);
     if (!autoEnabled) return;
-    final targetLang = ref.read(appStringsProviderV143).targetLangCode;
+    final targetLang = ref.read(appStringsProviderV144).targetLangCode;
     if (!OverviewTranslatorV6.needsTranslation(overview,
         targetLang: targetLang)) {
       return;
@@ -329,7 +329,7 @@ class _DetailScreenV143State extends ConsumerState<DetailScreenV143> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV143);
+    final s = ref.watch(appStringsProviderV144);
     final api = ref.watch(activeApiProvider).valueOrNull;
 
     if (_loading) {
@@ -1082,45 +1082,53 @@ class _DetailScreenV143State extends ConsumerState<DetailScreenV143> {
                                   maxWidth: 160,
                                 )
                               : null;
-                          return SizedBox(
-                            width: 74,
-                            child: Column(
-                              children: [
-                                ClipOval(
-                                  child: SizedBox(
-                                    width: 58,
-                                    height: 58,
-                                    child: PosterImage(
-                                      imageUrl: pUrl,
-                                      headers: api.authHeaders,
-                                      placeholderIcon: Icons.person_rounded,
+                          return GestureDetector(
+                            onTap: person.id.isNotEmpty
+                                ? () => context.push(
+                                      '/person/${person.id}',
+                                      extra: person.name,
+                                    )
+                                : null,
+                            child: SizedBox(
+                              width: 74,
+                              child: Column(
+                                children: [
+                                  ClipOval(
+                                    child: SizedBox(
+                                      width: 58,
+                                      height: 58,
+                                      child: PosterImage(
+                                        imageUrl: pUrl,
+                                        headers: api.authHeaders,
+                                        placeholderIcon: Icons.person_rounded,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(height: 5),
-                                Text(
-                                  person.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                if (person.role != null &&
-                                    person.role!.isNotEmpty)
+                                  const SizedBox(height: 5),
                                   Text(
-                                    person.role!,
+                                    person.name,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     textAlign: TextAlign.center,
                                     style: const TextStyle(
-                                      fontSize: 10,
-                                      color: VeloxColors.mutedForeground,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                              ],
+                                  if (person.role != null &&
+                                      person.role!.isNotEmpty)
+                                    Text(
+                                      person.role!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        color: VeloxColors.mutedForeground,
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
                           );
                         },

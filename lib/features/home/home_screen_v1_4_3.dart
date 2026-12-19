@@ -6,8 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_3.dart';
-import '../../core/i18n/app_strings_v1_4_3.dart';
+import '../../core/api/media_server_api_v1_4_4.dart';
+import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_1.dart';
 import '../../core/models/server_profile.dart';
 import '../../core/providers.dart';
@@ -360,7 +360,7 @@ class HomeScreenV143 extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(appStringsProviderV143);
+    final s = ref.watch(appStringsProviderV144);
     final serversAsync = ref.watch(serversProvider);
     final feedAsync = ref.watch(homeFeedProviderV143);
 

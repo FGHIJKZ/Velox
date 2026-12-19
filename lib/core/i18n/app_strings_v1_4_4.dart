@@ -252,7 +252,16 @@ class AppStrings {
   String get chapters => isThai ? 'บท' : 'Chapters';
   String get quality => isThai ? 'คุณภาพ' : 'Quality';
   String get speed => isThai ? 'ความเร็ว' : 'Speed';
+  String get prevEp => isThai ? 'ตอนก่อนหน้า' : 'Prev Ep';
   String get nextEp => isThai ? 'ตอนถัดไป' : 'Next Ep';
+  String get sleepTimer => isThai ? 'ตั้งเวลาปิด (Sleep Timer)' : 'Sleep Timer';
+  String get sleepOff => isThai ? 'ปิด' : 'Off';
+  String sleepMinutes(int mins) => isThai ? '$mins นาที' : '$mins min';
+  String get mediaInfo => isThai ? 'ข้อมูลสื่อ' : 'Media Info';
+  String get subtitleScale => isThai ? 'ขนาดคำบรรยาย' : 'Subtitle Size';
+  String get subtitleDelay => isThai ? 'เลื่อนเวลาคำบรรยาย' : 'Subtitle Delay';
+  String get videoAspect => isThai ? 'ปรับขนาดวิดีโอ' : 'Video Aspect';
+  String get noWorksFound => isThai ? 'ไม่พบผลงานบนเซิร์ฟเวอร์นี้' : 'No titles found on this server';
   String get skipIntro => isThai ? 'ข้าม Intro' : 'Skip Intro';
   String get skippedIntro => isThai ? 'ข้าม Intro แล้ว' : 'Skipped Intro';
   String get skipCredits => isThai ? 'ข้ามเครดิต' : 'Skip Credits';
@@ -285,7 +294,7 @@ class AppStrings {
       isThai ? 'กำลังดาวน์โหลด $pct%' : 'Downloading $pct%';
 }
 
-class AppLanguageNotifierV143 extends Notifier<AppLanguage> {
+class AppLanguageNotifierV144 extends Notifier<AppLanguage> {
   static const _settingKey = 'app_language';
 
   @override
@@ -314,7 +323,7 @@ class AppLanguageNotifierV143 extends Notifier<AppLanguage> {
   }
 }
 
-class AutoTranslateOverviewNotifierV143 extends Notifier<bool> {
+class AutoTranslateOverviewNotifierV144 extends Notifier<bool> {
   static const _settingKey = 'auto_translate_overview';
 
   @override
@@ -343,17 +352,17 @@ class AutoTranslateOverviewNotifierV143 extends Notifier<bool> {
   }
 }
 
-final appLanguageProviderV143 =
-    NotifierProvider<AppLanguageNotifierV143, AppLanguage>(
-  AppLanguageNotifierV143.new,
+final appLanguageProviderV144 =
+    NotifierProvider<AppLanguageNotifierV144, AppLanguage>(
+  AppLanguageNotifierV144.new,
 );
 
-final autoTranslateOverviewProviderV143 =
-    NotifierProvider<AutoTranslateOverviewNotifierV143, bool>(
-  AutoTranslateOverviewNotifierV143.new,
+final autoTranslateOverviewProviderV144 =
+    NotifierProvider<AutoTranslateOverviewNotifierV144, bool>(
+  AutoTranslateOverviewNotifierV144.new,
 );
 
-final appStringsProviderV143 = Provider<AppStrings>((ref) {
-  final lang = ref.watch(appLanguageProviderV143);
+final appStringsProviderV144 = Provider<AppStrings>((ref) {
+  final lang = ref.watch(appLanguageProviderV144);
   return AppStrings.resolve(lang);
 });
