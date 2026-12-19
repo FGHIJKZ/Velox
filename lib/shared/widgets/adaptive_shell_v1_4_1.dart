@@ -5,15 +5,15 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/i18n/app_strings_v7.dart';
+import '../../core/i18n/app_strings_v1_4_1.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v7.dart';
+import '../../core/services/update_checker_v1_4_1.dart';
 import '../../features/downloads/download_controller_v4.dart';
 import 'glass_components_v3.dart';
-import 'update_dialog_v7.dart';
+import 'update_dialog_v1_4_1.dart';
 
-class AdaptiveShellV7 extends ConsumerStatefulWidget {
-  const AdaptiveShellV7({
+class AdaptiveShellV141 extends ConsumerStatefulWidget {
+  const AdaptiveShellV141({
     super.key,
     required this.navigationShell,
   });
@@ -21,10 +21,11 @@ class AdaptiveShellV7 extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
   @override
-  ConsumerState<AdaptiveShellV7> createState() => _AdaptiveShellV7State();
+  ConsumerState<AdaptiveShellV141> createState() =>
+      _AdaptiveShellV141State();
 }
 
-class _AdaptiveShellV7State extends ConsumerState<AdaptiveShellV7>
+class _AdaptiveShellV141State extends ConsumerState<AdaptiveShellV141>
     with WidgetsBindingObserver {
   bool _startupRan = false;
   bool _updateDialogOpen = false;
@@ -63,7 +64,7 @@ class _AdaptiveShellV7State extends ConsumerState<AdaptiveShellV7>
 
   Future<void> _checkUpdateAndPrompt({required bool onlyIfStale}) async {
     if (_updateDialogOpen) return;
-    final notifier = ref.read(appUpdateProviderV7.notifier);
+    final notifier = ref.read(appUpdateProviderV141.notifier);
     final info = onlyIfStale
         ? await notifier.checkForUpdateIfStale()
         : await notifier.checkForUpdate();
@@ -72,7 +73,7 @@ class _AdaptiveShellV7State extends ConsumerState<AdaptiveShellV7>
       await showDialog<void>(
         context: context,
         barrierDismissible: true,
-        builder: (_) => UpdateDialogV7(update: info),
+        builder: (_) => UpdateDialogV141(update: info),
       );
       _updateDialogOpen = false;
     }
@@ -87,7 +88,7 @@ class _AdaptiveShellV7State extends ConsumerState<AdaptiveShellV7>
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV7);
+    final s = ref.watch(appStringsProviderV141);
     final isTv = ref.watch(isAndroidTvProvider).valueOrNull ?? false;
     final width = MediaQuery.sizeOf(context).width;
     final useRail = isTv || width >= 600;
@@ -181,6 +182,14 @@ class _AdaptiveShellV7State extends ConsumerState<AdaptiveShellV7>
                           onTap: () => _onTap(i),
                         ),
                       const Spacer(),
+                      _RailItem(
+                        extended: extended,
+                        selected: false,
+                        icon: Icons.favorite_outline_rounded,
+                        activeIcon: Icons.favorite_rounded,
+                        label: s.favoritesTitle,
+                        onTap: () => context.push('/favorites'),
+                      ),
                       Padding(
                         padding: const EdgeInsets.only(bottom: 14),
                         child: _RailItem(

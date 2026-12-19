@@ -5,13 +5,12 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v7.dart';
-import '../../core/i18n/app_strings_v7.dart';
-import '../../core/models/media_item_v6.dart';
+import '../../core/api/media_server_api_v1_4_1.dart';
+import '../../core/i18n/app_strings_v1_4_1.dart';
+import '../../core/models/media_item_v1_4_1.dart';
 import '../../core/providers.dart';
-import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
-import '../../shared/widgets/poster_image.dart';
+import '../../shared/widgets/media_poster_card_v1_4_1.dart';
 
 class _ServerHit {
   const _ServerHit({required this.api, required this.item});
@@ -30,14 +29,14 @@ class _CrossServerGroup {
   MediaServerApi get api => primary.api;
 }
 
-class SearchScreenV6 extends ConsumerStatefulWidget {
-  const SearchScreenV6({super.key});
+class SearchScreenV141 extends ConsumerStatefulWidget {
+  const SearchScreenV141({super.key});
 
   @override
-  ConsumerState<SearchScreenV6> createState() => _SearchScreenV6State();
+  ConsumerState<SearchScreenV141> createState() => _SearchScreenV141State();
 }
 
-class _SearchScreenV6State extends ConsumerState<SearchScreenV6> {
+class _SearchScreenV141State extends ConsumerState<SearchScreenV141> {
   final _ctrl = TextEditingController();
   Timer? _debounce;
   List<_CrossServerGroup> _groups = const [];
@@ -90,7 +89,7 @@ class _SearchScreenV6State extends ConsumerState<SearchScreenV6> {
   }
 
   void _onChanged(String value) {
-    setState(() {}); // refresh clear icon
+    setState(() {});
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 380), () {
       _runSearch(value, recordHistory: false);
@@ -150,9 +149,7 @@ class _SearchScreenV6State extends ConsumerState<SearchScreenV6> {
       final grouped = <String, List<_ServerHit>>{};
       for (final serverList in perServerHits) {
         for (final hit in serverList) {
-          final normTitle = hit.item.name.trim().toLowerCase();
-          final yearKey = hit.item.effectiveYear?.toString() ?? '';
-          final key = '$normTitle|$yearKey|${hit.item.type}';
+          final key = hit.item.dedupKey;
           final bucket = grouped.putIfAbsent(key, () => []);
           if (!bucket.any((b) => b.api.server.id == hit.api.server.id)) {
             bucket.add(hit);
@@ -187,7 +184,9 @@ class _SearchScreenV6State extends ConsumerState<SearchScreenV6> {
       await ref.read(serversProvider.notifier).switchServer(hit.api.server.id);
     }
     if (mounted) {
-      unawaited(context.push('/item/${hit.item.id}'));
+      unawaited(
+        context.push('/item/${hit.item.id}', extra: hit.item.alternateItemIds),
+      );
     }
   }
 
@@ -237,7 +236,7 @@ class _SearchScreenV6State extends ConsumerState<SearchScreenV6> {
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 subtitle: Text(
-                  '${hit.api.server.serverType.label} โ€ข ${hit.item.yearOrTypeLabel}',
+                  '${hit.api.server.serverType.label} • ${hit.item.yearOrTypeLabel}',
                   style: const TextStyle(
                     fontSize: 12,
                     color: VeloxColors.mutedForeground,
@@ -257,7 +256,7 @@ class _SearchScreenV6State extends ConsumerState<SearchScreenV6> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV7);
+    final s = ref.watch(appStringsProviderV141);
     final serverCount =
         ref.watch(serversProvider).valueOrNull?.servers.length ?? 0;
 
@@ -278,7 +277,7 @@ class _SearchScreenV6State extends ConsumerState<SearchScreenV6> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
             child: TextField(
               controller: _ctrl,
               onChanged: _onChanged,
@@ -302,11 +301,9 @@ class _SearchScreenV6State extends ConsumerState<SearchScreenV6> {
               ),
             ),
           ),
-
-          // Cross-server scope toggle (when >1 server exists)
           if (serverCount > 1)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
               child: Row(
                 children: [
                   ChoiceChip(
@@ -335,13 +332,12 @@ class _SearchScreenV6State extends ConsumerState<SearchScreenV6> {
                 ],
               ),
             ),
-
           if (_groups.isNotEmpty) ...[
             SizedBox(
               height: 36,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 itemCount: filterOptions.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (_, i) {
@@ -363,7 +359,6 @@ class _SearchScreenV6State extends ConsumerState<SearchScreenV6> {
             ),
             const SizedBox(height: 10),
           ],
-
           if (_loading)
             Expanded(
               child: Center(
@@ -408,12 +403,12 @@ class _SearchScreenV6State extends ConsumerState<SearchScreenV6> {
           else
             Expanded(
               child: GridView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 118),
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 118),
                 gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 162,
-                  childAspectRatio: 0.51,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 16,
+                  maxCrossAxisExtent: 136,
+                  childAspectRatio: 0.54,
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 14,
                 ),
                 itemCount: filtered.length,
                 itemBuilder: (context, index) {
@@ -423,113 +418,18 @@ class _SearchScreenV6State extends ConsumerState<SearchScreenV6> {
                     item.id,
                     type: 'Primary',
                     tag: item.primaryImageTag,
-                    maxWidth: 340,
+                    maxWidth: 320,
                   );
-
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: FocusableCard(
-                          borderRadius: 16,
-                          onTap: () => _onGroupTap(group, s),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              PosterImage(
-                                imageUrl: imgUrl,
-                                headers: group.api.authHeaders,
-                              ),
-                              Positioned(
-                                top: 7,
-                                left: 7,
-                                child: PillTag(
-                                  label: group.hits.length > 1
-                                      ? s.availableOnServers(group.hits.length)
-                                      : group.api.server.name,
-                                  color: group.hits.length > 1
-                                      ? VeloxColors.accent
-                                      : Colors.black.withValues(alpha: 0.72),
-                                ),
-                              ),
-                              if (item.communityRating != null)
-                                Positioned(
-                                  top: 7,
-                                  right: 7,
-                                  child:
-                                      RatingPill(rating: item.communityRating!),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 7),
-                      Text(
-                        item.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Text(
-                        item.yearOrTypeLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: VeloxColors.mutedForeground,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Wrap(
-                        spacing: 4,
-                        runSpacing: 4,
-                        children: [
-                          for (final hit in group.hits.take(2))
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: VeloxColors.elevated,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                hit.api.server.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  color: VeloxColors.mutedForeground,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          if (group.hits.length > 2)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: VeloxColors.accent.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                '+${group.hits.length - 2}',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  color: VeloxColors.accent,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
+                  return MediaPosterCardV141(
+                    item: item,
+                    imageUrl: imgUrl,
+                    headers: group.api.authHeaders,
+                    topLeftLabel: group.hits.length > 1
+                        ? s.availableOnServers(group.hits.length)
+                        : (serverCount > 1 ? group.api.server.name : null),
+                    topLeftColor:
+                        group.hits.length > 1 ? VeloxColors.accent : null,
+                    onTap: () => _onGroupTap(group, s),
                   );
                 },
               ),
@@ -574,7 +474,7 @@ class _SearchScreenV6State extends ConsumerState<SearchScreenV6> {
     }
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 118),
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 118),
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,

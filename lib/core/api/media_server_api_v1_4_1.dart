@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
 
-import '../models/media_item_v6.dart';
+import '../models/media_item_v1_4_1.dart';
 import '../models/server_profile.dart';
 import 'dio_factory.dart';
 
@@ -91,7 +91,7 @@ class MediaServerApi {
     }
     final client = dio ?? createServerDio(allowInsecureSsl: allowInsecureSsl);
 
-    final candidates = <String>['', '/emby'];
+    final candidates = <String>['/emby', ''];
     Object? lastError;
 
     for (final prefix in candidates) {
@@ -104,8 +104,11 @@ class MediaServerApi {
           final serverName =
               (data['ServerName'] as String?) ?? Uri.parse(normalized).host;
           final version = (data['Version'] as String?) ?? '';
-          final isEmby = productName.toLowerCase().contains('emby') ||
-              prefix == '/emby';
+          final isJellyfin = productName.toLowerCase().contains('jellyfin');
+          final isEmby = !isJellyfin &&
+              (prefix == '/emby' ||
+                  productName.toLowerCase().contains('emby') ||
+                  productName.isEmpty);
           return ServerProbeResult(
             baseUrl: normalized,
             apiPrefix: prefix,
@@ -155,7 +158,7 @@ class MediaServerApi {
   Options get _opts => Options(headers: authHeaders);
 
   static const _listFields =
-      'PrimaryImageAspectRatio,Overview,ProductionYear,PremiereDate,CommunityRating,MediaSources,ParentId,Chapters';
+      'PrimaryImageAspectRatio,Overview,ProductionYear,PremiereDate,CommunityRating,OfficialRating,Genres,ProviderIds,RecursiveItemCount,ChildCount,MediaSources,ParentId,Chapters';
 
   Future<List<MediaItem>> getViews() async {
     final res = await _dio.get<Map<String, dynamic>>(
@@ -209,12 +212,13 @@ class MediaServerApi {
       options: _opts,
     );
     if (res.data is List) {
-      return (res.data as List)
+      final parsed = (res.data as List)
           .whereType<Map<String, dynamic>>()
           .map(MediaItem.fromJson)
           .toList();
+      return deduplicateMediaItems(parsed);
     }
-    return _parseItemsList(res.data as Map<String, dynamic>?);
+    return deduplicateMediaItems(_parseItemsList(res.data as Map<String, dynamic>?));
   }
 
   Future<List<MediaItem>> getTopRankedItems({
@@ -229,14 +233,34 @@ class MediaServerApi {
         'IncludeItemTypes': includeItemTypes,
         'SortBy': sortBy,
         'SortOrder': 'Descending',
-        'Limit': limit,
+        'Limit': limit * 3,
         'ImageTypeLimit': 1,
-        'EnableImageTypes': 'Primary,Backdrop',
+        'EnableImageTypes': 'Primary,Backdrop,Logo',
         'Fields': _listFields,
       },
       options: _opts,
     );
-    return _parseItemsList(res.data);
+    return deduplicateMediaItems(_parseItemsList(res.data)).take(limit).toList();
+  }
+
+  Future<List<MediaItem>> getFavoriteItems({
+    String? includeItemTypes,
+    int limit = 100,
+  }) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '$_apiBase/Users/${server.userId}/Items',
+      queryParameters: {
+        'Recursive': true,
+        'Filters': 'IsFavorite',
+        'IncludeItemTypes': includeItemTypes ?? 'Movie,Series,Episode',
+        'SortBy': 'DateCreated,SortName',
+        'SortOrder': 'Descending',
+        'Limit': limit,
+        'Fields': _listFields,
+      },
+      options: _opts,
+    );
+    return deduplicateMediaItems(_parseItemsList(res.data));
   }
 
   Future<List<MediaItem>> getLibraryItems({
@@ -245,7 +269,7 @@ class MediaServerApi {
     String sortBy = 'DateCreated',
     String sortOrder = 'Descending',
     int startIndex = 0,
-    int limit = 60,
+    int limit = 120,
   }) async {
     final res = await _dio.get<Map<String, dynamic>>(
       '$_apiBase/Users/${server.userId}/Items',
@@ -258,14 +282,14 @@ class MediaServerApi {
         'SortOrder': sortOrder,
         'StartIndex': startIndex,
         'Limit': limit,
-        'Fields': 'PrimaryImageAspectRatio,Overview,ProductionYear,PremiereDate,CommunityRating',
+        'Fields': _listFields,
       },
       options: _opts,
     );
-    return _parseItemsList(res.data);
+    return deduplicateMediaItems(_parseItemsList(res.data));
   }
 
-  Future<List<MediaItem>> searchItems(String query, {int limit = 40}) async {
+  Future<List<MediaItem>> searchItems(String query, {int limit = 60}) async {
     final trimmed = query.trim();
     if (trimmed.isEmpty) return const [];
     final res = await _dio.get<Map<String, dynamic>>(
@@ -275,11 +299,11 @@ class MediaServerApi {
         'Recursive': true,
         'IncludeItemTypes': 'Movie,Series,Episode',
         'Limit': limit,
-        'Fields': 'PrimaryImageAspectRatio,Overview,ProductionYear,PremiereDate,CommunityRating',
+        'Fields': _listFields,
       },
       options: _opts,
     );
-    return _parseItemsList(res.data);
+    return deduplicateMediaItems(_parseItemsList(res.data));
   }
 
   Future<MediaItem> getItemDetail(String itemId) async {
@@ -287,7 +311,7 @@ class MediaServerApi {
       '$_apiBase/Users/${server.userId}/Items/$itemId',
       queryParameters: const {
         'Fields':
-            'Overview,Genres,People,MediaSources,MediaStreams,Studios,Chapters,ProductionYear,PremiereDate',
+            'Overview,Genres,People,MediaSources,MediaStreams,Studios,Chapters,ProductionYear,PremiereDate,ProviderIds,RecursiveItemCount,ChildCount',
       },
       options: _opts,
     );

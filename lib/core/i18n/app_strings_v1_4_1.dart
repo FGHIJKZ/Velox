@@ -93,7 +93,17 @@ class AppStrings {
   String get rankByRating => isThai ? 'คะแนนสูงสุด' : 'Top Rated';
   String get switchServerQuick =>
       isThai ? 'สลับเซิร์ฟเวอร์ด่วน' : 'Quick Switch Server';
-  String get hereBadge => isThai ? 'กำลังใช้' : 'Active';
+  String get favoritesTitle => isThai ? 'รายการโปรด' : 'Favorites';
+  String get noFavoritesYet => isThai
+      ? 'ยังไม่มีรายการโปรด กดรูปหัวใจในหน้ารายละเอียดเพื่อบันทึกไว้ที่นี่'
+      : 'No favorites yet. Tap the heart icon on any title to save it here.';
+  String versionsBadge(int n) => isThai ? '$n เวอร์ชัน' : '$n versions';
+  String episodesCount(int n) => isThai ? '$n ตอน' : '$n eps';
+  String seasonsCount(int n) => isThai ? '$n ซีซัน' : '$n seasons';
+  String get moreLabel => isThai ? 'เพิ่มเติม' : 'More';
+  String get selectAudio => isThai ? 'เสียง' : 'Audio';
+  String get selectSubtitle => isThai ? 'ซับไตเติล' : 'Subtitles';
+  String get selectVersion => isThai ? 'เวอร์ชันไฟล์' : 'Version';
   String get connectServerCta =>
       isThai ? 'เชื่อมต่อเซิร์ฟเวอร์' : 'Connect a Server';
   String get noLibraries =>
@@ -199,11 +209,10 @@ class AppStrings {
   String get autoTranslateSubtitle => isThai
       ? 'แปลเรื่องย่อให้ตรงกับภาษาแอปอัตโนมัติพร้อมแคชในเครื่อง'
       : 'Automatically translate overview to match app language';
+  String get hereBadge => isThai ? 'กำลังใช้' : 'Active';
   String get checkUpdateTitle => isThai ? 'ตรวจสอบอัปเดต' : 'Check for Updates';
   String get upToDatePrefix =>
       isThai ? 'ใช้เวอร์ชันล่าสุดแล้ว' : 'You are up to date';
-  String get aboutAndLicense =>
-      isThai ? 'เกี่ยวกับแอปและไลเซนส์' : 'About & Licenses';
   String get connectEmbyJellyfin =>
       isThai ? 'เชื่อมต่อ Emby หรือ Jellyfin' : 'Connect to Emby or Jellyfin';
   String get addFirstServer =>
@@ -264,7 +273,7 @@ class AppStrings {
       isThai ? 'กำลังดาวน์โหลด $pct%' : 'Downloading $pct%';
 }
 
-class AppLanguageNotifierV7 extends Notifier<AppLanguage> {
+class AppLanguageNotifierV141 extends Notifier<AppLanguage> {
   static const _settingKey = 'app_language';
 
   @override
@@ -293,7 +302,7 @@ class AppLanguageNotifierV7 extends Notifier<AppLanguage> {
   }
 }
 
-class AutoTranslateOverviewNotifierV7 extends Notifier<bool> {
+class AutoTranslateOverviewNotifierV141 extends Notifier<bool> {
   static const _settingKey = 'auto_translate_overview';
 
   @override
@@ -322,17 +331,17 @@ class AutoTranslateOverviewNotifierV7 extends Notifier<bool> {
   }
 }
 
-final appLanguageProviderV7 =
-    NotifierProvider<AppLanguageNotifierV7, AppLanguage>(
-  AppLanguageNotifierV7.new,
+final appLanguageProviderV141 =
+    NotifierProvider<AppLanguageNotifierV141, AppLanguage>(
+  AppLanguageNotifierV141.new,
 );
 
-final autoTranslateOverviewProviderV7 =
-    NotifierProvider<AutoTranslateOverviewNotifierV7, bool>(
-  AutoTranslateOverviewNotifierV7.new,
+final autoTranslateOverviewProviderV141 =
+    NotifierProvider<AutoTranslateOverviewNotifierV141, bool>(
+  AutoTranslateOverviewNotifierV141.new,
 );
 
-final appStringsProviderV7 = Provider<AppStrings>((ref) {
-  final lang = ref.watch(appLanguageProviderV7);
+final appStringsProviderV141 = Provider<AppStrings>((ref) {
+  final lang = ref.watch(appLanguageProviderV141);
   return AppStrings.resolve(lang);
 });

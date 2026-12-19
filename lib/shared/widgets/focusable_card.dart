@@ -1,15 +1,14 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 
 import '../../app/theme_v7.dart';
 
-/// Card wrapper supporting both touch tap and Android TV D-Pad focus/select.
+/// Tactile card with press scale-down bounce (Yamby-style) + Android TV D-Pad focus ring.
 class FocusableCard extends StatefulWidget {
   const FocusableCard({
     super.key,
     required this.child,
     required this.onTap,
-    this.borderRadius = 12,
+    this.borderRadius = 14,
     this.autofocus = false,
   });
 
@@ -24,64 +23,50 @@ class FocusableCard extends StatefulWidget {
 
 class _FocusableCardState extends State<FocusableCard> {
   bool _focused = false;
-
-  void _onFocusChange(bool focused) {
-    if (_focused == focused) return;
-    setState(() => _focused = focused);
-    if (focused) {
-      Scrollable.ensureVisible(
-        context,
-        alignment: 0.35,
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-      );
-    }
-  }
-
-  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent &&
-        (event.logicalKey == LogicalKeyboardKey.select ||
-            event.logicalKey == LogicalKeyboardKey.enter ||
-            event.logicalKey == LogicalKeyboardKey.gameButtonA)) {
-      widget.onTap();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    return Focus(
-      autofocus: widget.autofocus,
-      onFocusChange: _onFocusChange,
-      onKeyEvent: _handleKey,
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedScale(
-          scale: (_focused && !reduceMotion) ? 1.04 : 1.0,
-          duration: const Duration(milliseconds: 150),
-          curve: Curves.easeOut,
+    final scale = _pressed ? 0.95 : (_focused ? 1.04 : 1.0);
+    return AnimatedScale(
+      scale: scale,
+      duration: Duration(milliseconds: _pressed ? 90 : 150),
+      curve: Curves.easeOutCubic,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(widget.borderRadius),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          autofocus: widget.autofocus,
+          onTap: widget.onTap,
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
+          onFocusChange: (f) => setState(() => _focused = f),
+          splashColor: VeloxColors.accent.withValues(alpha: 0.18),
+          highlightColor: Colors.white.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(widget.borderRadius),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
+            duration: const Duration(milliseconds: 140),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(widget.borderRadius),
               border: Border.all(
                 color: _focused ? VeloxColors.focusRing : Colors.transparent,
-                width: 2.5,
+                width: _focused ? 2.5 : 0,
               ),
               boxShadow: _focused
                   ? [
                       BoxShadow(
-                        color: Colors.white.withValues(alpha: 0.18),
-                        blurRadius: 14,
-                        spreadRadius: 1,
+                        color: VeloxColors.accent.withValues(alpha: 0.4),
+                        blurRadius: 16,
                       ),
                     ]
-                  : const [],
+                  : null,
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(widget.borderRadius - 2),
+              borderRadius: BorderRadius.circular(
+                (widget.borderRadius - (_focused ? 2 : 0)).clamp(0, 99),
+              ),
               child: widget.child,
             ),
           ),

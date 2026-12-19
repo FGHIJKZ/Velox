@@ -3,15 +3,14 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v7.dart';
-import '../../core/i18n/app_strings_v7.dart';
-import '../../core/models/media_item_v6.dart';
+import '../../core/api/media_server_api_v1_4_1.dart';
+import '../../core/i18n/app_strings_v1_4_1.dart';
+import '../../core/models/media_item_v1_4_1.dart';
 import '../../core/providers.dart';
-import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
-import '../../shared/widgets/poster_image.dart';
+import '../../shared/widgets/media_poster_card_v1_4_1.dart';
 
-final libraryViewsProviderV7 = FutureProvider<List<MediaItem>>((ref) async {
+final libraryViewsProviderV141 = FutureProvider<List<MediaItem>>((ref) async {
   final api = await ref.watch(activeApiProvider.future);
   if (api == null) return const [];
   final views = await api.getViews();
@@ -21,17 +20,35 @@ final libraryViewsProviderV7 = FutureProvider<List<MediaItem>>((ref) async {
   }).toList();
 });
 
-class LibraryScreenV7 extends ConsumerStatefulWidget {
-  const LibraryScreenV7({super.key});
+class LibraryScreenV141 extends ConsumerStatefulWidget {
+  const LibraryScreenV141({super.key, this.initialViewId});
+
+  final String? initialViewId;
 
   @override
-  ConsumerState<LibraryScreenV7> createState() => _LibraryScreenV7State();
+  ConsumerState<LibraryScreenV141> createState() =>
+      _LibraryScreenV141State();
 }
 
-class _LibraryScreenV7State extends ConsumerState<LibraryScreenV7> {
+class _LibraryScreenV141State extends ConsumerState<LibraryScreenV141> {
   String? _selectedViewId;
   String _sortBy = 'DateCreated';
   String _sortOrder = 'Descending';
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedViewId = widget.initialViewId;
+  }
+
+  @override
+  void didUpdateWidget(covariant LibraryScreenV141 oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialViewId != null &&
+        widget.initialViewId != oldWidget.initialViewId) {
+      _selectedViewId = widget.initialViewId;
+    }
+  }
 
   String _sortLabel(AppStrings s) {
     switch (_sortBy) {
@@ -50,15 +67,20 @@ class _LibraryScreenV7State extends ConsumerState<LibraryScreenV7> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV7);
+    final s = ref.watch(appStringsProviderV141);
     final apiAsync = ref.watch(activeApiProvider);
-    final viewsAsync = ref.watch(libraryViewsProviderV7);
+    final viewsAsync = ref.watch(libraryViewsProviderV141);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
       appBar: AppBar(
         title: Text(s.navLibrary),
         actions: [
+          IconButton(
+            tooltip: s.favoritesTitle,
+            icon: const Icon(Icons.favorite_outline_rounded, size: 22),
+            onPressed: () => context.push('/favorites'),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: PopupMenuButton<(String, String)>(
@@ -138,10 +160,10 @@ class _LibraryScreenV7State extends ConsumerState<LibraryScreenV7> {
               return Column(
                 children: [
                   SizedBox(
-                    height: 44,
+                    height: 40,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
                       itemCount: views.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 8),
                       itemBuilder: (_, i) {
@@ -152,8 +174,8 @@ class _LibraryScreenV7State extends ConsumerState<LibraryScreenV7> {
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 180),
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 10,
+                              horizontal: 15,
+                              vertical: 8,
                             ),
                             decoration: BoxDecoration(
                               color: selected
@@ -173,7 +195,7 @@ class _LibraryScreenV7State extends ConsumerState<LibraryScreenV7> {
                                     ? Colors.white
                                     : VeloxColors.mutedForeground,
                                 fontWeight: FontWeight.w700,
-                                fontSize: 13,
+                                fontSize: 12.5,
                               ),
                             ),
                           ),
@@ -183,7 +205,7 @@ class _LibraryScreenV7State extends ConsumerState<LibraryScreenV7> {
                   ),
                   const SizedBox(height: 10),
                   Expanded(
-                    child: _LibraryGridV7(
+                    child: _LibraryGridV141(
                       s: s,
                       api: api,
                       parentId: selectedView.id,
@@ -202,8 +224,8 @@ class _LibraryScreenV7State extends ConsumerState<LibraryScreenV7> {
   }
 }
 
-class _LibraryGridV7 extends StatefulWidget {
-  const _LibraryGridV7({
+class _LibraryGridV141 extends StatefulWidget {
+  const _LibraryGridV141({
     required this.s,
     required this.api,
     required this.parentId,
@@ -220,10 +242,10 @@ class _LibraryGridV7 extends StatefulWidget {
   final String sortOrder;
 
   @override
-  State<_LibraryGridV7> createState() => _LibraryGridV7State();
+  State<_LibraryGridV141> createState() => _LibraryGridV141State();
 }
 
-class _LibraryGridV7State extends State<_LibraryGridV7> {
+class _LibraryGridV141State extends State<_LibraryGridV141> {
   late Future<List<MediaItem>> _future;
 
   @override
@@ -233,7 +255,7 @@ class _LibraryGridV7State extends State<_LibraryGridV7> {
   }
 
   @override
-  void didUpdateWidget(covariant _LibraryGridV7 oldWidget) {
+  void didUpdateWidget(covariant _LibraryGridV141 oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.parentId != widget.parentId ||
         oldWidget.sortBy != widget.sortBy ||
@@ -255,7 +277,7 @@ class _LibraryGridV7State extends State<_LibraryGridV7> {
       includeItemTypes: includeTypes,
       sortBy: widget.sortBy,
       sortOrder: widget.sortOrder,
-      limit: 100,
+      limit: 120,
     );
   }
 
@@ -266,15 +288,15 @@ class _LibraryGridV7State extends State<_LibraryGridV7> {
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting) {
           return GridView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 118),
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 118),
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 155,
-              childAspectRatio: 0.56,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 16,
+              maxCrossAxisExtent: 132,
+              childAspectRatio: 0.55,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 14,
             ),
             itemCount: 12,
-            itemBuilder: (_, _) => const ShimmerBox(borderRadius: 16),
+            itemBuilder: (_, _) => const ShimmerBox(borderRadius: 13),
           );
         }
         if (snap.hasError) {
@@ -290,12 +312,12 @@ class _LibraryGridV7State extends State<_LibraryGridV7> {
           return Center(child: Text(widget.s.emptyLibrary));
         }
         return GridView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 118),
+          padding: const EdgeInsets.fromLTRB(14, 4, 14, 118),
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 155,
+            maxCrossAxisExtent: 132,
             childAspectRatio: 0.55,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 16,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 14,
           ),
           itemCount: items.length,
           itemBuilder: (context, index) {
@@ -304,60 +326,16 @@ class _LibraryGridV7State extends State<_LibraryGridV7> {
               item.id,
               type: 'Primary',
               tag: item.primaryImageTag,
-              maxWidth: 340,
+              maxWidth: 320,
             );
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: FocusableCard(
-                    borderRadius: 16,
-                    onTap: () => context.push('/item/${item.id}'),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: VeloxColors.surface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: VeloxColors.glassBorder),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          PosterImage(
-                            imageUrl: imgUrl,
-                            headers: widget.api.authHeaders,
-                          ),
-                          if (item.communityRating != null)
-                            Positioned(
-                              top: 7,
-                              right: 7,
-                              child: RatingPill(rating: item.communityRating!),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  item.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  item.yearOrTypeLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: VeloxColors.mutedForeground,
-                  ),
-                ),
-              ],
+            return MediaPosterCardV141(
+              item: item,
+              imageUrl: imgUrl,
+              headers: widget.api.authHeaders,
+              onTap: () => context.push(
+                '/item/${item.id}',
+                extra: item.alternateItemIds,
+              ),
             );
           },
         );

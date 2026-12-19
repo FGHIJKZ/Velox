@@ -1,7 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-import 'api/media_server_api_v7.dart';
+import 'api/media_server_api_v1_4_1.dart';
 import 'models/server_profile.dart';
 import 'platform_bridge.dart';
 import 'services/overview_translator_v6.dart';
@@ -39,12 +41,55 @@ class ServersState {
 }
 
 class ServersNotifier extends AsyncNotifier<ServersState> {
+  bool _reverifiedTypes = false;
+
   @override
   Future<ServersState> build() async {
     final db = ref.read(appDatabaseProvider);
     final servers = await db.getServers();
     final active = await db.getActiveServer();
+    if (!_reverifiedTypes && servers.isNotEmpty) {
+      _reverifiedTypes = true;
+      unawaited(_reverifyServerTypes(servers));
+    }
     return ServersState(servers: servers, activeServer: active);
+  }
+
+  /// Auto-fixes legacy Emby servers previously mislabeled as Jellyfin when
+  /// Emby 4.x omitted `ProductName` on `/System/Info/Public`.
+  Future<void> _reverifyServerTypes(List<ServerProfile> servers) async {
+    final db = ref.read(appDatabaseProvider);
+    var changed = false;
+    for (final s in servers) {
+      if (s.serverType == ServerType.jellyfin && s.apiPrefix.isEmpty) {
+        try {
+          final probe = await MediaServerApi.probeServer(
+            s.baseUrl,
+            allowInsecureSsl: s.allowInsecureSsl,
+          );
+          if (probe.serverType != s.serverType) {
+            await db.upsertServer(
+              ServerProfile(
+                id: s.id,
+                name: s.name,
+                baseUrl: s.baseUrl,
+                apiPrefix: probe.apiPrefix,
+                serverType: probe.serverType,
+                userId: s.userId,
+                username: s.username,
+                allowInsecureSsl: s.allowInsecureSsl,
+                isActive: s.isActive,
+                createdAt: s.createdAt,
+              ),
+            );
+            changed = true;
+          }
+        } catch (_) {}
+      }
+    }
+    if (changed) {
+      ref.invalidateSelf();
+    }
   }
 
   Future<ServerProfile> addServer({

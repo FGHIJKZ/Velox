@@ -2,10 +2,10 @@ import 'dart:ui';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kinostream/core/i18n/app_strings_v7.dart';
+import 'package:kinostream/core/i18n/app_strings_v1_4_1.dart';
 import 'package:kinostream/core/models/download_task_v4.dart';
 import 'package:kinostream/core/providers.dart';
-import 'package:kinostream/core/services/update_checker_v7.dart';
+import 'package:kinostream/core/services/update_checker_v1_4_1.dart';
 import 'package:kinostream/features/downloads/download_controller_v4.dart';
 import 'package:kinostream/main.dart';
 
@@ -15,9 +15,9 @@ class _EmptyServersNotifier extends ServersNotifier {
       const ServersState(servers: [], activeServer: null);
 }
 
-class _NoopUpdateController extends AppUpdateControllerV7 {
+class _NoopUpdateController extends AppUpdateControllerV141 {
   @override
-  Future<AppUpdateInfoV7?> checkForUpdate() async => null;
+  Future<AppUpdateInfoV141?> checkForUpdate() async => null;
 }
 
 class _NoopDownloadController extends DownloadControllerV4 {
@@ -28,18 +28,18 @@ class _NoopDownloadController extends DownloadControllerV4 {
   Future<int> syncPendingProgress() async => 0;
 }
 
-class _ThaiLanguageNotifier extends AppLanguageNotifierV7 {
+class _ThaiLanguageNotifier extends AppLanguageNotifierV141 {
   @override
   AppLanguage build() => AppLanguage.th;
 }
 
-class _AutoTranslateOnNotifier extends AutoTranslateOverviewNotifierV7 {
+class _AutoTranslateOnNotifier extends AutoTranslateOverviewNotifierV141 {
   @override
   bool build() => true;
 }
 
 void main() {
-  testWidgets('Velox v7 boots in Thai OLED Indigo welcome state',
+  testWidgets('Velox v1.4.1 boots cleanly in Thai welcome state',
       (tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;
@@ -50,10 +50,10 @@ void main() {
       ProviderScope(
         overrides: [
           serversProvider.overrideWith(_EmptyServersNotifier.new),
-          appUpdateProviderV7.overrideWith(_NoopUpdateController.new),
+          appUpdateProviderV141.overrideWith(_NoopUpdateController.new),
           downloadControllerProviderV4.overrideWith(_NoopDownloadController.new),
-          appLanguageProviderV7.overrideWith(_ThaiLanguageNotifier.new),
-          autoTranslateOverviewProviderV7
+          appLanguageProviderV141.overrideWith(_ThaiLanguageNotifier.new),
+          autoTranslateOverviewProviderV141
               .overrideWith(_AutoTranslateOnNotifier.new),
           isAndroidTvProvider.overrideWith((ref) async => false),
         ],

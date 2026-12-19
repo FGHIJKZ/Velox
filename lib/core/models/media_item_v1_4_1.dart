@@ -273,10 +273,14 @@ class MediaItem {
     this.parentIndexNumber,
     this.indexNumber,
     this.primaryImageTag,
+    this.logoImageTag,
     this.backdropImageTag,
     this.parentBackdropItemId,
     this.parentBackdropImageTag,
     this.collectionType,
+    this.episodeCount,
+    this.providerIds = const {},
+    this.alternateItemIds = const [],
     this.genres = const [],
     this.people = const [],
     this.mediaSources = const [],
@@ -302,10 +306,14 @@ class MediaItem {
   final int? parentIndexNumber;
   final int? indexNumber;
   final String? primaryImageTag;
+  final String? logoImageTag;
   final String? backdropImageTag;
   final String? parentBackdropItemId;
   final String? parentBackdropImageTag;
   final String? collectionType;
+  final int? episodeCount;
+  final Map<String, String> providerIds;
+  final List<String> alternateItemIds;
   final List<String> genres;
   final List<PersonCredit> people;
   final List<MediaSource> mediaSources;
@@ -314,6 +322,20 @@ class MediaItem {
   bool get isPlayable => type == 'Movie' || type == 'Episode' || type == 'Video';
   bool get isSeries => type == 'Series';
   bool get isEpisode => type == 'Episode';
+
+  /// Canonical deduplication key across multi-version/multi-language duplicates
+  /// (prefers TMDB/IMDB ProviderIds, falls back to normalized title + year).
+  String get dedupKey {
+    final tmdb = (providerIds['Tmdb'] ?? providerIds['tmdb'] ?? '').trim();
+    if (tmdb.isNotEmpty) return '${type.toLowerCase()}:tmdb:$tmdb';
+    final imdb = (providerIds['Imdb'] ?? providerIds['imdb'] ?? '').trim();
+    if (imdb.isNotEmpty) return '${type.toLowerCase()}:imdb:$imdb';
+    final norm = name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    return '${type.toLowerCase()}:title:$norm|${effectiveYear ?? ''}';
+  }
+
+  int get versionCount =>
+      alternateItemIds.length > 1 ? alternateItemIds.length : 1;
 
   int? get effectiveYear {
     if (productionYear != null && productionYear! > 1800) return productionYear;
@@ -414,6 +436,7 @@ class MediaItem {
     bool? played,
     bool? isFavorite,
     int? playbackPositionTicks,
+    List<String>? alternateItemIds,
   }) {
     return MediaItem(
       id: id,
@@ -436,10 +459,14 @@ class MediaItem {
       parentIndexNumber: parentIndexNumber,
       indexNumber: indexNumber,
       primaryImageTag: primaryImageTag,
+      logoImageTag: logoImageTag,
       backdropImageTag: backdropImageTag,
       parentBackdropItemId: parentBackdropItemId,
       parentBackdropImageTag: parentBackdropImageTag,
       collectionType: collectionType,
+      episodeCount: episodeCount,
+      providerIds: providerIds,
+      alternateItemIds: alternateItemIds ?? this.alternateItemIds,
       genres: genres,
       people: people,
       mediaSources: mediaSources,
@@ -457,9 +484,27 @@ class MediaItem {
     final rawPeople = (json['People'] as List?) ?? const [];
     final rawSources = (json['MediaSources'] as List?) ?? const [];
     final rawChapters = (json['Chapters'] as List?) ?? const [];
+    final rawProviders = (json['ProviderIds'] as Map?) ?? const {};
+    final providerMap = <String, String>{};
+    for (final entry in rawProviders.entries) {
+      final k = entry.key?.toString();
+      final v = entry.value?.toString();
+      if (k != null && v != null && v.isNotEmpty) {
+        providerMap[k] = v;
+      }
+    }
+    final recursiveCount = (json['RecursiveItemCount'] as num?)?.toInt();
+    final unplayedCount = (userData['UnplayedItemCount'] as num?)?.toInt();
+    final childCount = (json['ChildCount'] as num?)?.toInt();
+    final epCount = (recursiveCount != null && recursiveCount > 0)
+        ? recursiveCount
+        : ((unplayedCount != null && unplayedCount > 0)
+            ? unplayedCount
+            : childCount);
 
+    final itemId = (json['Id'] as String?) ?? '';
     return MediaItem(
-      id: (json['Id'] as String?) ?? '',
+      id: itemId,
       name: (json['Name'] as String?) ?? 'Untitled',
       type: (json['Type'] as String?) ?? '',
       overview: json['Overview'] as String?,
@@ -479,6 +524,7 @@ class MediaItem {
       parentIndexNumber: (json['ParentIndexNumber'] as num?)?.toInt(),
       indexNumber: (json['IndexNumber'] as num?)?.toInt(),
       primaryImageTag: imageTags['Primary'] as String?,
+      logoImageTag: imageTags['Logo'] as String?,
       backdropImageTag:
           backdropTags.isNotEmpty ? backdropTags.first as String? : null,
       parentBackdropItemId: json['ParentBackdropItemId'] as String?,
@@ -486,6 +532,9 @@ class MediaItem {
           ? parentBackdropTags.first as String?
           : null,
       collectionType: json['CollectionType'] as String?,
+      episodeCount: epCount,
+      providerIds: providerMap,
+      alternateItemIds: itemId.isNotEmpty ? [itemId] : const [],
       genres: rawGenres.whereType<String>().toList(),
       people: rawPeople
           .whereType<Map<String, dynamic>>()
@@ -501,6 +550,33 @@ class MediaItem {
           .toList(),
     );
   }
+}
+
+/// Merges duplicate items (e.g., 1080p / 4K / 3D versions of the same Movie/Series)
+/// into a single card while preserving all item IDs in [MediaItem.alternateItemIds]
+/// so DetailScreen can offer a version selector before playback.
+List<MediaItem> deduplicateMediaItems(List<MediaItem> items) {
+  final byKey = <String, List<MediaItem>>{};
+  final order = <String>[];
+  for (final item in items) {
+    final key = item.dedupKey;
+    final bucket = byKey.putIfAbsent(key, () {
+      order.add(key);
+      return <MediaItem>[];
+    });
+    if (!bucket.any((b) => b.id == item.id)) {
+      bucket.add(item);
+    }
+  }
+  return order.map((key) {
+    final group = byKey[key]!;
+    final primary = group.first;
+    final allIds = <String>[
+      for (final g in group)
+        if (g.id.isNotEmpty) g.id,
+    ];
+    return primary.copyWith(alternateItemIds: allIds);
+  }).toList();
 }
 
 String _formatDuration(Duration d) {
