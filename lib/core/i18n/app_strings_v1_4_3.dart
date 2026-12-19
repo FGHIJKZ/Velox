@@ -83,11 +83,23 @@ class AppStrings {
       isThai ? 'เหลือ $mins นาที' : '${mins}m left';
 
   // Library & Search
-  String get sortRecent => isThai ? 'เพิ่มล่าสุด' : 'Recently Added';
+  String get sortRecent => isThai ? 'วันที่สร้าง' : 'Date Created';
+  String get sortUpdated => isThai ? 'วันที่อัปเดต' : 'Date Updated';
   String get sortPopular => isThai ? 'ยอดนิยม' : 'Most Popular';
-  String get sortTitle => isThai ? 'ชื่อ (A-Z)' : 'Title (A-Z)';
-  String get sortRating => isThai ? 'คะแนนสูงสุด' : 'Highest Rated';
-  String get sortYear => isThai ? 'ปีที่ฉาย' : 'Release Year';
+  String get sortTitle => isThai ? 'ชื่อเรื่อง (A-Z)' : 'Title (A-Z)';
+  String get sortRating => isThai ? 'คะแนน IMDb' : 'IMDb Rating';
+  String get sortYear => isThai ? 'ปีที่ผลิต' : 'Release Year';
+  String get sortLastPlayed => isThai ? 'วันที่เล่นล่าสุด' : 'Last Played';
+  String get sortRandom => isThai ? 'สุ่ม' : 'Random';
+  String get tabResume => isThai ? 'เล่นต่อ' : 'Continue';
+  String get tabRecent => isThai ? 'เร็วๆ นี้' : 'Recent';
+  String get tabGenres => isThai ? 'ประเภท' : 'Genres';
+  String get tabFavorites => isThai ? 'ที่ชอบ' : 'Favorites';
+  String get viewStyleTitle => isThai ? 'สไตล์' : 'View Style';
+  String get stylePoster => isThai ? 'โปสเตอร์' : 'Poster';
+  String get styleBackdrop => isThai ? 'ภาพพื้นหลัง' : 'Backdrop';
+  String get shuffleTooltip => isThai ? 'สุ่มเรื่อง' : 'Shuffle';
+  String get clearGenre => isThai ? 'ล้างประเภท' : 'All Genres';
   String get top10Title => isThai ? 'Top 10 ยอดนิยมจากเซิร์ฟเวอร์' : 'Server Top 10';
   String get rankByPopular => isThai ? 'ยอดนิยม' : 'Popular';
   String get rankByRating => isThai ? 'คะแนนสูงสุด' : 'Top Rated';
@@ -273,7 +285,7 @@ class AppStrings {
       isThai ? 'กำลังดาวน์โหลด $pct%' : 'Downloading $pct%';
 }
 
-class AppLanguageNotifierV141 extends Notifier<AppLanguage> {
+class AppLanguageNotifierV143 extends Notifier<AppLanguage> {
   static const _settingKey = 'app_language';
 
   @override
@@ -302,7 +314,7 @@ class AppLanguageNotifierV141 extends Notifier<AppLanguage> {
   }
 }
 
-class AutoTranslateOverviewNotifierV141 extends Notifier<bool> {
+class AutoTranslateOverviewNotifierV143 extends Notifier<bool> {
   static const _settingKey = 'auto_translate_overview';
 
   @override
@@ -331,17 +343,17 @@ class AutoTranslateOverviewNotifierV141 extends Notifier<bool> {
   }
 }
 
-final appLanguageProviderV141 =
-    NotifierProvider<AppLanguageNotifierV141, AppLanguage>(
-  AppLanguageNotifierV141.new,
+final appLanguageProviderV143 =
+    NotifierProvider<AppLanguageNotifierV143, AppLanguage>(
+  AppLanguageNotifierV143.new,
 );
 
-final autoTranslateOverviewProviderV141 =
-    NotifierProvider<AutoTranslateOverviewNotifierV141, bool>(
-  AutoTranslateOverviewNotifierV141.new,
+final autoTranslateOverviewProviderV143 =
+    NotifierProvider<AutoTranslateOverviewNotifierV143, bool>(
+  AutoTranslateOverviewNotifierV143.new,
 );
 
-final appStringsProviderV141 = Provider<AppStrings>((ref) {
-  final lang = ref.watch(appLanguageProviderV141);
+final appStringsProviderV143 = Provider<AppStrings>((ref) {
+  final lang = ref.watch(appLanguageProviderV143);
   return AppStrings.resolve(lang);
 });

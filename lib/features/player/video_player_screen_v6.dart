@@ -8,8 +8,8 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_1.dart';
-import '../../core/i18n/app_strings_v1_4_1.dart';
+import '../../core/api/media_server_api_v1_4_3.dart';
+import '../../core/i18n/app_strings_v1_4_3.dart';
 import '../../core/models/download_task_v4.dart';
 import '../../core/models/media_item_v1_4_1.dart';
 import '../../core/providers.dart';
@@ -947,7 +947,7 @@ class _VideoPlayerScreenV6State extends ConsumerState<VideoPlayerScreenV6> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV141);
+    final s = ref.watch(appStringsProviderV143);
     final bridge = ref.read(platformBridgeProvider);
     final durationMs =
         _duration.inMilliseconds > 0 ? _duration.inMilliseconds.toDouble() : 1.0;

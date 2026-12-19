@@ -1,10 +1,13 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_1.dart';
-import '../../core/i18n/app_strings_v1_4_1.dart';
+import '../../core/api/media_server_api_v1_4_3.dart';
+import '../../core/i18n/app_strings_v1_4_3.dart';
 import '../../core/models/media_item_v1_4_1.dart';
 import '../../core/models/server_profile.dart';
 import '../../core/providers.dart';
@@ -18,8 +21,8 @@ enum TopRankCategory { movie, series }
 
 enum TopRankMetric { popular, rating }
 
-class HomeFeedDataV141 {
-  const HomeFeedDataV141({
+class HomeFeedDataV143 {
+  const HomeFeedDataV143({
     required this.api,
     required this.views,
     required this.resumeItems,
@@ -52,15 +55,58 @@ class HomeFeedDataV141 {
     addAll(resumeItems);
     return list;
   }
+  Map<String, dynamic> toCacheJson() => {
+        'views': views.map((e) => e.toJson()).toList(),
+        'resume': resumeItems.map((e) => e.toJson()).toList(),
+        'nextUp': nextUpItems.map((e) => e.toJson()).toList(),
+        'topMovies': topMoviesPopular.map((e) => e.toJson()).toList(),
+        'sections': [
+          for (final s in librarySections)
+            {
+              'library': s.library.toJson(),
+              'items': s.items.map((e) => e.toJson()).toList(),
+            },
+        ],
+      };
+
+  static HomeFeedDataV143? fromCacheJson(MediaServerApi api, String raw) {
+    try {
+      final map = jsonDecode(raw);
+      if (map is! Map<String, dynamic>) return null;
+      List<MediaItem> parseList(dynamic v) => ((v as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(MediaItem.fromJson)
+          .toList();
+
+      final rawSections = (map['sections'] as List?) ?? const [];
+      final sections = <({MediaItem library, List<MediaItem> items})>[];
+      for (final s in rawSections.whereType<Map<String, dynamic>>()) {
+        final libMap = s['library'];
+        if (libMap is Map<String, dynamic>) {
+          sections.add((
+            library: MediaItem.fromJson(libMap),
+            items: parseList(s['items']),
+          ));
+        }
+      }
+      return HomeFeedDataV143(
+        api: api,
+        views: parseList(map['views']),
+        resumeItems: parseList(map['resume']),
+        nextUpItems: parseList(map['nextUp']),
+        topMoviesPopular: parseList(map['topMovies']),
+        librarySections: sections,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 }
 
-final homeFeedProviderV141 = FutureProvider<HomeFeedDataV141?>((ref) async {
-  final api = await ref.watch(activeApiProvider.future);
-  if (api == null) return null;
-
+Future<HomeFeedDataV143> _fetchFreshHomeFeed(MediaServerApi api) async {
   final results = await Future.wait([
-    api.getResumeItems(limit: 16),
-    api.getNextUp(limit: 16),
+    api.getResumeItems(limit: 12),
+    api.getNextUp(limit: 12),
     api.getViews(),
     api
         .getTopRankedItems(
@@ -80,7 +126,7 @@ final homeFeedProviderV141 = FutureProvider<HomeFeedDataV141?>((ref) async {
   final topMovies = results[3];
 
   final latestLists = await Future.wait(
-    views.map((v) => api.getLatestItems(v.id, limit: 24)),
+    views.map((v) => api.getLatestItems(v.id, limit: 16)),
   );
 
   final sections = <({MediaItem library, List<MediaItem> items})>[];
@@ -90,7 +136,7 @@ final homeFeedProviderV141 = FutureProvider<HomeFeedDataV141?>((ref) async {
     }
   }
 
-  return HomeFeedDataV141(
+  return HomeFeedDataV143(
     api: api,
     views: views,
     resumeItems: resume,
@@ -98,9 +144,74 @@ final homeFeedProviderV141 = FutureProvider<HomeFeedDataV141?>((ref) async {
     topMoviesPopular: topMovies,
     librarySections: sections,
   );
+}
+
+class HomeFeedControllerV143 extends AsyncNotifier<HomeFeedDataV143?> {
+  @override
+  Future<HomeFeedDataV143?> build() async {
+    final api = await ref.watch(activeApiProvider.future);
+    if (api == null) return null;
+
+    // 1) Instant SQLite cache render (0ms perceived wait like Yamby)
+    try {
+      final cachedRaw =
+          await ref.read(appDatabaseProvider).getHomeCache(api.server.id);
+      if (cachedRaw != null && cachedRaw.isNotEmpty) {
+        final cached = HomeFeedDataV143.fromCacheJson(api, cachedRaw);
+        if (cached != null) {
+          unawaited(_refreshSilently(api));
+          return cached;
+        }
+      }
+    } catch (_) {}
+
+    // 2) First load (no cache yet): fetch fresh lean feed & cache it
+    final fresh = await _fetchFreshHomeFeed(api);
+    unawaited(_persistCache(api.server.id, fresh));
+    return fresh;
+  }
+
+  Future<void> refreshNow() async {
+    final api = await ref.read(activeApiProvider.future);
+    if (api == null) return;
+    final fresh = await _fetchFreshHomeFeed(api);
+    state = AsyncData(fresh);
+    unawaited(_persistCache(api.server.id, fresh));
+  }
+
+  Future<void> _refreshSilently(MediaServerApi api) async {
+    try {
+      final fresh = await _fetchFreshHomeFeed(api);
+      state = AsyncData(fresh);
+      await _persistCache(api.server.id, fresh);
+    } catch (_) {}
+  }
+
+  Future<void> _persistCache(String serverId, HomeFeedDataV143 feed) async {
+    try {
+      await ref
+          .read(appDatabaseProvider)
+          .saveHomeCache(serverId, jsonEncode(feed.toCacheJson()));
+    } catch (_) {}
+  }
+}
+
+final homeFeedProviderV143 =
+    AsyncNotifierProvider<HomeFeedControllerV143, HomeFeedDataV143?>(
+  HomeFeedControllerV143.new,
+);
+
+/// True once Home has cached/fresh data (or empty-server state) so Splash can fade out cleanly.
+final homeReadyProviderV143 = Provider<bool>((ref) {
+  final serversAsync = ref.watch(serversProvider);
+  if (serversAsync.isLoading) return false;
+  if (serversAsync.hasError) return true;
+  if (serversAsync.valueOrNull?.activeServer == null) return true;
+  final feedAsync = ref.watch(homeFeedProviderV143);
+  return feedAsync.hasValue || feedAsync.hasError;
 });
 
-final topRankedQueryProviderV141 = FutureProvider.family<List<MediaItem>,
+final topRankedQueryProviderV143 = FutureProvider.family<List<MediaItem>,
     ({TopRankCategory cat, TopRankMetric metric})>((ref, args) async {
   final api = await ref.watch(activeApiProvider.future);
   if (api == null) return const [];
@@ -115,8 +226,8 @@ final topRankedQueryProviderV141 = FutureProvider.family<List<MediaItem>,
   );
 });
 
-class HomeScreenV141 extends ConsumerWidget {
-  const HomeScreenV141({super.key});
+class HomeScreenV143 extends ConsumerWidget {
+  const HomeScreenV143({super.key});
 
   void _openQuickServerSwitcher(
     BuildContext context,
@@ -249,15 +360,15 @@ class HomeScreenV141 extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(appStringsProviderV141);
+    final s = ref.watch(appStringsProviderV143);
     final serversAsync = ref.watch(serversProvider);
-    final feedAsync = ref.watch(homeFeedProviderV141);
+    final feedAsync = ref.watch(homeFeedProviderV143);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
       body: serversAsync.when(
-        loading: () => const _HomeShimmerSkeletonV141(),
-        error: (e, _) => _OfflineFallbackV141(
+        loading: () => const _HomeShimmerSkeletonV143(),
+        error: (e, _) => _OfflineFallbackV143(
           s: s,
           message: 'Error: $e',
           onRetry: () => ref.invalidate(serversProvider),
@@ -265,20 +376,20 @@ class HomeScreenV141 extends ConsumerWidget {
         data: (serversState) {
           final active = serversState.activeServer;
           if (active == null) {
-            return _WelcomeEmptyStateV141(s: s);
+            return _WelcomeEmptyStateV143(s: s);
           }
 
           return feedAsync.when(
-            loading: () => const _HomeShimmerSkeletonV141(),
-            error: (err, _) => _OfflineFallbackV141(
+            loading: () => const _HomeShimmerSkeletonV143(),
+            error: (err, _) => _OfflineFallbackV143(
               s: s,
               serverName: active.name,
               message: s.serverUnreachableHint(active.name),
-              onRetry: () => ref.invalidate(homeFeedProviderV141),
+              onRetry: () => ref.invalidate(homeFeedProviderV143),
             ),
             data: (feed) {
               if (feed == null) {
-                return _OfflineFallbackV141(
+                return _OfflineFallbackV143(
                   s: s,
                   serverName: active.name,
                   message: s.serverUnreachableHint(active.name),
@@ -289,9 +400,8 @@ class HomeScreenV141 extends ConsumerWidget {
                 color: VeloxColors.accent,
                 backgroundColor: VeloxColors.surface,
                 onRefresh: () async {
-                  ref.invalidate(homeFeedProviderV141);
-                  ref.invalidate(topRankedQueryProviderV141);
-                  await ref.read(homeFeedProviderV141.future);
+                  ref.invalidate(topRankedQueryProviderV143);
+                  await ref.read(homeFeedProviderV143.notifier).refreshNow();
                 },
                 child: CustomScrollView(
                   slivers: [
@@ -362,7 +472,7 @@ class HomeScreenV141 extends ConsumerWidget {
                     // Compact Peek-Next Hero Carousel (~194px height)
                     if (feed.heroItems.isNotEmpty)
                       SliverToBoxAdapter(
-                        child: _CompactHeroCarouselV141(
+                        child: _CompactHeroCarouselV143(
                           api: feed.api,
                           items: feed.heroItems,
                         ),
@@ -370,7 +480,7 @@ class HomeScreenV141 extends ConsumerWidget {
                     // Libraries horizontal artwork cards (16:9)
                     if (feed.views.isNotEmpty)
                       SliverToBoxAdapter(
-                        child: _LibrariesArtworkStripV141(
+                        child: _LibrariesArtworkStripV143(
                           s: s,
                           api: feed.api,
                           views: feed.views,
@@ -379,7 +489,7 @@ class HomeScreenV141 extends ConsumerWidget {
                     // Continue Watching compact landscape cards
                     if (feed.resumeItems.isNotEmpty)
                       SliverToBoxAdapter(
-                        child: _CompactLandscapeCarouselV141(
+                        child: _CompactLandscapeCarouselV143(
                           s: s,
                           title: s.continueWatching,
                           api: feed.api,
@@ -389,7 +499,7 @@ class HomeScreenV141 extends ConsumerWidget {
                     // Next Up compact landscape cards
                     if (feed.nextUpItems.isNotEmpty)
                       SliverToBoxAdapter(
-                        child: _CompactLandscapeCarouselV141(
+                        child: _CompactLandscapeCarouselV143(
                           s: s,
                           title: s.nextUp,
                           api: feed.api,
@@ -398,7 +508,7 @@ class HomeScreenV141 extends ConsumerWidget {
                       ),
                     // Top 10 Server Ranking (deduplicated)
                     SliverToBoxAdapter(
-                      child: _TopRankedSectionV141(
+                      child: _TopRankedSectionV143(
                         s: s,
                         api: feed.api,
                         initialPopularMovies: feed.topMoviesPopular,
@@ -407,7 +517,7 @@ class HomeScreenV141 extends ConsumerWidget {
                     // Latest per Library (compact 3+ cards visible)
                     for (final section in feed.librarySections)
                       SliverToBoxAdapter(
-                        child: _CompactPosterCarouselV141(
+                        child: _CompactPosterCarouselV143(
                           s: s,
                           title: section.library.name,
                           api: feed.api,
@@ -431,8 +541,8 @@ class HomeScreenV141 extends ConsumerWidget {
   }
 }
 
-class _CompactHeroCarouselV141 extends StatefulWidget {
-  const _CompactHeroCarouselV141({
+class _CompactHeroCarouselV143 extends StatefulWidget {
+  const _CompactHeroCarouselV143({
     required this.api,
     required this.items,
   });
@@ -441,12 +551,12 @@ class _CompactHeroCarouselV141 extends StatefulWidget {
   final List<MediaItem> items;
 
   @override
-  State<_CompactHeroCarouselV141> createState() =>
-      _CompactHeroCarouselV141State();
+  State<_CompactHeroCarouselV143> createState() =>
+      _CompactHeroCarouselV143State();
 }
 
-class _CompactHeroCarouselV141State
-    extends State<_CompactHeroCarouselV141> {
+class _CompactHeroCarouselV143State
+    extends State<_CompactHeroCarouselV143> {
   late final PageController _ctrl;
 
   @override
@@ -611,8 +721,8 @@ class _CompactHeroCarouselV141State
   }
 }
 
-class _LibrariesArtworkStripV141 extends StatelessWidget {
-  const _LibrariesArtworkStripV141({
+class _LibrariesArtworkStripV143 extends StatelessWidget {
+  const _LibrariesArtworkStripV143({
     required this.s,
     required this.api,
     required this.views,
@@ -699,8 +809,8 @@ class _LibrariesArtworkStripV141 extends StatelessWidget {
   }
 }
 
-class _CompactLandscapeCarouselV141 extends StatelessWidget {
-  const _CompactLandscapeCarouselV141({
+class _CompactLandscapeCarouselV143 extends StatelessWidget {
+  const _CompactLandscapeCarouselV143({
     required this.s,
     required this.title,
     required this.api,
@@ -856,8 +966,8 @@ class _CompactLandscapeCarouselV141 extends StatelessWidget {
   }
 }
 
-class _TopRankedSectionV141 extends ConsumerStatefulWidget {
-  const _TopRankedSectionV141({
+class _TopRankedSectionV143 extends ConsumerStatefulWidget {
+  const _TopRankedSectionV143({
     required this.s,
     required this.api,
     required this.initialPopularMovies,
@@ -868,12 +978,12 @@ class _TopRankedSectionV141 extends ConsumerStatefulWidget {
   final List<MediaItem> initialPopularMovies;
 
   @override
-  ConsumerState<_TopRankedSectionV141> createState() =>
-      _TopRankedSectionV141State();
+  ConsumerState<_TopRankedSectionV143> createState() =>
+      _TopRankedSectionV143State();
 }
 
-class _TopRankedSectionV141State
-    extends ConsumerState<_TopRankedSectionV141> {
+class _TopRankedSectionV143State
+    extends ConsumerState<_TopRankedSectionV143> {
   TopRankCategory _cat = TopRankCategory.movie;
   TopRankMetric _metric = TopRankMetric.popular;
 
@@ -885,7 +995,7 @@ class _TopRankedSectionV141State
 
     final AsyncValue<List<MediaItem>> itemsAsync = useInitial
         ? AsyncData(widget.initialPopularMovies)
-        : ref.watch(topRankedQueryProviderV141((cat: _cat, metric: _metric)));
+        : ref.watch(topRankedQueryProviderV143((cat: _cat, metric: _metric)));
 
     final items = itemsAsync.valueOrNull ?? const <MediaItem>[];
     if (useInitial && items.isEmpty) return const SizedBox.shrink();
@@ -1075,8 +1185,8 @@ class _MiniPillTab extends StatelessWidget {
   }
 }
 
-class _CompactPosterCarouselV141 extends StatelessWidget {
-  const _CompactPosterCarouselV141({
+class _CompactPosterCarouselV143 extends StatelessWidget {
+  const _CompactPosterCarouselV143({
     required this.s,
     required this.title,
     required this.api,
@@ -1156,8 +1266,8 @@ class _CompactPosterCarouselV141 extends StatelessWidget {
   }
 }
 
-class _WelcomeEmptyStateV141 extends StatelessWidget {
-  const _WelcomeEmptyStateV141({required this.s});
+class _WelcomeEmptyStateV143 extends StatelessWidget {
+  const _WelcomeEmptyStateV143({required this.s});
 
   final AppStrings s;
 
@@ -1236,8 +1346,8 @@ class _WelcomeEmptyStateV141 extends StatelessWidget {
   }
 }
 
-class _HomeShimmerSkeletonV141 extends StatelessWidget {
-  const _HomeShimmerSkeletonV141();
+class _HomeShimmerSkeletonV143 extends StatelessWidget {
+  const _HomeShimmerSkeletonV143();
 
   @override
   Widget build(BuildContext context) {
@@ -1276,8 +1386,8 @@ class _HomeShimmerSkeletonV141 extends StatelessWidget {
   }
 }
 
-class _OfflineFallbackV141 extends StatelessWidget {
-  const _OfflineFallbackV141({
+class _OfflineFallbackV143 extends StatelessWidget {
+  const _OfflineFallbackV143({
     required this.s,
     this.serverName,
     required this.message,

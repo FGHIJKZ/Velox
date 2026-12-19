@@ -39,6 +39,16 @@ String redactSecretsInText(String input) {
   );
 }
 
+class PagedMediaResult {
+  const PagedMediaResult({
+    required this.items,
+    required this.totalRecordCount,
+  });
+
+  final List<MediaItem> items;
+  final int totalRecordCount;
+}
+
 class MediaServerApi {
   MediaServerApi({
     required this.server,
@@ -157,8 +167,9 @@ class MediaServerApi {
 
   Options get _opts => Options(headers: authHeaders);
 
+  /// Lean fields for list/home/library calls (NO MediaSources or Chapters -> 5-10x faster!).
   static const _listFields =
-      'PrimaryImageAspectRatio,Overview,ProductionYear,PremiereDate,CommunityRating,OfficialRating,Genres,ProviderIds,RecursiveItemCount,ChildCount,MediaSources,ParentId,Chapters';
+      'PrimaryImageAspectRatio,ProductionYear,PremiereDate,CommunityRating,OfficialRating,Genres,ProviderIds,RecursiveItemCount,ChildCount,ParentId';
 
   Future<List<MediaItem>> getViews() async {
     final res = await _dio.get<Map<String, dynamic>>(
@@ -233,14 +244,81 @@ class MediaServerApi {
         'IncludeItemTypes': includeItemTypes,
         'SortBy': sortBy,
         'SortOrder': 'Descending',
-        'Limit': limit * 3,
+        'Limit': limit * 2,
         'ImageTypeLimit': 1,
-        'EnableImageTypes': 'Primary,Backdrop,Logo',
+        'EnableImageTypes': 'Primary,Backdrop',
         'Fields': _listFields,
       },
       options: _opts,
     );
     return deduplicateMediaItems(_parseItemsList(res.data)).take(limit).toList();
+  }
+
+  Future<PagedMediaResult> getLibraryItemsPaged({
+    required String parentId,
+    String? includeItemTypes,
+    String? filters,
+    String? genreIds,
+    String sortBy = 'DateCreated',
+    String sortOrder = 'Descending',
+    int startIndex = 0,
+    int limit = 60,
+  }) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '$_apiBase/Users/${server.userId}/Items',
+      queryParameters: {
+        'ParentId': parentId,
+        'Recursive': true,
+        if (includeItemTypes != null && includeItemTypes.isNotEmpty)
+          'IncludeItemTypes': includeItemTypes,
+        if (filters != null && filters.isNotEmpty) 'Filters': filters,
+        if (genreIds != null && genreIds.isNotEmpty) 'GenreIds': genreIds,
+        'SortBy': sortBy,
+        'SortOrder': sortOrder,
+        'StartIndex': startIndex,
+        'Limit': limit,
+        'Fields': _listFields,
+      },
+      options: _opts,
+    );
+    final total = (res.data?['TotalRecordCount'] as num?)?.toInt() ?? 0;
+    final items = deduplicateMediaItems(_parseItemsList(res.data));
+    return PagedMediaResult(items: items, totalRecordCount: total);
+  }
+
+  Future<List<MediaItem>> getGenres({required String parentId}) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '$_apiBase/Genres',
+      queryParameters: {
+        'UserId': server.userId,
+        'ParentId': parentId,
+        'Recursive': true,
+        'SortBy': 'SortName',
+        'SortOrder': 'Ascending',
+      },
+      options: _opts,
+    );
+    return _parseItemsList(res.data);
+  }
+
+  Future<MediaItem?> getRandomItem({
+    required String parentId,
+    String? includeItemTypes,
+  }) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '$_apiBase/Users/${server.userId}/Items',
+      queryParameters: {
+        'ParentId': parentId,
+        'Recursive': true,
+        if (includeItemTypes != null && includeItemTypes.isNotEmpty)
+          'IncludeItemTypes': includeItemTypes,
+        'SortBy': 'Random',
+        'Limit': 1,
+        'Fields': _listFields,
+      },
+      options: _opts,
+    );
+    return _parseItemsList(res.data).firstOrNull;
   }
 
   Future<List<MediaItem>> getFavoriteItems({

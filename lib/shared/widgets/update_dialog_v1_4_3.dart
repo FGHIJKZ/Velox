@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/i18n/app_strings_v1_4_1.dart';
-import '../../core/services/update_checker_v1_4_2.dart';
+import '../../core/i18n/app_strings_v1_4_3.dart';
+import '../../core/services/update_checker_v1_4_3.dart';
 import 'glass_components_v3.dart';
 
 class UpdateNoteSection {
@@ -64,10 +64,10 @@ List<UpdateNoteSection> parseUpdateNotes(String raw) {
   return sections;
 }
 
-class UpdateDialogV142 extends ConsumerWidget {
-  const UpdateDialogV142({super.key, required this.update});
+class UpdateDialogV143 extends ConsumerWidget {
+  const UpdateDialogV143({super.key, required this.update});
 
-  final AppUpdateInfoV142 update;
+  final AppUpdateInfoV143 update;
 
   Color _badgeColor(String title) {
     switch (title) {
@@ -87,8 +87,8 @@ class UpdateDialogV142 extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(appStringsProviderV141);
-    final state = ref.watch(appUpdateProviderV142);
+    final s = ref.watch(appStringsProviderV143);
+    final state = ref.watch(appUpdateProviderV143);
     final downloading = state.downloading;
     final progress = state.progress.clamp(0.0, 1.0);
     final pct = (progress * 100).round();
@@ -153,7 +153,7 @@ class UpdateDialogV142 extends ConsumerWidget {
                                 children: [
                                   PillTag(
                                     label:
-                                        'v${UpdateCheckerV142.currentVersionName} → v${update.versionName}',
+                                        'v${UpdateCheckerV143.currentVersionName} → v${update.versionName}',
                                     textColor: VeloxColors.mutedForeground,
                                   ),
                                   PillTag(
@@ -306,7 +306,7 @@ class UpdateDialogV142 extends ConsumerWidget {
                           : () {
                               HapticFeedback.mediumImpact();
                               ref
-                                  .read(appUpdateProviderV142.notifier)
+                                  .read(appUpdateProviderV143.notifier)
                                   .downloadAndInstall();
                             },
                       icon: Icon(

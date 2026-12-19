@@ -18,7 +18,7 @@ class AppDatabase {
     final db = await dbFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 4,
+        version: 5,
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE servers (
@@ -81,6 +81,13 @@ class AppDatabase {
               created_at INTEGER NOT NULL
             )
           ''');
+          await db.execute('''
+            CREATE TABLE home_cache (
+              server_id TEXT PRIMARY KEY,
+              payload TEXT NOT NULL,
+              updated_at INTEGER NOT NULL
+            )
+          ''');
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) {
@@ -114,6 +121,15 @@ class AppDatabase {
               )
             ''');
           }
+          if (oldVersion < 5) {
+            await db.execute('''
+              CREATE TABLE IF NOT EXISTS home_cache (
+                server_id TEXT PRIMARY KEY,
+                payload TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+              )
+            ''');
+          }
         },
       ),
     );
@@ -121,6 +137,30 @@ class AppDatabase {
   }
 
   Future<void> close() => _db.close();
+
+  // --- Home Feed Cache ---
+
+  Future<String?> getHomeCache(String serverId) async {
+    final rows = await _db.query(
+      'home_cache',
+      where: 'server_id = ?',
+      whereArgs: [serverId],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first['payload'] as String?;
+  }
+
+  Future<void> saveHomeCache(String serverId, String payload) async {
+    await _db.insert(
+      'home_cache',
+      {
+        'server_id': serverId,
+        'payload': payload,
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
 
   // --- Settings ---
 

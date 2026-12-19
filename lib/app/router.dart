@@ -1,17 +1,17 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../features/detail/detail_screen_v1_4_1.dart';
+import '../features/detail/detail_screen_v1_4_3.dart';
 import '../features/downloads/downloads_screen_v5.dart';
 import '../features/favorites/favorites_screen_v1_4_1.dart';
-import '../features/home/home_screen_v1_4_1.dart';
-import '../features/library/library_screen_v1_4_1.dart';
+import '../features/home/home_screen_v1_4_3.dart';
+import '../features/library/library_screen_v1_4_3.dart';
 import '../features/library/search_screen_v1_4_1.dart';
 import '../features/player/player_args.dart';
 import '../features/player/video_player_screen_v6.dart';
 import '../features/requests/requests_screen_v6.dart';
-import '../features/servers/servers_screen_v1_4_2.dart';
-import '../shared/widgets/adaptive_shell_v1_4_2.dart';
+import '../features/servers/servers_screen_v1_4_3.dart';
+import '../shared/widgets/adaptive_shell_v1_4_3.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -48,14 +48,14 @@ GoRouter createAppRouter() {
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return AdaptiveShellV142(navigationShell: navigationShell);
+          return AdaptiveShellV143(navigationShell: navigationShell);
         },
         branches: [
           StatefulShellBranch(
             routes: [
               GoRoute(
                 path: '/home',
-                builder: (_, _) => const HomeScreenV141(),
+                builder: (_, _) => const HomeScreenV143(),
               ),
             ],
           ),
@@ -63,7 +63,7 @@ GoRouter createAppRouter() {
             routes: [
               GoRoute(
                 path: '/library',
-                builder: (_, state) => LibraryScreenV141(
+                builder: (_, state) => LibraryScreenV143(
                   initialViewId: state.uri.queryParameters['viewId'],
                 ),
               ),
@@ -89,7 +89,7 @@ GoRouter createAppRouter() {
             routes: [
               GoRoute(
                 path: '/servers',
-                builder: (_, _) => const ServersScreenV142(),
+                builder: (_, _) => const ServersScreenV143(),
               ),
             ],
           ),
@@ -120,7 +120,7 @@ GoRouter createAppRouter() {
           final alts = extra is List<String> ? extra : const <String>[];
           return _zoomFadePage(
             key: state.pageKey,
-            child: DetailScreenV141(itemId: id, alternateItemIds: alts),
+            child: DetailScreenV143(itemId: id, alternateItemIds: alts),
           );
         },
       ),

@@ -5,15 +5,14 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_1.dart';
-import '../../core/i18n/app_strings_v1_4_1.dart';
+import '../../core/api/media_server_api_v1_4_3.dart';
+import '../../core/i18n/app_strings_v1_4_3.dart';
 import '../../core/models/media_item_v1_4_1.dart';
 import '../../core/providers.dart';
 import '../../core/services/overview_translator_v6.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/poster_image.dart';
-import '../../shared/widgets/tactile_press_v1_4_2.dart';
 import '../downloads/download_controller_v4.dart';
 import '../favorites/favorites_screen_v1_4_1.dart';
 import '../player/player_args.dart';
@@ -41,8 +40,8 @@ class _VersionEntry {
   }
 }
 
-class DetailScreenV141 extends ConsumerStatefulWidget {
-  const DetailScreenV141({
+class DetailScreenV143 extends ConsumerStatefulWidget {
+  const DetailScreenV143({
     super.key,
     required this.itemId,
     this.alternateItemIds = const [],
@@ -52,10 +51,10 @@ class DetailScreenV141 extends ConsumerStatefulWidget {
   final List<String> alternateItemIds;
 
   @override
-  ConsumerState<DetailScreenV141> createState() => _DetailScreenV141State();
+  ConsumerState<DetailScreenV143> createState() => _DetailScreenV143State();
 }
 
-class _DetailScreenV141State extends ConsumerState<DetailScreenV141> {
+class _DetailScreenV143State extends ConsumerState<DetailScreenV143> {
   MediaItem? _item;
   List<_VersionEntry> _versions = const [];
   int _selectedVersionIdx = 0;
@@ -198,9 +197,9 @@ class _DetailScreenV141State extends ConsumerState<DetailScreenV141> {
   Future<void> _maybeAutoTranslateOverview(MediaItem item) async {
     final overview = item.overview;
     if (overview == null || overview.trim().isEmpty) return;
-    final autoEnabled = ref.read(autoTranslateOverviewProviderV141);
+    final autoEnabled = ref.read(autoTranslateOverviewProviderV143);
     if (!autoEnabled) return;
-    final targetLang = ref.read(appStringsProviderV141).targetLangCode;
+    final targetLang = ref.read(appStringsProviderV143).targetLangCode;
     if (!OverviewTranslatorV6.needsTranslation(overview,
         targetLang: targetLang)) {
       return;
@@ -313,153 +312,6 @@ class _DetailScreenV141State extends ConsumerState<DetailScreenV141> {
         );
   }
 
-  void _openVersionSheet(AppStrings s) {
-    if (_versions.length <= 1) return;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: VeloxColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (ctx) => ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        children: [
-          ListTile(
-            title: Text(
-              '${s.selectVersion} (${_versions.length})',
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-          ),
-          for (var i = 0; i < _versions.length; i++)
-            ListTile(
-              leading: Icon(
-                i == _selectedVersionIdx
-                    ? Icons.check_circle_rounded
-                    : Icons.video_file_outlined,
-                color: i == _selectedVersionIdx
-                    ? VeloxColors.accent
-                    : VeloxColors.mutedForeground,
-              ),
-              title: Text(
-                _versions[i].label,
-                style: const TextStyle(fontSize: 13.5),
-              ),
-              subtitle: Text(
-                _versions[i].item.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  color: VeloxColors.mutedForeground,
-                ),
-              ),
-              onTap: () {
-                setState(() {
-                  _selectedVersionIdx = i;
-                  _syncDefaultTracks();
-                });
-                Navigator.pop(ctx);
-              },
-            ),
-        ],
-      ),
-    );
-  }
-
-  void _openAudioPicker(AppStrings s, List<MediaStream> tracks) {
-    if (tracks.isEmpty) return;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: VeloxColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (ctx) => ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        children: [
-          ListTile(
-            title: Text(
-              s.selectAudio,
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-          ),
-          for (final t in tracks)
-            ListTile(
-              leading: Icon(
-                t.index == _selectedAudioIndex
-                    ? Icons.check_circle_rounded
-                    : Icons.audiotrack_rounded,
-                color: t.index == _selectedAudioIndex
-                    ? VeloxColors.accent
-                    : VeloxColors.mutedForeground,
-              ),
-              title: Text(t.label),
-              onTap: () {
-                setState(() => _selectedAudioIndex = t.index);
-                Navigator.pop(ctx);
-              },
-            ),
-        ],
-      ),
-    );
-  }
-
-  void _openSubtitlePicker(AppStrings s, List<MediaStream> tracks) {
-    if (tracks.isEmpty) return;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: VeloxColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (ctx) => ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        children: [
-          ListTile(
-            title: Text(
-              s.selectSubtitle,
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-          ),
-          ListTile(
-            leading: Icon(
-              _selectedSubtitleIndex == -1
-                  ? Icons.check_circle_rounded
-                  : Icons.subtitles_off_outlined,
-              color: _selectedSubtitleIndex == -1
-                  ? VeloxColors.accent
-                  : VeloxColors.mutedForeground,
-            ),
-            title: Text(s.subOff),
-            onTap: () {
-              setState(() => _selectedSubtitleIndex = -1);
-              Navigator.pop(ctx);
-            },
-          ),
-          for (final t in tracks)
-            ListTile(
-              leading: Icon(
-                t.index == _selectedSubtitleIndex
-                    ? Icons.check_circle_rounded
-                    : Icons.subtitles_rounded,
-                color: t.index == _selectedSubtitleIndex
-                    ? VeloxColors.accent
-                    : VeloxColors.mutedForeground,
-              ),
-              title: Text(t.label),
-              onTap: () {
-                setState(() => _selectedSubtitleIndex = t.index);
-                Navigator.pop(ctx);
-              },
-            ),
-        ],
-      ),
-    );
-  }
-
   void _playSelected({bool startFromBeginning = false}) {
     HapticFeedback.mediumImpact();
     final activeVer = _activeVersion;
@@ -477,11 +329,11 @@ class _DetailScreenV141State extends ConsumerState<DetailScreenV141> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV141);
+    final s = ref.watch(appStringsProviderV143);
     final api = ref.watch(activeApiProvider).valueOrNull;
 
     if (_loading) {
-      return const _DetailShimmerSkeletonV141();
+      return const _DetailShimmerSkeletonV143();
     }
     if (_error != null || _item == null || api == null) {
       return Scaffold(
@@ -735,38 +587,164 @@ class _DetailScreenV141State extends ConsumerState<DetailScreenV141> {
                     ),
                   ],
 
-                  // Pre-play Version / Audio / Subtitle selector pills (Yamby-style)
+                  // Pre-play Version / Audio / Subtitle Floating Popup selectors (Yamby-style)
                   if (source != null) ...[
                     const SizedBox(height: 14),
-                    _SelectorPill(
-                      icon: Icons.video_file_outlined,
-                      label: activeVer!.label,
-                      trailingBadge: _versions.length > 1
-                          ? s.versionsBadge(_versions.length)
-                          : null,
-                      showChevron: _versions.length > 1,
-                      onTap: _versions.length > 1
-                          ? () => _openVersionSheet(s)
-                          : null,
-                    ),
+                    if (_versions.length > 1)
+                      PopupMenuButton<int>(
+                        offset: const Offset(0, 40),
+                        color: VeloxColors.elevated,
+                        onSelected: (idx) {
+                          HapticFeedback.selectionClick();
+                          setState(() {
+                            _selectedVersionIdx = idx;
+                            _syncDefaultTracks();
+                          });
+                        },
+                        itemBuilder: (_) => [
+                          for (var i = 0; i < _versions.length; i++)
+                            PopupMenuItem<int>(
+                              value: i,
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    i == _selectedVersionIdx
+                                        ? Icons.check_rounded
+                                        : Icons.video_file_outlined,
+                                    size: 16,
+                                    color: i == _selectedVersionIdx
+                                        ? VeloxColors.accent
+                                        : VeloxColors.mutedForeground,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      _versions[i].label,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                        child: _SelectorPill(
+                          icon: Icons.video_file_outlined,
+                          label: activeVer!.label,
+                          trailingBadge: s.versionsBadge(_versions.length),
+                          showChevron: true,
+                        ),
+                      )
+                    else
+                      _SelectorPill(
+                        icon: Icons.video_file_outlined,
+                        label: activeVer!.label,
+                      ),
                     if (audioTracks.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      _SelectorPill(
-                        icon: Icons.headphones_rounded,
-                        label: selectedAudio?.label ?? s.audio,
-                        showChevron: audioTracks.length > 1,
-                        onTap: () => _openAudioPicker(s, audioTracks),
+                      PopupMenuButton<int>(
+                        offset: const Offset(0, 40),
+                        color: VeloxColors.elevated,
+                        onSelected: (idx) {
+                          HapticFeedback.selectionClick();
+                          setState(() => _selectedAudioIndex = idx);
+                        },
+                        itemBuilder: (_) => [
+                          for (final t in audioTracks)
+                            PopupMenuItem<int>(
+                              value: t.index,
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    t.index == _selectedAudioIndex
+                                        ? Icons.check_rounded
+                                        : Icons.audiotrack_rounded,
+                                    size: 16,
+                                    color: t.index == _selectedAudioIndex
+                                        ? VeloxColors.accent
+                                        : VeloxColors.mutedForeground,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      t.label,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                        child: _SelectorPill(
+                          icon: Icons.headphones_rounded,
+                          label: selectedAudio?.label ?? s.audio,
+                          showChevron: audioTracks.length > 1,
+                        ),
                       ),
                     ],
                     if (subTracks.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      _SelectorPill(
-                        icon: Icons.subtitles_outlined,
-                        label: _selectedSubtitleIndex == -1
-                            ? s.subOff
-                            : (selectedSub?.label ?? s.subtitles),
-                        showChevron: true,
-                        onTap: () => _openSubtitlePicker(s, subTracks),
+                      PopupMenuButton<int>(
+                        offset: const Offset(0, 40),
+                        color: VeloxColors.elevated,
+                        onSelected: (idx) {
+                          HapticFeedback.selectionClick();
+                          setState(() => _selectedSubtitleIndex = idx);
+                        },
+                        itemBuilder: (_) => [
+                          PopupMenuItem<int>(
+                            value: -1,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  _selectedSubtitleIndex == -1
+                                      ? Icons.check_rounded
+                                      : Icons.subtitles_off_outlined,
+                                  size: 16,
+                                  color: _selectedSubtitleIndex == -1
+                                      ? VeloxColors.accent
+                                      : VeloxColors.mutedForeground,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(s.subOff,
+                                    style: const TextStyle(fontSize: 13)),
+                              ],
+                            ),
+                          ),
+                          for (final t in subTracks)
+                            PopupMenuItem<int>(
+                              value: t.index,
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    t.index == _selectedSubtitleIndex
+                                        ? Icons.check_rounded
+                                        : Icons.subtitles_rounded,
+                                    size: 16,
+                                    color: t.index == _selectedSubtitleIndex
+                                        ? VeloxColors.accent
+                                        : VeloxColors.mutedForeground,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      t.label,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                        child: _SelectorPill(
+                          icon: Icons.subtitles_outlined,
+                          label: _selectedSubtitleIndex == -1
+                              ? s.subOff
+                              : (selectedSub?.label ?? s.subtitles),
+                          showChevron: true,
+                        ),
                       ),
                     ],
                   ],
@@ -1190,77 +1168,72 @@ class _SelectorPill extends StatelessWidget {
     required this.label,
     this.trailingBadge,
     this.showChevron = false,
-    this.onTap,
   });
 
   final IconData icon;
   final String label;
   final String? trailingBadge;
   final bool showChevron;
-  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return TactilePress(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(
-          color: VeloxColors.surface,
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(color: VeloxColors.glassBorder),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: VeloxColors.mutedForeground),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: VeloxColors.surface,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: VeloxColors.glassBorder),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: VeloxColors.mutedForeground),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          if (trailingBadge != null) ...[
             const SizedBox(width: 8),
-            Flexible(
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: VeloxColors.accent.withValues(alpha: 0.22),
+                borderRadius: BorderRadius.circular(999),
+              ),
               child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                trailingBadge!,
                 style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: VeloxColors.indigoGlow,
                 ),
               ),
             ),
-            if (trailingBadge != null) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: VeloxColors.accent.withValues(alpha: 0.22),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  trailingBadge!,
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: VeloxColors.indigoGlow,
-                  ),
-                ),
-              ),
-            ],
-            if (showChevron) ...[
-              const SizedBox(width: 4),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 16,
-                color: VeloxColors.mutedForeground,
-              ),
-            ],
           ],
-        ),
+          if (showChevron) ...[
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 16,
+              color: VeloxColors.mutedForeground,
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
-class _DetailShimmerSkeletonV141 extends StatelessWidget {
-  const _DetailShimmerSkeletonV141();
+class _DetailShimmerSkeletonV143 extends StatelessWidget {
+  const _DetailShimmerSkeletonV143();
 
   @override
   Widget build(BuildContext context) {

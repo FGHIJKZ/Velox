@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-import 'api/media_server_api_v1_4_1.dart';
+import 'api/media_server_api_v1_4_3.dart';
 import 'models/server_profile.dart';
 import 'platform_bridge.dart';
 import 'services/overview_translator_v6.dart';
-import 'storage/app_database_v6.dart';
+import 'storage/app_database_v1_4_3.dart';
 import 'storage/secure_token_store.dart';
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {

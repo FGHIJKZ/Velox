@@ -474,6 +474,43 @@ class MediaItem {
     );
   }
 
+  Map<String, dynamic> toJson() {
+    return {
+      'Id': id,
+      'Name': name,
+      'Type': type,
+      'Overview': overview,
+      'ProductionYear': productionYear,
+      'PremiereDate': premiereDate,
+      'CommunityRating': communityRating,
+      'OfficialRating': officialRating,
+      'RunTimeTicks': runtimeTicks,
+      'UserData': {
+        'PlaybackPositionTicks': playbackPositionTicks,
+        'Played': played,
+        'IsFavorite': isFavorite,
+        'PlayedPercentage': playedPercentage,
+      },
+      'SeriesId': seriesId,
+      'SeriesName': seriesName,
+      'SeasonId': seasonId,
+      'ParentIndexNumber': parentIndexNumber,
+      'IndexNumber': indexNumber,
+      'ImageTags': {
+        if (primaryImageTag != null) 'Primary': primaryImageTag,
+        if (logoImageTag != null) 'Logo': logoImageTag,
+      },
+      if (backdropImageTag != null) 'BackdropImageTags': [backdropImageTag],
+      'ParentBackdropItemId': parentBackdropItemId,
+      if (parentBackdropImageTag != null)
+        'ParentBackdropImageTags': [parentBackdropImageTag],
+      'CollectionType': collectionType,
+      'RecursiveItemCount': episodeCount,
+      'ProviderIds': providerIds,
+      'Genres': genres,
+    };
+  }
+
   factory MediaItem.fromJson(Map<String, dynamic> json) {
     final userData = (json['UserData'] as Map<String, dynamic>?) ?? const {};
     final imageTags = (json['ImageTags'] as Map<String, dynamic>?) ?? const {};

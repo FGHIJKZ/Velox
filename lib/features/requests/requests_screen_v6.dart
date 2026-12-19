@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
 import '../../core/api/seerr_api_v6.dart';
-import '../../core/i18n/app_strings_v1_4_1.dart';
+import '../../core/i18n/app_strings_v1_4_3.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
@@ -101,7 +101,7 @@ class _RequestsScreenV6State extends ConsumerState<RequestsScreenV6> {
       _error = null;
       _authRequired = false;
     });
-    final s = ref.read(appStringsProviderV141);
+    final s = ref.read(appStringsProviderV143);
     try {
       if (_tabIndex == 1) {
         final reqs = await _api.getRequests();
@@ -158,7 +158,7 @@ class _RequestsScreenV6State extends ConsumerState<RequestsScreenV6> {
   }
 
   Future<void> _openSignInDialog() async {
-    final s = ref.read(appStringsProviderV141);
+    final s = ref.read(appStringsProviderV143);
     final activeServer = ref.read(serversProvider).valueOrNull?.activeServer;
     final ok = await showDialog<bool>(
       context: context,
@@ -188,7 +188,7 @@ class _RequestsScreenV6State extends ConsumerState<RequestsScreenV6> {
   }
 
   Future<void> _requestMedia(SeerrMediaItem item) async {
-    final s = ref.read(appStringsProviderV141);
+    final s = ref.read(appStringsProviderV143);
     if (!_isSignedIn) {
       await _openSignInDialog();
       return;
@@ -337,7 +337,7 @@ class _RequestsScreenV6State extends ConsumerState<RequestsScreenV6> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV141);
+    final s = ref.watch(appStringsProviderV143);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,

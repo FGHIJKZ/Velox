@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/i18n/app_strings_v1_4_1.dart';
+import '../../core/i18n/app_strings_v1_4_3.dart';
 import '../../core/models/download_task_v4.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/poster_image.dart';
@@ -22,7 +22,7 @@ class DownloadsScreenV5 extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(appStringsProviderV141);
+    final s = ref.watch(appStringsProviderV143);
     final downloadsAsync = ref.watch(downloadControllerProviderV4);
 
     return Scaffold(

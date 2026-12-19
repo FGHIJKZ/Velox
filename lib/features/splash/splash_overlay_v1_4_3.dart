@@ -1,43 +1,83 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
+import '../home/home_screen_v1_4_3.dart';
 
-/// Cinematic OLED Indigo-Violet app launch overlay (~1.2s).
-/// Overlays the live app so Home loads underneath with zero extra wait.
-class SplashOverlayV142 extends StatefulWidget {
-  const SplashOverlayV142({super.key, required this.child});
+/// Cinematic OLED Indigo-Violet app launch overlay (~1.85s).
+/// Waits smoothly for Home data/cache to be ready (up to 2.6s max)
+/// before zoom-fading into the already-rendered Home screen.
+class SplashOverlayV143 extends ConsumerStatefulWidget {
+  const SplashOverlayV143({super.key, required this.child});
 
   final Widget child;
 
   @override
-  State<SplashOverlayV142> createState() => _SplashOverlayV142State();
+  ConsumerState<SplashOverlayV143> createState() => _SplashOverlayV143State();
 }
 
-class _SplashOverlayV142State extends State<SplashOverlayV142>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
+class _SplashOverlayV143State extends ConsumerState<SplashOverlayV143>
+    with TickerProviderStateMixin {
+  late final AnimationController _introCtrl;
+  late final AnimationController _exitCtrl;
+  Timer? _maxWaitTimer;
+  bool _introDone = false;
+  bool _exiting = false;
   bool _dismissed = false;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(
+    _introCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1220),
+      duration: const Duration(milliseconds: 1450),
     );
-    _ctrl.addStatusListener((status) {
+    _exitCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 360),
+    );
+
+    _introCtrl.addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) {
+        _introDone = true;
+        _tryStartExit();
+      }
+    });
+    _exitCtrl.addStatusListener((status) {
       if (status == AnimationStatus.completed && mounted) {
         setState(() => _dismissed = true);
       }
     });
-    _ctrl.forward();
+
+    _maxWaitTimer = Timer(const Duration(milliseconds: 2600), () {
+      if (mounted && !_exiting) _startExit();
+    });
+
+    _introCtrl.forward();
+  }
+
+  void _tryStartExit() {
+    if (_exiting || !_introDone) return;
+    if (ref.read(homeReadyProviderV143)) {
+      _startExit();
+    }
+  }
+
+  void _startExit() {
+    if (_exiting) return;
+    _exiting = true;
+    _maxWaitTimer?.cancel();
+    _exitCtrl.forward();
   }
 
   @override
   void dispose() {
-    _ctrl.dispose();
+    _maxWaitTimer?.cancel();
+    _introCtrl.dispose();
+    _exitCtrl.dispose();
     super.dispose();
   }
 
@@ -45,41 +85,40 @@ class _SplashOverlayV142State extends State<SplashOverlayV142>
   Widget build(BuildContext context) {
     if (_dismissed) return widget.child;
 
+    ref.listen<bool>(homeReadyProviderV143, (_, ready) {
+      if (ready && _introDone && !_exiting) {
+        _startExit();
+      }
+    });
+
     return Stack(
       fit: StackFit.expand,
       children: [
         widget.child,
         AnimatedBuilder(
-          animation: _ctrl,
+          animation: Listenable.merge([_introCtrl, _exitCtrl]),
           builder: (context, _) {
-            final t = _ctrl.value;
+            final t = _introCtrl.value;
+            final exitT = Curves.easeInOutCubic.transform(_exitCtrl.value);
 
-            // Ambient radial glow bloom (0.0 -> 0.65)
-            final glowT = Curves.easeOutCubic.transform((t / 0.65).clamp(0.0, 1.0));
-            final glowScale = 0.45 + glowT * 0.72;
-            final glowOpacity = (glowT * 0.9).clamp(0.0, 0.9);
+            final glowT =
+                Curves.easeOutCubic.transform((t / 0.72).clamp(0.0, 1.0));
+            final glowScale = 0.45 + glowT * 0.75;
+            final glowOpacity = (glowT * 0.92).clamp(0.0, 0.92);
 
-            // Icon spring pop-in (0.04 -> 0.48)
             final iconT = Curves.easeOutBack
-                .transform(((t - 0.04) / 0.44).clamp(0.0, 1.0));
-            final iconOpacity = ((t - 0.04) / 0.22).clamp(0.0, 1.0);
+                .transform(((t - 0.05) / 0.46).clamp(0.0, 1.0));
+            final iconOpacity = ((t - 0.05) / 0.24).clamp(0.0, 1.0);
             final iconScale = 0.68 + iconT * 0.32;
 
-            // Diagonal holographic sheen sweep (0.34 -> 0.74)
             final sheenT = Curves.easeInOutCubic
-                .transform(((t - 0.34) / 0.40).clamp(0.0, 1.0));
+                .transform(((t - 0.42) / 0.44).clamp(0.0, 1.0));
 
-            // Wordmark slide + fade (0.24 -> 0.58)
             final wordT = Curves.easeOutCubic
-                .transform(((t - 0.24) / 0.34).clamp(0.0, 1.0));
-
-            // Subtitle slide + fade (0.34 -> 0.64)
+                .transform(((t - 0.28) / 0.36).clamp(0.0, 1.0));
             final subT = Curves.easeOutCubic
-                .transform(((t - 0.34) / 0.30).clamp(0.0, 1.0));
+                .transform(((t - 0.40) / 0.32).clamp(0.0, 1.0));
 
-            // Exit zoom-out + fade-out (0.76 -> 1.0)
-            final exitT = Curves.easeInOutCubic
-                .transform(((t - 0.76) / 0.24).clamp(0.0, 1.0));
             final overallOpacity = (1.0 - exitT).clamp(0.0, 1.0);
             final overallScale = 1.0 + exitT * 0.09;
 
@@ -100,13 +139,13 @@ class _SplashOverlayV142State extends State<SplashOverlayV142>
                             child: Opacity(
                               opacity: glowOpacity,
                               child: Container(
-                                width: 250,
-                                height: 250,
+                                width: 260,
+                                height: 260,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   gradient: RadialGradient(
                                     colors: [
-                                      VeloxColors.accent.withValues(alpha: 0.42),
+                                      VeloxColors.accent.withValues(alpha: 0.44),
                                       VeloxColors.violet.withValues(alpha: 0.16),
                                       Colors.transparent,
                                     ],
@@ -124,8 +163,8 @@ class _SplashOverlayV142State extends State<SplashOverlayV142>
                                 child: Transform.scale(
                                   scale: iconScale,
                                   child: Container(
-                                    width: 86,
-                                    height: 86,
+                                    width: 88,
+                                    height: 88,
                                     decoration: BoxDecoration(
                                       borderRadius: BorderRadius.circular(24),
                                       gradient: const LinearGradient(
@@ -168,18 +207,17 @@ class _SplashOverlayV142State extends State<SplashOverlayV142>
                                             ).createShader(rect),
                                             child: const Icon(
                                               Icons.play_arrow_rounded,
-                                              size: 52,
+                                              size: 54,
                                               color: Colors.white,
                                             ),
                                           ),
                                         ),
-                                        // Diagonal sheen sweep
-                                        if (t >= 0.34 && t <= 0.76)
+                                        if (t >= 0.42 && t <= 0.88)
                                           Positioned(
-                                            left: -90 + sheenT * 230,
+                                            left: -90 + sheenT * 240,
                                             top: -20,
                                             bottom: -20,
-                                            width: 46,
+                                            width: 48,
                                             child: Transform.rotate(
                                               angle: math.pi / 12,
                                               child: DecoratedBox(

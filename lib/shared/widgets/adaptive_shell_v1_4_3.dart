@@ -5,16 +5,16 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/i18n/app_strings_v1_4_1.dart';
+import '../../core/i18n/app_strings_v1_4_3.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v1_4_2.dart';
+import '../../core/services/update_checker_v1_4_3.dart';
 import '../../features/downloads/download_controller_v4.dart';
 import 'glass_components_v3.dart';
 import 'tactile_press_v1_4_2.dart';
-import 'update_dialog_v1_4_2.dart';
+import 'update_dialog_v1_4_3.dart';
 
-class AdaptiveShellV142 extends ConsumerStatefulWidget {
-  const AdaptiveShellV142({
+class AdaptiveShellV143 extends ConsumerStatefulWidget {
+  const AdaptiveShellV143({
     super.key,
     required this.navigationShell,
   });
@@ -22,11 +22,11 @@ class AdaptiveShellV142 extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
   @override
-  ConsumerState<AdaptiveShellV142> createState() =>
-      _AdaptiveShellV142State();
+  ConsumerState<AdaptiveShellV143> createState() =>
+      _AdaptiveShellV143State();
 }
 
-class _AdaptiveShellV142State extends ConsumerState<AdaptiveShellV142>
+class _AdaptiveShellV143State extends ConsumerState<AdaptiveShellV143>
     with WidgetsBindingObserver {
   bool _startupRan = false;
   bool _updateDialogOpen = false;
@@ -65,7 +65,7 @@ class _AdaptiveShellV142State extends ConsumerState<AdaptiveShellV142>
 
   Future<void> _checkUpdateAndPrompt({required bool onlyIfStale}) async {
     if (_updateDialogOpen) return;
-    final notifier = ref.read(appUpdateProviderV142.notifier);
+    final notifier = ref.read(appUpdateProviderV143.notifier);
     final info = onlyIfStale
         ? await notifier.checkForUpdateIfStale()
         : await notifier.checkForUpdate();
@@ -74,7 +74,7 @@ class _AdaptiveShellV142State extends ConsumerState<AdaptiveShellV142>
       await showDialog<void>(
         context: context,
         barrierDismissible: true,
-        builder: (_) => UpdateDialogV142(update: info),
+        builder: (_) => UpdateDialogV143(update: info),
       );
       _updateDialogOpen = false;
     }
@@ -89,7 +89,7 @@ class _AdaptiveShellV142State extends ConsumerState<AdaptiveShellV142>
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV141);
+    final s = ref.watch(appStringsProviderV143);
     final isTv = ref.watch(isAndroidTvProvider).valueOrNull ?? false;
     final width = MediaQuery.sizeOf(context).width;
     final useRail = isTv || width >= 600;
