@@ -4,13 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_6.dart';
+import '../../core/api/media_server_api_v1_4_7.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
-import '../../shared/widgets/media_poster_card_v1_4_1.dart';
+import '../../shared/widgets/media_poster_card_v1_4_7.dart';
 import '../../shared/widgets/poster_image.dart';
 import '../../shared/widgets/tactile_press_v1_4_2.dart';
 
@@ -18,7 +18,7 @@ enum _LibSubTab { all, resume, recent, genres, favorites }
 
 enum _LibViewStyle { poster, backdrop }
 
-final libraryViewsProviderV143 = FutureProvider<List<MediaItem>>((ref) async {
+final libraryViewsProviderV147 = FutureProvider<List<MediaItem>>((ref) async {
   final api = await ref.watch(activeApiProvider.future);
   if (api == null) return const [];
   final views = await api.getViews();
@@ -28,16 +28,16 @@ final libraryViewsProviderV143 = FutureProvider<List<MediaItem>>((ref) async {
   }).toList();
 });
 
-class LibraryScreenV143 extends ConsumerStatefulWidget {
-  const LibraryScreenV143({super.key, this.initialViewId});
+class LibraryScreenV147 extends ConsumerStatefulWidget {
+  const LibraryScreenV147({super.key, this.initialViewId});
 
   final String? initialViewId;
 
   @override
-  ConsumerState<LibraryScreenV143> createState() => _LibraryScreenV143State();
+  ConsumerState<LibraryScreenV147> createState() => _LibraryScreenV147State();
 }
 
-class _LibraryScreenV143State extends ConsumerState<LibraryScreenV143> {
+class _LibraryScreenV147State extends ConsumerState<LibraryScreenV147> {
   String? _selectedViewId;
   _LibSubTab _subTab = _LibSubTab.all;
   _LibViewStyle _viewStyle = _LibViewStyle.poster;
@@ -45,6 +45,8 @@ class _LibraryScreenV143State extends ConsumerState<LibraryScreenV143> {
   String _sortOrder = 'Descending';
   String? _selectedGenreId;
   String? _selectedGenreName;
+  String? _selectedAudioLang;
+  String? _selectedAudioCodec;
 
   @override
   void initState() {
@@ -53,7 +55,7 @@ class _LibraryScreenV143State extends ConsumerState<LibraryScreenV143> {
   }
 
   @override
-  void didUpdateWidget(covariant LibraryScreenV143 oldWidget) {
+  void didUpdateWidget(covariant LibraryScreenV147 oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.initialViewId != null &&
         widget.initialViewId != oldWidget.initialViewId) {
@@ -129,6 +131,186 @@ class _LibraryScreenV143State extends ConsumerState<LibraryScreenV143> {
               },
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  static const _presetAudioLangs = <(String code, String th, String en)>[
+    ('tha', 'ไทย', 'Thai'),
+    ('eng', 'อังกฤษ', 'English'),
+    ('zho', 'จีน', 'Chinese'),
+    ('jpn', 'ญี่ปุ่น', 'Japanese'),
+    ('kor', 'เกาหลี', 'Korean'),
+  ];
+
+  static const _presetAudioCodecs = <(String code, String label)>[
+    ('aac', 'AAC'),
+    ('ac3', 'AC3 / Dolby'),
+    ('eac3', 'EAC3 / DD+'),
+    ('truehd', 'TrueHD'),
+    ('dts', 'DTS'),
+    ('flac', 'FLAC'),
+  ];
+
+  String _audioLangLabel(String code, bool isThai) {
+    final lc = code.toLowerCase();
+    for (final p in _presetAudioLangs) {
+      if (p.$1 == lc) return isThai ? p.$2 : p.$3;
+    }
+    return code.toUpperCase();
+  }
+
+  Future<void> _openAudioFilterSheet(
+    MediaServerApi api,
+    String parentId,
+    AppStrings s,
+  ) async {
+    final serverFilters = await api.getLibraryAudioFilters(parentId: parentId);
+    if (!mounted) return;
+    final extraLangs = serverFilters.languages
+        .where((l) => !_presetAudioLangs.any((p) => p.$1 == l))
+        .take(12)
+        .toList();
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: VeloxColors.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.graphic_eq_rounded,
+                    color: VeloxColors.indigoGlow,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      s.isThai ? 'กรองตามเสียง' : 'Filter by Audio',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  if (_selectedAudioLang != null || _selectedAudioCodec != null)
+                    TextButton(
+                      onPressed: () {
+                        setState(() {
+                          _selectedAudioLang = null;
+                          _selectedAudioCodec = null;
+                        });
+                        Navigator.pop(ctx);
+                      },
+                      child: Text(s.isThai ? 'ล้างทั้งหมด' : 'Reset'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                s.isThai ? 'ภาษาเสียง' : 'Audio Language',
+                style: const TextStyle(
+                  color: VeloxColors.mutedForeground,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: Text(s.all),
+                    selected: _selectedAudioLang == null,
+                    onSelected: (_) {
+                      setState(() => _selectedAudioLang = null);
+                      setModal(() {});
+                    },
+                  ),
+                  for (final p in _presetAudioLangs)
+                    ChoiceChip(
+                      label: Text(s.isThai ? p.$2 : p.$3),
+                      selected: _selectedAudioLang == p.$1,
+                      onSelected: (_) {
+                        setState(() {
+                          _selectedAudioLang =
+                              _selectedAudioLang == p.$1 ? null : p.$1;
+                        });
+                        setModal(() {});
+                      },
+                    ),
+                  for (final extra in extraLangs)
+                    ChoiceChip(
+                      label: Text(extra.toUpperCase()),
+                      selected: _selectedAudioLang == extra,
+                      onSelected: (_) {
+                        setState(() {
+                          _selectedAudioLang =
+                              _selectedAudioLang == extra ? null : extra;
+                        });
+                        setModal(() {});
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                s.isThai ? 'รูปแบบเสียง (Codec)' : 'Audio Codec',
+                style: const TextStyle(
+                  color: VeloxColors.mutedForeground,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: Text(s.all),
+                    selected: _selectedAudioCodec == null,
+                    onSelected: (_) {
+                      setState(() => _selectedAudioCodec = null);
+                      setModal(() {});
+                    },
+                  ),
+                  for (final c in _presetAudioCodecs)
+                    ChoiceChip(
+                      label: Text(c.$2),
+                      selected: _selectedAudioCodec == c.$1,
+                      onSelected: (_) {
+                        setState(() {
+                          _selectedAudioCodec =
+                              _selectedAudioCodec == c.$1 ? null : c.$1;
+                        });
+                        setModal(() {});
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(s.isThai ? 'ตกลง' : 'Apply'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -223,7 +405,7 @@ class _LibraryScreenV143State extends ConsumerState<LibraryScreenV143> {
   Widget build(BuildContext context) {
     final s = ref.watch(appStringsProviderV144);
     final apiAsync = ref.watch(activeApiProvider);
-    final viewsAsync = ref.watch(libraryViewsProviderV143);
+    final viewsAsync = ref.watch(libraryViewsProviderV147);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
@@ -408,7 +590,7 @@ class _LibraryScreenV143State extends ConsumerState<LibraryScreenV143> {
                               _selectedGenreName = name;
                             }),
                           )
-                        : _PagedLibraryGridV143(
+                        : _PagedLibraryGridV147(
                             s: s,
                             api: api,
                             parentId: selectedView.id,
@@ -422,9 +604,23 @@ class _LibraryScreenV143State extends ConsumerState<LibraryScreenV143> {
                             sortOrder: _subTab == _LibSubTab.recent
                                 ? 'Descending'
                                 : _sortOrder,
+                            audioLang: _selectedAudioLang,
+                            audioCodec: _selectedAudioCodec,
+                            audioFilterSummary: [
+                              if (_selectedAudioLang != null)
+                                _audioLangLabel(_selectedAudioLang!, s.isThai),
+                              if (_selectedAudioCodec != null)
+                                _selectedAudioCodec!.toUpperCase(),
+                            ].join(' · '),
+                            onClearAudioFilter: () => setState(() {
+                              _selectedAudioLang = null;
+                              _selectedAudioCodec = null;
+                            }),
                             sortLabel: _sortLabel(s),
                             onShuffle: () => _openRandom(api, selectedView),
                             onOpenStyle: () => _openStyleSheet(s),
+                            onOpenFilter: () =>
+                                _openAudioFilterSheet(api, selectedId, s),
                             onOpenSort: () => _openSortSheet(s),
                           ),
                   ),
@@ -517,8 +713,8 @@ class _GenresGridV143State extends State<_GenresGridV143> {
   }
 }
 
-class _PagedLibraryGridV143 extends StatefulWidget {
-  const _PagedLibraryGridV143({
+class _PagedLibraryGridV147 extends StatefulWidget {
+  const _PagedLibraryGridV147({
     required this.s,
     required this.api,
     required this.parentId,
@@ -526,11 +722,16 @@ class _PagedLibraryGridV143 extends StatefulWidget {
     required this.subTab,
     required this.viewStyle,
     this.genreId,
+    this.audioLang,
+    this.audioCodec,
+    required this.audioFilterSummary,
+    required this.onClearAudioFilter,
     required this.sortBy,
     required this.sortOrder,
     required this.sortLabel,
     required this.onShuffle,
     required this.onOpenStyle,
+    required this.onOpenFilter,
     required this.onOpenSort,
   });
 
@@ -541,18 +742,23 @@ class _PagedLibraryGridV143 extends StatefulWidget {
   final _LibSubTab subTab;
   final _LibViewStyle viewStyle;
   final String? genreId;
+  final String? audioLang;
+  final String? audioCodec;
+  final String audioFilterSummary;
+  final VoidCallback onClearAudioFilter;
   final String sortBy;
   final String sortOrder;
   final String sortLabel;
   final VoidCallback onShuffle;
   final VoidCallback onOpenStyle;
+  final VoidCallback onOpenFilter;
   final VoidCallback onOpenSort;
 
   @override
-  State<_PagedLibraryGridV143> createState() => _PagedLibraryGridV143State();
+  State<_PagedLibraryGridV147> createState() => _PagedLibraryGridV147State();
 }
 
-class _PagedLibraryGridV143State extends State<_PagedLibraryGridV143> {
+class _PagedLibraryGridV147State extends State<_PagedLibraryGridV147> {
   static const _pageSize = 60;
   final _scrollCtrl = ScrollController();
 
@@ -579,11 +785,13 @@ class _PagedLibraryGridV143State extends State<_PagedLibraryGridV143> {
   }
 
   @override
-  void didUpdateWidget(covariant _PagedLibraryGridV143 oldWidget) {
+  void didUpdateWidget(covariant _PagedLibraryGridV147 oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.parentId != widget.parentId ||
         oldWidget.subTab != widget.subTab ||
         oldWidget.genreId != widget.genreId ||
+        oldWidget.audioLang != widget.audioLang ||
+        oldWidget.audioCodec != widget.audioCodec ||
         oldWidget.sortBy != widget.sortBy ||
         oldWidget.sortOrder != widget.sortOrder ||
         oldWidget.api.server.id != widget.api.server.id) {
@@ -641,6 +849,8 @@ class _PagedLibraryGridV143State extends State<_PagedLibraryGridV143> {
         includeItemTypes: _includeTypes,
         filters: _filters,
         genreIds: widget.genreId,
+        audioLanguages: widget.audioLang,
+        audioCodecs: widget.audioCodec,
         sortBy: widget.sortBy,
         sortOrder: widget.sortOrder,
         startIndex: _nextStartIndex,
@@ -714,6 +924,40 @@ class _PagedLibraryGridV143State extends State<_PagedLibraryGridV143> {
                   ),
                 ),
               ),
+              const SizedBox(width: 6),
+              TactilePress(
+                onTap: widget.onOpenFilter,
+                child: Padding(
+                  padding: const EdgeInsets.all(5),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Icon(
+                        widget.audioFilterSummary.isNotEmpty
+                            ? Icons.filter_alt_rounded
+                            : Icons.filter_alt_outlined,
+                        size: 20,
+                        color: widget.audioFilterSummary.isNotEmpty
+                            ? VeloxColors.indigoGlow
+                            : VeloxColors.foreground,
+                      ),
+                      if (widget.audioFilterSummary.isNotEmpty)
+                        Positioned(
+                          right: -1,
+                          top: -1,
+                          child: Container(
+                            width: 7,
+                            height: 7,
+                            decoration: const BoxDecoration(
+                              color: VeloxColors.accent,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
               const SizedBox(width: 8),
               TactilePress(
                 onTap: widget.onOpenSort,
@@ -747,6 +991,54 @@ class _PagedLibraryGridV143State extends State<_PagedLibraryGridV143> {
             ],
           ),
         ),
+        if (widget.audioFilterSummary.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: GestureDetector(
+                onTap: widget.onClearAudioFilter,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: VeloxColors.accent.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: VeloxColors.accent.withValues(alpha: 0.55),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.graphic_eq_rounded,
+                        size: 14,
+                        color: VeloxColors.indigoGlow,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        '${widget.s.isThai ? 'เสียง' : 'Audio'}: ${widget.audioFilterSummary}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      const Icon(
+                        Icons.close_rounded,
+                        size: 14,
+                        color: VeloxColors.mutedForeground,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         Expanded(
           child: _initialLoading
               ? GridView.builder(
@@ -856,7 +1148,7 @@ class _PagedLibraryGridV143State extends State<_PagedLibraryGridV143> {
                                 tag: item.primaryImageTag,
                                 maxWidth: 320,
                               );
-                              return MediaPosterCardV141(
+                              return MediaPosterCardV147(
                                 item: item,
                                 imageUrl: imgUrl,
                                 headers: widget.api.authHeaders,

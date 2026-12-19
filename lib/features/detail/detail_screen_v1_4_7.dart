@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_6.dart';
+import '../../core/api/media_server_api_v1_4_7.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
@@ -40,8 +40,8 @@ class _VersionEntry {
   }
 }
 
-class DetailScreenV146 extends ConsumerStatefulWidget {
-  const DetailScreenV146({
+class DetailScreenV147 extends ConsumerStatefulWidget {
+  const DetailScreenV147({
     super.key,
     required this.itemId,
     this.alternateItemIds = const [],
@@ -51,10 +51,10 @@ class DetailScreenV146 extends ConsumerStatefulWidget {
   final List<String> alternateItemIds;
 
   @override
-  ConsumerState<DetailScreenV146> createState() => _DetailScreenV146State();
+  ConsumerState<DetailScreenV147> createState() => _DetailScreenV147State();
 }
 
-class _DetailScreenV146State extends ConsumerState<DetailScreenV146> {
+class _DetailScreenV147State extends ConsumerState<DetailScreenV147> {
   MediaItem? _item;
   List<_VersionEntry> _versions = const [];
   int _selectedVersionIdx = 0;

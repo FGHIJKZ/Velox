@@ -6,15 +6,15 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_6.dart';
+import '../../core/api/media_server_api_v1_4_7.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/models/server_profile.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
-import '../../shared/widgets/velox_logo_v1_4_5.dart';
-import '../../shared/widgets/media_poster_card_v1_4_1.dart';
+import '../../shared/widgets/velox_logo_v1_4_7.dart';
+import '../../shared/widgets/media_poster_card_v1_4_7.dart';
 import '../../shared/widgets/poster_image.dart';
 import '../../shared/widgets/tactile_press_v1_4_2.dart';
 
@@ -227,8 +227,8 @@ final topRankedQueryProviderV143 = FutureProvider.family<List<MediaItem>,
   );
 });
 
-class HomeScreenV145 extends ConsumerWidget {
-  const HomeScreenV145({super.key});
+class HomeScreenV147 extends ConsumerWidget {
+  const HomeScreenV147({super.key});
 
   void _openQuickServerSwitcher(
     BuildContext context,
@@ -610,6 +610,9 @@ class _CompactHeroCarouselV143State
                   decoration: BoxDecoration(
                     color: VeloxColors.nightHero,
                     borderRadius: BorderRadius.circular(20),
+                  ),
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: VeloxColors.glassBorder),
                   ),
                   clipBehavior: Clip.antiAlias,
@@ -777,6 +780,9 @@ class _LibrariesArtworkStripV143 extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: VeloxColors.surface,
                             borderRadius: BorderRadius.circular(14),
+                          ),
+                          foregroundDecoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
                             border: Border.all(color: VeloxColors.glassBorder),
                           ),
                           clipBehavior: Clip.antiAlias,
@@ -880,6 +886,9 @@ class _CompactLandscapeCarouselV143 extends StatelessWidget {
                           height: 110,
                           decoration: BoxDecoration(
                             color: VeloxColors.surface,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          foregroundDecoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(color: VeloxColors.glassBorder),
                           ),
@@ -1123,7 +1132,7 @@ class _TopRankedSectionV143State
                             tag: item.primaryImageTag,
                             maxWidth: 320,
                           );
-                          return MediaPosterCardV141(
+                          return MediaPosterCardV147(
                             width: 114,
                             posterHeight: 166,
                             rank: index + 1,
@@ -1247,7 +1256,7 @@ class _CompactPosterCarouselV143 extends StatelessWidget {
                   tag: item.primaryImageTag,
                   maxWidth: 320,
                 );
-                return MediaPosterCardV141(
+                return MediaPosterCardV147(
                   width: 114,
                   posterHeight: 166,
                   item: item,
@@ -1287,7 +1296,7 @@ class _WelcomeEmptyStateV143 extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const VeloxLogoV145(
+              const VeloxLogoV147(
                 size: 76,
                 borderRadius: 22,
                 showBorder: true,

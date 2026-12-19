@@ -1,41 +1,66 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../features/detail/detail_screen_v1_4_6.dart';
+import '../features/detail/detail_screen_v1_4_7.dart';
 import '../features/downloads/downloads_screen_v5.dart';
 import '../features/favorites/favorites_screen_v1_4_1.dart';
-import '../features/home/home_screen_v1_4_5.dart';
-import '../features/library/library_screen_v1_4_3.dart';
+import '../features/home/home_screen_v1_4_7.dart';
+import '../features/library/library_screen_v1_4_7.dart';
 import '../features/library/search_screen_v1_4_1.dart';
 import '../features/person/person_screen_v1_4_4.dart';
 import '../features/player/player_args.dart';
-import '../features/player/video_player_screen_v1_4_6.dart';
+import '../features/player/video_player_screen_v1_4_7.dart';
 import '../features/requests/requests_screen_v6.dart';
-import '../features/servers/servers_screen_v1_4_6.dart';
-import '../shared/widgets/adaptive_shell_v1_4_6.dart';
+import '../features/servers/servers_screen_v1_4_7.dart';
+import '../shared/widgets/adaptive_shell_v1_4_7.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
-CustomTransitionPage<void> _zoomFadePage({
+/// Yamby-style Horizontal Parallax Slide transition:
+/// incoming page slides in from right (1.0 -> 0.0) while underlying page
+/// gently shifts left (0.0 -> -0.26) with a subtle dark scrim.
+CustomTransitionPage<void> _parallaxSlidePage({
   required LocalKey key,
   required Widget child,
 }) {
   return CustomTransitionPage<void>(
     key: key,
     child: child,
-    transitionDuration: const Duration(milliseconds: 240),
-    reverseTransitionDuration: const Duration(milliseconds: 200),
+    transitionDuration: const Duration(milliseconds: 280),
+    reverseTransitionDuration: const Duration(milliseconds: 240),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final curved = CurvedAnimation(
+      final inCurve = CurvedAnimation(
         parent: animation,
         curve: Curves.easeOutCubic,
         reverseCurve: Curves.easeInCubic,
       );
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.93, end: 1.0).animate(curved),
-          child: child,
+      final outCurve = CurvedAnimation(
+        parent: secondaryAnimation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(1.0, 0.0),
+          end: Offset.zero,
+        ).animate(inCurve),
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: Offset.zero,
+            end: const Offset(-0.26, 0.0),
+          ).animate(outCurve),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              child,
+              IgnorePointer(
+                child: FadeTransition(
+                  opacity: Tween<double>(begin: 0.0, end: 0.32).animate(outCurve),
+                  child: const ColoredBox(color: Colors.black),
+                ),
+              ),
+            ],
+          ),
         ),
       );
     },
@@ -49,14 +74,14 @@ GoRouter createAppRouter() {
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return AdaptiveShellV146(navigationShell: navigationShell);
+          return AdaptiveShellV147(navigationShell: navigationShell);
         },
         branches: [
           StatefulShellBranch(
             routes: [
               GoRoute(
                 path: '/home',
-                builder: (_, _) => const HomeScreenV145(),
+                builder: (_, _) => const HomeScreenV147(),
               ),
             ],
           ),
@@ -64,7 +89,7 @@ GoRouter createAppRouter() {
             routes: [
               GoRoute(
                 path: '/library',
-                builder: (_, state) => LibraryScreenV143(
+                builder: (_, state) => LibraryScreenV147(
                   initialViewId: state.uri.queryParameters['viewId'],
                 ),
               ),
@@ -90,7 +115,7 @@ GoRouter createAppRouter() {
             routes: [
               GoRoute(
                 path: '/servers',
-                builder: (_, _) => const ServersScreenV146(),
+                builder: (_, _) => const ServersScreenV147(),
               ),
             ],
           ),
@@ -99,7 +124,7 @@ GoRouter createAppRouter() {
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
         path: '/favorites',
-        pageBuilder: (_, state) => _zoomFadePage(
+        pageBuilder: (_, state) => _parallaxSlidePage(
           key: state.pageKey,
           child: const FavoritesScreenV141(),
         ),
@@ -107,7 +132,7 @@ GoRouter createAppRouter() {
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
         path: '/downloads',
-        pageBuilder: (_, state) => _zoomFadePage(
+        pageBuilder: (_, state) => _parallaxSlidePage(
           key: state.pageKey,
           child: const DownloadsScreenV5(),
         ),
@@ -119,9 +144,9 @@ GoRouter createAppRouter() {
           final id = state.pathParameters['id'] ?? '';
           final extra = state.extra;
           final alts = extra is List<String> ? extra : const <String>[];
-          return _zoomFadePage(
+          return _parallaxSlidePage(
             key: state.pageKey,
-            child: DetailScreenV146(itemId: id, alternateItemIds: alts),
+            child: DetailScreenV147(itemId: id, alternateItemIds: alts),
           );
         },
       ),
@@ -131,7 +156,7 @@ GoRouter createAppRouter() {
         pageBuilder: (context, state) {
           final id = state.pathParameters['id'] ?? '';
           final name = state.extra is String ? state.extra as String : null;
-          return _zoomFadePage(
+          return _parallaxSlidePage(
             key: state.pageKey,
             child: PersonScreenV144(personId: id, initialName: name),
           );
@@ -142,7 +167,7 @@ GoRouter createAppRouter() {
         path: '/player',
         builder: (context, state) {
           final args = state.extra as PlayerArgs;
-          return VideoPlayerScreenV146(args: args);
+          return VideoPlayerScreenV147(args: args);
         },
       ),
     ],

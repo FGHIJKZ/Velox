@@ -5,21 +5,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../home/home_screen_v1_4_5.dart';
+import '../home/home_screen_v1_4_7.dart';
 
 /// Cinematic OLED Indigo-Violet app launch overlay (~1.85s).
 /// Waits smoothly for Home data/cache to be ready (up to 2.6s max)
 /// before zoom-fading into the already-rendered Home screen.
-class SplashOverlayV145 extends ConsumerStatefulWidget {
-  const SplashOverlayV145({super.key, required this.child});
+class SplashOverlayV147 extends ConsumerStatefulWidget {
+  const SplashOverlayV147({super.key, required this.child});
 
   final Widget child;
 
   @override
-  ConsumerState<SplashOverlayV145> createState() => _SplashOverlayV145State();
+  ConsumerState<SplashOverlayV147> createState() => _SplashOverlayV147State();
 }
 
-class _SplashOverlayV145State extends ConsumerState<SplashOverlayV145>
+class _SplashOverlayV147State extends ConsumerState<SplashOverlayV147>
     with TickerProviderStateMixin {
   late final AnimationController _introCtrl;
   late final AnimationController _exitCtrl;
@@ -175,11 +175,6 @@ class _SplashOverlayV145State extends ConsumerState<SplashOverlayV145>
                                           Color(0xFF090B12),
                                         ],
                                       ),
-                                      border: Border.all(
-                                        color: VeloxColors.accent
-                                            .withValues(alpha: 0.6),
-                                        width: 1.5,
-                                      ),
                                       boxShadow: [
                                         BoxShadow(
                                           color: VeloxColors.accent
@@ -188,6 +183,14 @@ class _SplashOverlayV145State extends ConsumerState<SplashOverlayV145>
                                           offset: const Offset(0, 10),
                                         ),
                                       ],
+                                    ),
+                                    foregroundDecoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(28),
+                                      border: Border.all(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.14),
+                                        width: 1.0,
+                                      ),
                                     ),
                                     clipBehavior: Clip.antiAlias,
                                     child: Stack(

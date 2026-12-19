@@ -9,7 +9,7 @@ import 'app/theme_v7.dart';
 import 'core/api/ssl_trust_registry.dart';
 import 'core/providers.dart';
 import 'core/storage/app_database_v1_4_3.dart';
-import 'features/splash/splash_overlay_v1_4_5.dart';
+import 'features/splash/splash_overlay_v1_4_7.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -52,7 +52,7 @@ class _KinoStreamAppState extends State<KinoStreamApp> {
       theme: darkTheme,
       darkTheme: darkTheme,
       routerConfig: _router,
-      builder: (_, child) => SplashOverlayV145(
+      builder: (_, child) => SplashOverlayV147(
         child: child ?? const SizedBox.shrink(),
       ),
     );

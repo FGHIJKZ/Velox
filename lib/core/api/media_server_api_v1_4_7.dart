@@ -259,11 +259,16 @@ class MediaServerApi {
     String? includeItemTypes,
     String? filters,
     String? genreIds,
+    String? audioLanguages,
+    String? audioCodecs,
     String sortBy = 'DateCreated',
     String sortOrder = 'Descending',
     int startIndex = 0,
     int limit = 60,
   }) async {
+    final hasAudioFilter =
+        (audioLanguages != null && audioLanguages.isNotEmpty) ||
+            (audioCodecs != null && audioCodecs.isNotEmpty);
     final res = await _dio.get<Map<String, dynamic>>(
       '$_apiBase/Users/${server.userId}/Items',
       queryParameters: {
@@ -273,17 +278,96 @@ class MediaServerApi {
           'IncludeItemTypes': includeItemTypes,
         if (filters != null && filters.isNotEmpty) 'Filters': filters,
         if (genreIds != null && genreIds.isNotEmpty) 'GenreIds': genreIds,
+        if (audioLanguages != null && audioLanguages.isNotEmpty)
+          'AudioLanguages': audioLanguages,
+        if (audioCodecs != null && audioCodecs.isNotEmpty)
+          'AudioCodecs': audioCodecs,
         'SortBy': sortBy,
         'SortOrder': sortOrder,
         'StartIndex': startIndex,
         'Limit': limit,
-        'Fields': _listFields,
+        'Fields': hasAudioFilter ? '$_listFields,MediaStreams' : _listFields,
       },
       options: _opts,
     );
     final total = (res.data?['TotalRecordCount'] as num?)?.toInt() ?? 0;
-    final items = deduplicateMediaItems(_parseItemsList(res.data));
+    var items = deduplicateMediaItems(_parseItemsList(res.data));
+
+    // Client-side safety verification when server returns MediaStreams
+    if (hasAudioFilter) {
+      final langTargets = (audioLanguages ?? '')
+          .toLowerCase()
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toSet();
+      final codecTargets = (audioCodecs ?? '')
+          .toLowerCase()
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toSet();
+      items = items.where((item) {
+        final streams = item.mediaSources.expand((s) => s.audioStreams).toList();
+        if (streams.isEmpty) return true; // Keep Series or server-filtered items without inline streams
+        final langOk = langTargets.isEmpty ||
+            streams.any((st) {
+              final l = (st.language ?? '').toLowerCase();
+              final t = '${st.title ?? ''} ${st.displayTitle ?? ''}'.toLowerCase();
+              return langTargets.any((target) =>
+                  l == target ||
+                  l.startsWith(target) ||
+                  (target == 'tha' && (l == 'th' || t.contains('thai') || t.contains('ไทย'))) ||
+                  (target == 'eng' && (l == 'en' || t.contains('english'))) ||
+                  (target == 'zho' && (l == 'zh' || l == 'chi' || l == 'cmn' || t.contains('chinese') || t.contains('mandarin') || t.contains('จีน'))) ||
+                  (target == 'jpn' && (l == 'ja' || t.contains('japanese') || t.contains('ญี่ปุ่น'))) ||
+                  (target == 'kor' && (l == 'ko' || t.contains('korean') || t.contains('เกาหลี'))));
+            });
+        final codecOk = codecTargets.isEmpty ||
+            streams.any((st) {
+              final c = (st.codec ?? '').toLowerCase();
+              return codecTargets.any((target) => c == target || c.contains(target));
+            });
+        return langOk && codecOk;
+      }).toList();
+    }
+
     return PagedMediaResult(items: items, totalRecordCount: total);
+  }
+
+  Future<({List<String> languages, List<String> codecs})>
+      getLibraryAudioFilters({required String parentId}) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '$_apiBase/Items/Filters2',
+        queryParameters: {
+          'UserId': server.userId,
+          'ParentId': parentId,
+          'Recursive': true,
+        },
+        options: _opts,
+      );
+      final data = res.data ?? const {};
+      final rawLangs = (data['AudioLanguages'] as List?) ?? const [];
+      final rawCodecs = (data['AudioCodecs'] as List?) ?? const [];
+      final langs = rawLangs
+          .map((e) => e is Map ? (e['Name'] ?? e['Id'] ?? '').toString() : e.toString())
+          .map((s) => s.trim().toLowerCase())
+          .where((s) => s.isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort();
+      final codecs = rawCodecs
+          .map((e) => e is Map ? (e['Name'] ?? e['Id'] ?? '').toString() : e.toString())
+          .map((s) => s.trim().toLowerCase())
+          .where((s) => s.isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort();
+      return (languages: langs, codecs: codecs);
+    } catch (_) {
+      return (languages: const <String>[], codecs: const <String>[]);
+    }
   }
 
   Future<List<MediaItem>> getGenres({required String parentId}) async {

@@ -9,7 +9,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_6.dart';
+import '../../core/api/media_server_api_v1_4_7.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/download_task_v4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
@@ -63,17 +63,17 @@ enum AspectFitMode {
   }
 }
 
-class VideoPlayerScreenV146 extends ConsumerStatefulWidget {
-  const VideoPlayerScreenV146({super.key, required this.args});
+class VideoPlayerScreenV147 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV147({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreenV146> createState() =>
-      _VideoPlayerScreenV146State();
+  ConsumerState<VideoPlayerScreenV147> createState() =>
+      _VideoPlayerScreenV147State();
 }
 
-class _VideoPlayerScreenV146State extends ConsumerState<VideoPlayerScreenV146> {
+class _VideoPlayerScreenV147State extends ConsumerState<VideoPlayerScreenV147> {
   static const _speedSteps = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
   late final Player _player;
@@ -1463,7 +1463,7 @@ class _VideoPlayerScreenV146State extends ConsumerState<VideoPlayerScreenV146> {
                 ),
               ),
 
-            if (_loading || _buffering)
+            if ((_loading || _buffering) && (!_osdVisible || _locked))
               const IgnorePointer(
                 child: Center(
                   child: CircularProgressIndicator(color: VeloxColors.accent),
@@ -1691,59 +1691,6 @@ class _VideoPlayerScreenV146State extends ConsumerState<VideoPlayerScreenV146> {
                                     ),
                                   ),
 
-                                  // CENTER: -10s | Play/Pause | +10s
-                                  Center(
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        GestureDetector(
-                                          onTap: () => _seekRelative(-10),
-                                          child: const _PlayerCircleBtn(
-                                            icon: Icons.fast_rewind_rounded,
-                                            size: 48,
-                                            iconSize: 26,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 24),
-                                        GestureDetector(
-                                          onTap: () {
-                                            _player.playOrPause();
-                                            _showOsd();
-                                          },
-                                          child: Container(
-                                            width: 62,
-                                            height: 62,
-                                            decoration: BoxDecoration(
-                                              color: Colors.black
-                                                  .withValues(alpha: 0.45),
-                                              shape: BoxShape.circle,
-                                              border: Border.all(
-                                                color: Colors.white
-                                                    .withValues(alpha: 0.22),
-                                              ),
-                                            ),
-                                            child: Icon(
-                                              _playing
-                                                  ? Icons.pause_rounded
-                                                  : Icons.play_arrow_rounded,
-                                              color: Colors.white,
-                                              size: 36,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 24),
-                                        GestureDetector(
-                                          onTap: () => _seekRelative(10),
-                                          child: const _PlayerCircleBtn(
-                                            icon: Icons.fast_forward_rounded,
-                                            size: 48,
-                                            iconSize: 26,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-
                                   // BOTTOM BAR: Prev/Next + Episode + Seekbar + Audio/Sub Floating Popups
                                   Positioned(
                                     left: 16,
@@ -1849,6 +1796,77 @@ class _VideoPlayerScreenV146State extends ConsumerState<VideoPlayerScreenV146> {
                               ),
                       ),
                     ],
+                  ),
+                ),
+              ),
+
+            // True screen-centered Play/Pause/Seek row (aligned on exact same vertical axis as Seek HUD, unaffected by notch SafeArea!)
+            if (!_inPipMode && _error == null && !_locked)
+              IgnorePointer(
+                ignoring: !_osdVisible,
+                child: AnimatedOpacity(
+                  opacity: _osdVisible ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 190),
+                  child: Align(
+                    alignment: Alignment.center,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        GestureDetector(
+                          onTap: () => _seekRelative(-10),
+                          child: const _PlayerCircleBtn(
+                            icon: Icons.fast_rewind_rounded,
+                            size: 48,
+                            iconSize: 26,
+                          ),
+                        ),
+                        const SizedBox(width: 24),
+                        GestureDetector(
+                          onTap: () {
+                            _player.playOrPause();
+                            _showOsd();
+                          },
+                          child: Container(
+                            width: 62,
+                            height: 62,
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.45),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.22),
+                              ),
+                            ),
+                            child: (_loading || _buffering)
+                                ? const Center(
+                                    child: SizedBox(
+                                      width: 28,
+                                      height: 28,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.6,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  )
+                                : Icon(
+                                    _playing
+                                        ? Icons.pause_rounded
+                                        : Icons.play_arrow_rounded,
+                                    color: Colors.white,
+                                    size: 36,
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(width: 24),
+                        GestureDetector(
+                          onTap: () => _seekRelative(10),
+                          child: const _PlayerCircleBtn(
+                            icon: Icons.fast_forward_rounded,
+                            size: 48,
+                            iconSize: 26,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

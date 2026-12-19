@@ -12,8 +12,8 @@ import 'poster_image.dart';
 /// - Top-right blue/indigo pill badge for Series episode count
 /// - Optional top-left Rank Crest (#1-#10) or multi-version pill
 /// - Title + Year always displayed underneath
-class MediaPosterCardV141 extends StatelessWidget {
-  const MediaPosterCardV141({
+class MediaPosterCardV147 extends StatelessWidget {
+  const MediaPosterCardV147({
     super.key,
     required this.item,
     required this.imageUrl,
@@ -57,6 +57,9 @@ class MediaPosterCardV141 extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           color: VeloxColors.surface,
+          borderRadius: BorderRadius.circular(13),
+        ),
+        foregroundDecoration: BoxDecoration(
           borderRadius: BorderRadius.circular(13),
           border: Border.all(
             color: rank == 1

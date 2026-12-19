@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinostream/core/i18n/app_strings_v1_4_4.dart';
 import 'package:kinostream/core/models/download_task_v4.dart';
 import 'package:kinostream/core/providers.dart';
-import 'package:kinostream/core/services/update_checker_v1_4_6.dart';
+import 'package:kinostream/core/services/update_checker_v1_4_7.dart';
 import 'package:kinostream/features/downloads/download_controller_v4.dart';
 import 'package:kinostream/main.dart';
 
@@ -15,9 +15,9 @@ class _EmptyServersNotifier extends ServersNotifier {
       const ServersState(servers: [], activeServer: null);
 }
 
-class _NoopUpdateController extends AppUpdateControllerV146 {
+class _NoopUpdateController extends AppUpdateControllerV147 {
   @override
-  Future<AppUpdateInfoV146?> checkForUpdate() async => null;
+  Future<AppUpdateInfoV147?> checkForUpdate() async => null;
 }
 
 class _NoopDownloadController extends DownloadControllerV4 {
@@ -39,7 +39,7 @@ class _AutoTranslateOnNotifier extends AutoTranslateOverviewNotifierV144 {
 }
 
 void main() {
-  testWidgets('Velox v1.4.6 smart splash animates and reveals welcome screen',
+  testWidgets('Velox v1.4.7 smart splash animates and reveals welcome screen',
       (tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;
@@ -50,7 +50,7 @@ void main() {
       ProviderScope(
         overrides: [
           serversProvider.overrideWith(_EmptyServersNotifier.new),
-          appUpdateProviderV146.overrideWith(_NoopUpdateController.new),
+          appUpdateProviderV147.overrideWith(_NoopUpdateController.new),
           downloadControllerProviderV4.overrideWith(_NoopDownloadController.new),
           appLanguageProviderV144.overrideWith(_ThaiLanguageNotifier.new),
           autoTranslateOverviewProviderV144

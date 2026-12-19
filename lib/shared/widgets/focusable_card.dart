@@ -28,10 +28,10 @@ class _FocusableCardState extends State<FocusableCard> {
 
   @override
   Widget build(BuildContext context) {
-    final scale = _pressed ? 0.94 : (_focused ? 1.04 : 1.0);
+    final scale = _pressed ? 0.96 : (_focused ? 1.04 : 1.0);
     return AnimatedScale(
       scale: scale,
-      duration: Duration(milliseconds: _pressed ? 85 : 170),
+      duration: Duration(milliseconds: _pressed ? 95 : 180),
       curve: _pressed ? Curves.easeOutQuad : Curves.easeOutBack,
       child: Material(
         color: Colors.transparent,
@@ -52,16 +52,19 @@ class _FocusableCardState extends State<FocusableCard> {
           borderRadius: BorderRadius.circular(widget.borderRadius),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
+            foregroundDecoration: (_focused || _pressed)
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(widget.borderRadius),
+                    border: Border.all(
+                      color: _focused
+                          ? VeloxColors.focusRing
+                          : VeloxColors.accent.withValues(alpha: 0.7),
+                      width: _focused ? 2.5 : 1.5,
+                    ),
+                  )
+                : null,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(widget.borderRadius),
-              border: Border.all(
-                color: _focused
-                    ? VeloxColors.focusRing
-                    : (_pressed
-                        ? VeloxColors.accent.withValues(alpha: 0.75)
-                        : Colors.transparent),
-                width: _focused ? 2.5 : (_pressed ? 1.5 : 0),
-              ),
               boxShadow: _focused
                   ? [
                       BoxShadow(
@@ -72,9 +75,7 @@ class _FocusableCardState extends State<FocusableCard> {
                   : null,
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(
-                (widget.borderRadius - (_focused ? 2 : 0)).clamp(0, 99),
-              ),
+              borderRadius: BorderRadius.circular(widget.borderRadius),
               child: widget.child,
             ),
           ),
