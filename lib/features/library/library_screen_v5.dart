@@ -4,13 +4,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v4.dart';
 import '../../core/api/media_server_api_v4.dart';
+import '../../core/i18n/app_strings_v5.dart';
 import '../../core/models/media_item_v4.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/poster_image.dart';
 
-final libraryViewsProviderV3 = FutureProvider<List<MediaItem>>((ref) async {
+final libraryViewsProviderV5 = FutureProvider<List<MediaItem>>((ref) async {
   final api = await ref.watch(activeApiProvider.future);
   if (api == null) return const [];
   final views = await api.getViews();
@@ -20,56 +21,76 @@ final libraryViewsProviderV3 = FutureProvider<List<MediaItem>>((ref) async {
   }).toList();
 });
 
-class LibraryScreenV3 extends ConsumerStatefulWidget {
-  const LibraryScreenV3({super.key});
+class LibraryScreenV5 extends ConsumerStatefulWidget {
+  const LibraryScreenV5({super.key});
 
   @override
-  ConsumerState<LibraryScreenV3> createState() => _LibraryScreenV3State();
+  ConsumerState<LibraryScreenV5> createState() => _LibraryScreenV5State();
 }
 
-class _LibraryScreenV3State extends ConsumerState<LibraryScreenV3> {
+class _LibraryScreenV5State extends ConsumerState<LibraryScreenV5> {
   String? _selectedViewId;
   String _sortBy = 'DateCreated';
   String _sortOrder = 'Descending';
 
+  String _sortLabel(AppStrings s) {
+    switch (_sortBy) {
+      case 'SortName':
+        return s.sortTitle;
+      case 'CommunityRating':
+        return s.sortRating;
+      case 'ProductionYear':
+        return s.sortYear;
+      default:
+        return s.sortRecent;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProviderV5);
     final apiAsync = ref.watch(activeApiProvider);
-    final viewsAsync = ref.watch(libraryViewsProviderV3);
+    final viewsAsync = ref.watch(libraryViewsProviderV5);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
       appBar: AppBar(
-        title: const Text('Library'),
+        title: Text(s.navLibrary),
         actions: [
-          PopupMenuButton<(String, String)>(
-            tooltip: 'Sort order',
-            color: VeloxColors.surface,
-            icon: const Icon(Icons.sort_rounded),
-            onSelected: (choice) {
-              setState(() {
-                _sortBy = choice.$1;
-                _sortOrder = choice.$2;
-              });
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: ('DateCreated', 'Descending'),
-                child: Text('Recently Added'),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: PopupMenuButton<(String, String)>(
+              tooltip: _sortLabel(s),
+              onSelected: (choice) {
+                setState(() {
+                  _sortBy = choice.$1;
+                  _sortOrder = choice.$2;
+                });
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: const ('DateCreated', 'Descending'),
+                  child: Text(s.sortRecent),
+                ),
+                PopupMenuItem(
+                  value: const ('SortName', 'Ascending'),
+                  child: Text(s.sortTitle),
+                ),
+                PopupMenuItem(
+                  value: const ('CommunityRating', 'Descending'),
+                  child: Text(s.sortRating),
+                ),
+                PopupMenuItem(
+                  value: const ('ProductionYear', 'Descending'),
+                  child: Text(s.sortYear),
+                ),
+              ],
+              child: PillTag(
+                icon: Icons.sort_rounded,
+                label: _sortLabel(s),
+                color: VeloxColors.surface,
               ),
-              PopupMenuItem(
-                value: ('SortName', 'Ascending'),
-                child: Text('Title (A-Z)'),
-              ),
-              PopupMenuItem(
-                value: ('CommunityRating', 'Descending'),
-                child: Text('Highest Rated'),
-              ),
-              PopupMenuItem(
-                value: ('ProductionYear', 'Descending'),
-                child: Text('Release Year'),
-              ),
-            ],
+            ),
           ),
         ],
       ),
@@ -83,7 +104,7 @@ class _LibraryScreenV3State extends ConsumerState<LibraryScreenV3> {
             return Center(
               child: FilledButton(
                 onPressed: () => context.go('/servers'),
-                child: const Text('Connect a Server'),
+                child: Text(s.connectServerCta),
               ),
             );
           }
@@ -94,13 +115,13 @@ class _LibraryScreenV3State extends ConsumerState<LibraryScreenV3> {
             ),
             error: (e, _) => Center(
               child: Text(
-                'Unable to load libraries: $e',
+                '$e',
                 style: const TextStyle(color: VeloxColors.mutedForeground),
               ),
             ),
             data: (views) {
               if (views.isEmpty) {
-                return const Center(child: Text('No media libraries found.'));
+                return Center(child: Text(s.noLibraries));
               }
               final selectedId = _selectedViewId != null &&
                       views.any((v) => v.id == _selectedViewId)
@@ -156,7 +177,8 @@ class _LibraryScreenV3State extends ConsumerState<LibraryScreenV3> {
                   ),
                   const SizedBox(height: 10),
                   Expanded(
-                    child: _LibraryGridV3(
+                    child: _LibraryGridV5(
+                      s: s,
                       api: api,
                       parentId: selectedView.id,
                       collectionType: selectedView.collectionType,
@@ -174,8 +196,9 @@ class _LibraryScreenV3State extends ConsumerState<LibraryScreenV3> {
   }
 }
 
-class _LibraryGridV3 extends StatefulWidget {
-  const _LibraryGridV3({
+class _LibraryGridV5 extends StatefulWidget {
+  const _LibraryGridV5({
+    required this.s,
     required this.api,
     required this.parentId,
     this.collectionType,
@@ -183,6 +206,7 @@ class _LibraryGridV3 extends StatefulWidget {
     required this.sortOrder,
   });
 
+  final AppStrings s;
   final MediaServerApi api;
   final String parentId;
   final String? collectionType;
@@ -190,10 +214,10 @@ class _LibraryGridV3 extends StatefulWidget {
   final String sortOrder;
 
   @override
-  State<_LibraryGridV3> createState() => _LibraryGridV3State();
+  State<_LibraryGridV5> createState() => _LibraryGridV5State();
 }
 
-class _LibraryGridV3State extends State<_LibraryGridV3> {
+class _LibraryGridV5State extends State<_LibraryGridV5> {
   late Future<List<MediaItem>> _future;
 
   @override
@@ -203,7 +227,7 @@ class _LibraryGridV3State extends State<_LibraryGridV3> {
   }
 
   @override
-  void didUpdateWidget(covariant _LibraryGridV3 oldWidget) {
+  void didUpdateWidget(covariant _LibraryGridV5 oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.parentId != widget.parentId ||
         oldWidget.sortBy != widget.sortBy ||
@@ -236,7 +260,7 @@ class _LibraryGridV3State extends State<_LibraryGridV3> {
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting) {
           return GridView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 114),
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 155,
               childAspectRatio: 0.58,
@@ -250,17 +274,17 @@ class _LibraryGridV3State extends State<_LibraryGridV3> {
         if (snap.hasError) {
           return Center(
             child: Text(
-              'Failed to load items: ${snap.error}',
+              '${snap.error}',
               style: const TextStyle(color: VeloxColors.mutedForeground),
             ),
           );
         }
         final items = snap.data ?? const [];
         if (items.isEmpty) {
-          return const Center(child: Text('Library is empty.'));
+          return Center(child: Text(widget.s.emptyLibrary));
         }
         return GridView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 114),
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 155,
             childAspectRatio: 0.56,

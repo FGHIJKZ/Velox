@@ -9,6 +9,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../app/theme_v4.dart';
 import '../../core/api/media_server_api_v4.dart';
+import '../../core/i18n/app_strings_v5.dart';
 import '../../core/models/download_task_v4.dart';
 import '../../core/models/media_item_v4.dart';
 import '../../core/providers.dart';
@@ -17,41 +18,61 @@ import '../downloads/download_controller_v4.dart';
 import 'player_args.dart';
 
 enum SubtitleSizePreset {
-  small('เล็ก', 22.0),
-  medium('กลาง (Yamby)', 28.0),
-  large('ใหญ่', 34.0);
+  small(22.0),
+  medium(28.0),
+  large(34.0);
 
-  const SubtitleSizePreset(this.label, this.fontSize);
+  const SubtitleSizePreset(this.fontSize);
 
-  final String label;
   final double fontSize;
+
+  String label(AppStrings s) {
+    switch (this) {
+      case SubtitleSizePreset.small:
+        return s.subSmall;
+      case SubtitleSizePreset.medium:
+        return s.subMedium;
+      case SubtitleSizePreset.large:
+        return s.subLarge;
+    }
+  }
 }
 
 enum AspectFitMode {
-  fit('Fit', BoxFit.contain),
-  fill('Fill เต็มจอ', BoxFit.cover),
-  stretch('Stretch', BoxFit.fill);
+  fit(BoxFit.contain),
+  fill(BoxFit.cover),
+  stretch(BoxFit.fill);
 
-  const AspectFitMode(this.label, this.boxFit);
+  const AspectFitMode(this.boxFit);
 
-  final String label;
   final BoxFit boxFit;
 
   AspectFitMode get next =>
       AspectFitMode.values[(index + 1) % AspectFitMode.values.length];
+
+  String label(AppStrings s) {
+    switch (this) {
+      case AspectFitMode.fit:
+        return s.aspectFit;
+      case AspectFitMode.fill:
+        return s.aspectFill;
+      case AspectFitMode.stretch:
+        return s.aspectStretch;
+    }
+  }
 }
 
-class VideoPlayerScreenV4 extends ConsumerStatefulWidget {
-  const VideoPlayerScreenV4({super.key, required this.args});
+class VideoPlayerScreenV5 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV5({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreenV4> createState() =>
-      _VideoPlayerScreenV4State();
+  ConsumerState<VideoPlayerScreenV5> createState() =>
+      _VideoPlayerScreenV5State();
 }
 
-class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
+class _VideoPlayerScreenV5State extends ConsumerState<VideoPlayerScreenV5> {
   late final Player _player;
   late final VideoController _videoController;
 
@@ -186,7 +207,7 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
       await platform.setProperty('tls-verify', 'no');
       await platform.setProperty('ytdl', 'no');
       await platform.setProperty('network-timeout', '30');
-      await platform.setProperty('user-agent', 'Velox/1.2');
+      await platform.setProperty('user-agent', 'Velox/1.2.1');
     }
   }
 
@@ -295,7 +316,7 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
         (_currentArgs.startFromBeginning ? null : item.resumePosition);
 
     await _player.open(
-      Media(streamUrl, httpHeaders: const {'User-Agent': 'Velox/1.2'}),
+      Media(streamUrl, httpHeaders: const {'User-Agent': 'Velox/1.2.1'}),
     );
 
     await api.reportPlaybackStart(
@@ -315,7 +336,7 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
         quality: QualityPreset.p1080High,
         resumeOverride: pos,
       );
-      _flashGesture('Switched to HLS Transcoding');
+      _flashGesture('HLS Transcoding');
     } catch (e) {
       if (mounted) {
         setState(
@@ -571,7 +592,7 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
     return KeyEventResult.ignored;
   }
 
-  void _openChaptersSheet() {
+  void _openChaptersSheet(AppStrings s) {
     final chapters = _chapters;
     if (chapters.isEmpty) return;
     showModalBottomSheet<void>(
@@ -581,10 +602,10 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
         shrinkWrap: true,
         padding: const EdgeInsets.symmetric(vertical: 12),
         children: [
-          const ListTile(
+          ListTile(
             title: Text(
-              'Chapters',
-              style: TextStyle(fontWeight: FontWeight.w700),
+              s.chapters,
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
           for (final ch in chapters)
@@ -609,7 +630,7 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
     );
   }
 
-  void _openAudioSheet() {
+  void _openAudioSheet(AppStrings s) {
     final tracks = _player.state.tracks.audio
         .where((t) => t.id != 'auto' && t.id != 'no')
         .toList();
@@ -622,13 +643,13 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
         shrinkWrap: true,
         padding: const EdgeInsets.symmetric(vertical: 12),
         children: [
-          const ListTile(
+          ListTile(
             title: Text(
-              'Audio Track',
-              style: TextStyle(fontWeight: FontWeight.w700),
+              s.audio,
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
-          if (tracks.isEmpty) const ListTile(title: Text('Default audio track')),
+          if (tracks.isEmpty) const ListTile(title: Text('Default')),
           for (final t in tracks)
             ListTile(
               leading: Icon(
@@ -658,7 +679,7 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
     );
   }
 
-  void _openSubtitleSheet() {
+  void _openSubtitleSheet(AppStrings s) {
     final embedded = _player.state.tracks.subtitle
         .where((t) => t.id != 'auto' && t.id != 'no')
         .toList();
@@ -678,10 +699,10 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
           shrinkWrap: true,
           padding: const EdgeInsets.symmetric(vertical: 12),
           children: [
-            const ListTile(
+            ListTile(
               title: Text(
-                'Subtitles (ASS / SRT / PGS)',
-                style: TextStyle(fontWeight: FontWeight.w700),
+                '${s.subtitles} (ASS / SRT / PGS)',
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
             Padding(
@@ -696,7 +717,7 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
                       setSheetState(() {});
                     },
                     child: PillTag(
-                      label: preset.label,
+                      label: preset.label(s),
                       color:
                           selected ? VeloxColors.accent : VeloxColors.elevated,
                     ),
@@ -714,7 +735,7 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
                     ? VeloxColors.accent
                     : VeloxColors.mutedForeground,
               ),
-              title: const Text('Off'),
+              title: Text(s.subOff),
               onTap: () {
                 _player.setSubtitleTrack(SubtitleTrack.no());
                 Navigator.pop(ctx);
@@ -791,7 +812,7 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
     );
   }
 
-  void _openQualitySheet() {
+  void _openQualitySheet(AppStrings s) {
     if (_currentArgs.isOffline) return;
     showModalBottomSheet<void>(
       context: context,
@@ -800,10 +821,10 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
         shrinkWrap: true,
         padding: const EdgeInsets.symmetric(vertical: 12),
         children: [
-          const ListTile(
+          ListTile(
             title: Text(
-              'Quality / Stream Mode',
-              style: TextStyle(fontWeight: FontWeight.w700),
+              s.quality,
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
           for (final preset in QualityPreset.values)
@@ -817,15 +838,6 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
                     : VeloxColors.mutedForeground,
               ),
               title: Text(preset.label),
-              subtitle: Text(
-                preset.isDirect
-                    ? 'Original file via libmpv (zero server CPU)'
-                    : 'Server HLS transcode',
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: VeloxColors.mutedForeground,
-                ),
-              ),
               onTap: () {
                 Navigator.pop(ctx);
                 if (preset != _quality) _switchQuality(preset);
@@ -836,7 +848,7 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
     );
   }
 
-  void _openSpeedSheet() {
+  void _openSpeedSheet(AppStrings s) {
     const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
     showModalBottomSheet<void>(
       context: context,
@@ -845,26 +857,26 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
         shrinkWrap: true,
         padding: const EdgeInsets.symmetric(vertical: 12),
         children: [
-          const ListTile(
+          ListTile(
             title: Text(
-              'Playback Speed',
-              style: TextStyle(fontWeight: FontWeight.w700),
+              s.speed,
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
-          for (final s in speeds)
+          for (final sp in speeds)
             ListTile(
               leading: Icon(
-                s == _playbackRate
+                sp == _playbackRate
                     ? Icons.check_circle_rounded
                     : Icons.speed_rounded,
-                color: s == _playbackRate
+                color: sp == _playbackRate
                     ? VeloxColors.accent
                     : VeloxColors.mutedForeground,
               ),
-              title: Text('${s}x'),
+              title: Text('${sp}x'),
               onTap: () {
-                _player.setRate(s);
-                setState(() => _playbackRate = s);
+                _player.setRate(sp);
+                setState(() => _playbackRate = sp);
                 Navigator.pop(ctx);
               },
             ),
@@ -879,8 +891,8 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
     _progressTimer?.cancel();
     _gestureTimer?.cancel();
     _countdownTimer?.cancel();
-    for (final s in _subs) {
-      s.cancel();
+    for (final sub in _subs) {
+      sub.cancel();
     }
     if (_currentArgs.isOffline) {
       _saveOfflineProgress();
@@ -916,6 +928,7 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProviderV5);
     final bridge = ref.read(platformBridgeProvider);
     final durationMs =
         _duration.inMilliseconds > 0 ? _duration.inMilliseconds.toDouble() : 1.0;
@@ -998,12 +1011,12 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
                     if (_draggingLeft) {
                       bridge.setBrightness(_dragStartValue);
                       _flashGesture(
-                        'Brightness ${(_dragStartValue * 100).round()}%',
+                        '${s.brightness} ${(_dragStartValue * 100).round()}%',
                       );
                     } else {
                       bridge.setVolume(_dragStartValue);
                       _flashGesture(
-                        'Volume ${(_dragStartValue * 100).round()}%',
+                        '${s.volume} ${(_dragStartValue * 100).round()}%',
                       );
                     }
                   },
@@ -1029,18 +1042,17 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
                   ),
                 ),
               ),
-            // Feature #1: Floating Skip Intro button
             if (introWin != null && !_inPipMode && !_locked && _error == null)
               Positioned(
                 right: 24,
-                bottom: _osdVisible ? 118 : 36,
+                bottom: _osdVisible ? 128 : 36,
                 child: FilledButton.icon(
                   onPressed: () {
                     _player.seek(introWin.end);
-                    _flashGesture('ข้าม Intro แล้ว');
+                    _flashGesture(s.skippedIntro);
                   },
                   icon: const Icon(Icons.skip_next_rounded),
-                  label: const Text('ข้าม Intro'),
+                  label: Text(s.skipIntro),
                 ),
               ),
             if (_error != null)
@@ -1070,7 +1082,7 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
                       const SizedBox(height: 14),
                       FilledButton(
                         onPressed: () => Navigator.of(context).maybePop(),
-                        child: const Text('Back'),
+                        child: Text(s.back),
                       ),
                     ],
                   ),
@@ -1079,7 +1091,7 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
             if (_showNextCountdown && !_inPipMode)
               Positioned(
                 right: 24,
-                bottom: 92,
+                bottom: 98,
                 child: GlassBox(
                   borderRadius: 18,
                   padding: const EdgeInsets.all(16),
@@ -1089,7 +1101,7 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'Next episode in ${_countdownSeconds}s',
+                        s.nextEpIn(_countdownSeconds),
                         style: const TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 15,
@@ -1102,12 +1114,12 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
                           FilledButton(
                             autofocus: true,
                             onPressed: _playNextEpisode,
-                            child: const Text('Play Next'),
+                            child: Text(s.playNext),
                           ),
                           const SizedBox(width: 8),
                           OutlinedButton(
                             onPressed: _cancelCountdown,
-                            child: const Text('Cancel'),
+                            child: Text(s.cancel),
                           ),
                         ],
                       ),
@@ -1138,15 +1150,16 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
                             alignment: Alignment.centerLeft,
                             child: Padding(
                               padding: const EdgeInsets.all(20),
-                              child: IconButton.filled(
-                                style: IconButton.styleFrom(
-                                  backgroundColor: Colors.black54,
-                                ),
-                                icon: const Icon(Icons.lock_rounded),
-                                onPressed: () {
+                              child: GestureDetector(
+                                onTap: () {
                                   setState(() => _locked = false);
                                   _showOsd();
                                 },
+                                child: const GlassBox(
+                                  borderRadius: 999,
+                                  padding: EdgeInsets.all(12),
+                                  child: Icon(Icons.lock_rounded, size: 22),
+                                ),
                               ),
                             ),
                           )
@@ -1154,18 +1167,22 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
                             children: [
                               Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
+                                  horizontal: 16,
+                                  vertical: 10,
                                 ),
                                 child: Row(
                                   children: [
-                                    IconButton(
-                                      icon:
-                                          const Icon(Icons.arrow_back_rounded),
-                                      onPressed: () =>
+                                    GestureDetector(
+                                      onTap: () =>
                                           Navigator.of(context).maybePop(),
+                                      child: const GlassBox(
+                                        borderRadius: 999,
+                                        padding: EdgeInsets.all(9),
+                                        child: Icon(Icons.arrow_back_rounded,
+                                            size: 20),
+                                      ),
                                     ),
-                                    const SizedBox(width: 8),
+                                    const SizedBox(width: 12),
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment:
@@ -1182,9 +1199,9 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
                                           ),
                                           Text(
                                             _currentArgs.isOffline
-                                                ? 'Offline Direct Play'
+                                                ? s.offlineDirectPlay
                                                 : (_isTranscoding
-                                                    ? 'HLS Transcode • ${_quality.label}'
+                                                    ? 'HLS • ${_quality.label}'
                                                     : 'Direct Play • libmpv'),
                                             style: const TextStyle(
                                               fontSize: 11,
@@ -1195,24 +1212,32 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
                                         ],
                                       ),
                                     ),
-                                    // Feature #6: Picture-in-Picture button
-                                    IconButton(
-                                      tooltip: 'Picture-in-Picture',
-                                      icon: const Icon(
-                                        Icons.picture_in_picture_alt_rounded,
-                                      ),
-                                      onPressed: () async {
+                                    GestureDetector(
+                                      onTap: () async {
                                         final ok = await bridge.enterPip();
                                         if (!ok && context.mounted) {
-                                          _flashGesture('อุปกรณ์ไม่รองรับ PiP');
+                                          _flashGesture(s.pipUnsupported);
                                         }
                                       },
+                                      child: const GlassBox(
+                                        borderRadius: 999,
+                                        padding: EdgeInsets.all(9),
+                                        child: Icon(
+                                          Icons.picture_in_picture_alt_rounded,
+                                          size: 20,
+                                        ),
+                                      ),
                                     ),
-                                    IconButton(
-                                      tooltip: 'Lock screen',
-                                      icon: const Icon(Icons.lock_open_rounded),
-                                      onPressed: () =>
+                                    const SizedBox(width: 8),
+                                    GestureDetector(
+                                      onTap: () =>
                                           setState(() => _locked = true),
+                                      child: const GlassBox(
+                                        borderRadius: 999,
+                                        padding: EdgeInsets.all(9),
+                                        child: Icon(Icons.lock_open_rounded,
+                                            size: 20),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -1221,148 +1246,172 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  IconButton(
-                                    iconSize: 36,
-                                    icon: const Icon(Icons.replay_10_rounded),
-                                    onPressed: () => _seekRelative(-10),
+                                  GestureDetector(
+                                    onTap: () => _seekRelative(-10),
+                                    child: const GlassBox(
+                                      borderRadius: 999,
+                                      padding: EdgeInsets.all(14),
+                                      child: Icon(Icons.replay_10_rounded,
+                                          size: 28),
+                                    ),
                                   ),
-                                  const SizedBox(width: 24),
-                                  IconButton.filled(
-                                    style: IconButton.styleFrom(
-                                      backgroundColor: VeloxColors.accent,
-                                      padding: const EdgeInsets.all(14),
-                                    ),
-                                    iconSize: 38,
-                                    icon: Icon(
-                                      _playing
-                                          ? Icons.pause_rounded
-                                          : Icons.play_arrow_rounded,
-                                    ),
-                                    onPressed: () {
+                                  const SizedBox(width: 28),
+                                  GestureDetector(
+                                    onTap: () {
                                       _player.playOrPause();
                                       _showOsd();
                                     },
+                                    child: Container(
+                                      width: 68,
+                                      height: 68,
+                                      decoration: BoxDecoration(
+                                        gradient: VeloxColors.accentGradient,
+                                        shape: BoxShape.circle,
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: VeloxColors.accent
+                                                .withValues(alpha: 0.45),
+                                            blurRadius: 24,
+                                          ),
+                                        ],
+                                      ),
+                                      child: Icon(
+                                        _playing
+                                            ? Icons.pause_rounded
+                                            : Icons.play_arrow_rounded,
+                                        color: Colors.white,
+                                        size: 38,
+                                      ),
+                                    ),
                                   ),
-                                  const SizedBox(width: 24),
-                                  IconButton(
-                                    iconSize: 36,
-                                    icon: const Icon(Icons.forward_10_rounded),
-                                    onPressed: () => _seekRelative(10),
+                                  const SizedBox(width: 28),
+                                  GestureDetector(
+                                    onTap: () => _seekRelative(10),
+                                    child: const GlassBox(
+                                      borderRadius: 999,
+                                      padding: EdgeInsets.all(14),
+                                      child: Icon(Icons.forward_10_rounded,
+                                          size: 28),
+                                    ),
                                   ),
                                 ],
                               ),
                               const Spacer(),
+                              // Floating Frosted-Glass Control Capsule (Yamby / Infuse style)
                               Padding(
                                 padding:
-                                    const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                                child: Column(
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Text(
-                                          _fmt(_position),
-                                          style: const TextStyle(fontSize: 12),
-                                        ),
-                                        Expanded(
-                                          child: Slider(
-                                            value: posMs,
-                                            max: durationMs,
-                                            activeColor: VeloxColors.accent,
-                                            inactiveColor: Colors.white24,
-                                            onChanged: (v) {
-                                              _player.seek(
-                                                Duration(
-                                                  milliseconds: v.round(),
-                                                ),
-                                              );
-                                              _showOsd();
-                                            },
-                                          ),
-                                        ),
-                                        Text(
-                                          _fmt(_duration),
-                                          style: const TextStyle(fontSize: 12),
-                                        ),
-                                      ],
-                                    ),
-                                    Wrap(
-                                      spacing: 6,
-                                      alignment: WrapAlignment.center,
-                                      children: [
-                                        TextButton.icon(
-                                          onPressed: _openAudioSheet,
-                                          icon: const Icon(
-                                            Icons.audiotrack_rounded,
-                                            size: 18,
-                                          ),
-                                          label: const Text('Audio'),
-                                        ),
-                                        TextButton.icon(
-                                          onPressed: _openSubtitleSheet,
-                                          icon: const Icon(
-                                            Icons.subtitles_rounded,
-                                            size: 18,
-                                          ),
-                                          label: const Text('Subtitles'),
-                                        ),
-                                        // Feature #3: Aspect Ratio toggle
-                                        TextButton.icon(
-                                          onPressed: () {
-                                            setState(() => _aspectMode =
-                                                _aspectMode.next);
-                                            _flashGesture(_aspectMode.label);
-                                            _showOsd();
-                                          },
-                                          icon: const Icon(
-                                            Icons.aspect_ratio_rounded,
-                                            size: 18,
-                                          ),
-                                          label: Text(_aspectMode.label),
-                                        ),
-                                        if (_chapters.isNotEmpty)
-                                          TextButton.icon(
-                                            onPressed: _openChaptersSheet,
-                                            icon: const Icon(
-                                              Icons.bookmarks_outlined,
-                                              size: 18,
-                                            ),
-                                            label: const Text('Chapters'),
-                                          ),
-                                        if (!_currentArgs.isOffline)
-                                          TextButton.icon(
-                                            onPressed: _openQualitySheet,
-                                            icon: const Icon(
-                                              Icons.high_quality_rounded,
-                                              size: 18,
-                                            ),
-                                            label: Text(
-                                              _quality.isDirect
-                                                  ? 'Direct'
-                                                  : _quality.label
-                                                      .split(' ')
-                                                      .first,
+                                    const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                                child: GlassBox(
+                                  borderRadius: 22,
+                                  blur: 20,
+                                  color: const Color(0xBA0D0F18),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    8,
+                                    16,
+                                    10,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Text(
+                                            _fmt(_position),
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
                                             ),
                                           ),
-                                        TextButton.icon(
-                                          onPressed: _openSpeedSheet,
-                                          icon: const Icon(
-                                            Icons.speed_rounded,
-                                            size: 18,
-                                          ),
-                                          label: Text('${_playbackRate}x'),
-                                        ),
-                                        if (_hasNextEpisode)
-                                          TextButton.icon(
-                                            onPressed: _playNextEpisode,
-                                            icon: const Icon(
-                                              Icons.skip_next_rounded,
-                                              size: 18,
+                                          Expanded(
+                                            child: Slider(
+                                              value: posMs,
+                                              max: durationMs,
+                                              activeColor: VeloxColors.accent,
+                                              inactiveColor: Colors.white24,
+                                              onChanged: (v) {
+                                                _player.seek(
+                                                  Duration(
+                                                    milliseconds: v.round(),
+                                                  ),
+                                                );
+                                                _showOsd();
+                                              },
                                             ),
-                                            label: const Text('Next Ep'),
                                           ),
-                                      ],
-                                    ),
-                                  ],
+                                          Text(
+                                            _fmt(_duration),
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color:
+                                                  VeloxColors.mutedForeground,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      SingleChildScrollView(
+                                        scrollDirection: Axis.horizontal,
+                                        child: Row(
+                                          children: [
+                                            _CapsuleAction(
+                                              icon: Icons.audiotrack_rounded,
+                                              label: s.audio,
+                                              onTap: () => _openAudioSheet(s),
+                                            ),
+                                            _CapsuleAction(
+                                              icon: Icons.subtitles_rounded,
+                                              label: s.subtitles,
+                                              onTap: () =>
+                                                  _openSubtitleSheet(s),
+                                            ),
+                                            _CapsuleAction(
+                                              icon: Icons.aspect_ratio_rounded,
+                                              label: _aspectMode.label(s),
+                                              onTap: () {
+                                                setState(() => _aspectMode =
+                                                    _aspectMode.next);
+                                                _flashGesture(
+                                                  _aspectMode.label(s),
+                                                );
+                                                _showOsd();
+                                              },
+                                            ),
+                                            if (_chapters.isNotEmpty)
+                                              _CapsuleAction(
+                                                icon: Icons
+                                                    .bookmarks_outlined,
+                                                label: s.chapters,
+                                                onTap: () =>
+                                                    _openChaptersSheet(s),
+                                              ),
+                                            if (!_currentArgs.isOffline)
+                                              _CapsuleAction(
+                                                icon:
+                                                    Icons.high_quality_rounded,
+                                                label: _quality.isDirect
+                                                    ? 'Direct'
+                                                    : _quality.label
+                                                        .split(' ')
+                                                        .first,
+                                                onTap: () =>
+                                                    _openQualitySheet(s),
+                                              ),
+                                            _CapsuleAction(
+                                              icon: Icons.speed_rounded,
+                                              label: '${_playbackRate}x',
+                                              onTap: () => _openSpeedSheet(s),
+                                            ),
+                                            if (_hasNextEpisode)
+                                              _CapsuleAction(
+                                                icon: Icons.skip_next_rounded,
+                                                label: s.nextEp,
+                                                onTap: _playNextEpisode,
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],
@@ -1371,6 +1420,51 @@ class _VideoPlayerScreenV4State extends ConsumerState<VideoPlayerScreenV4> {
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CapsuleAction extends StatelessWidget {
+  const _CapsuleAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: Colors.white),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

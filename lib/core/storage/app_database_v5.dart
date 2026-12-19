@@ -18,7 +18,7 @@ class AppDatabase {
     final db = await dbFactory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE servers (
@@ -62,6 +62,12 @@ class AppDatabase {
               UNIQUE(server_id, item_id, media_source_id)
             )
           ''');
+          await db.execute('''
+            CREATE TABLE settings (
+              key TEXT PRIMARY KEY,
+              value TEXT NOT NULL
+            )
+          ''');
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) {
@@ -72,6 +78,14 @@ class AppDatabase {
               'ALTER TABLE downloads ADD COLUMN offline_played INTEGER NOT NULL DEFAULT 0',
             );
           }
+          if (oldVersion < 3) {
+            await db.execute('''
+              CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+              )
+            ''');
+          }
         },
       ),
     );
@@ -79,6 +93,28 @@ class AppDatabase {
   }
 
   Future<void> close() => _db.close();
+
+  // --- Settings ---
+
+  Future<String?> getSetting(String key) async {
+    final rows = await _db.query(
+      'settings',
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first['value'] as String?;
+  }
+
+  Future<void> setSetting(String key, String value) async {
+    await _db.insert(
+      'settings',
+      {'key': key, 'value': value},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  // --- Servers ---
 
   Future<List<ServerProfile>> getServers() async {
     final rows = await _db.query('servers', orderBy: 'created_at ASC');
@@ -124,6 +160,8 @@ class AppDatabase {
       await setActiveServer(active.id);
     }
   }
+
+  // --- Downloads ---
 
   Future<List<DownloadTask>> getDownloads() async {
     final rows = await _db.query('downloads', orderBy: 'created_at DESC');

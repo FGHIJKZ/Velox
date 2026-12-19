@@ -5,14 +5,15 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v4.dart';
+import '../../core/i18n/app_strings_v5.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v4.dart';
+import '../../core/services/update_checker_v5.dart';
 import '../../features/downloads/download_controller_v4.dart';
 import 'glass_components_v3.dart';
-import 'update_dialog_v4.dart';
+import 'update_dialog_v5.dart';
 
-class AdaptiveShellV4 extends ConsumerStatefulWidget {
-  const AdaptiveShellV4({
+class AdaptiveShellV5 extends ConsumerStatefulWidget {
+  const AdaptiveShellV5({
     super.key,
     required this.navigationShell,
   });
@@ -20,36 +21,12 @@ class AdaptiveShellV4 extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
   @override
-  ConsumerState<AdaptiveShellV4> createState() => _AdaptiveShellV4State();
+  ConsumerState<AdaptiveShellV5> createState() => _AdaptiveShellV5State();
 }
 
-class _AdaptiveShellV4State extends ConsumerState<AdaptiveShellV4>
+class _AdaptiveShellV5State extends ConsumerState<AdaptiveShellV5>
     with WidgetsBindingObserver {
   bool _startupRan = false;
-
-  static const _destinations = [
-    (label: 'Home', icon: Icons.home_outlined, activeIcon: Icons.home_rounded),
-    (
-      label: 'Library',
-      icon: Icons.grid_view_outlined,
-      activeIcon: Icons.grid_view_rounded,
-    ),
-    (
-      label: 'Search',
-      icon: Icons.search_outlined,
-      activeIcon: Icons.search_rounded,
-    ),
-    (
-      label: 'Downloads',
-      icon: Icons.download_outlined,
-      activeIcon: Icons.download_done_rounded,
-    ),
-    (
-      label: 'Servers',
-      icon: Icons.dns_outlined,
-      activeIcon: Icons.dns_rounded,
-    ),
-  ];
 
   @override
   void initState() {
@@ -76,17 +53,16 @@ class _AdaptiveShellV4State extends ConsumerState<AdaptiveShellV4>
   Future<void> _runStartupTasks() async {
     if (_startupRan) return;
     _startupRan = true;
-    // Feature #8: Sync any offline watch progress back to Emby/Jellyfin on launch.
     unawaited(
       ref.read(downloadControllerProviderV4.notifier).syncPendingProgress(),
     );
 
-    final info = await ref.read(appUpdateProviderV4.notifier).checkForUpdate();
+    final info = await ref.read(appUpdateProviderV5.notifier).checkForUpdate();
     if (info != null && mounted) {
       await showDialog<void>(
         context: context,
         barrierDismissible: true,
-        builder: (_) => UpdateDialogV4(update: info),
+        builder: (_) => UpdateDialogV5(update: info),
       );
     }
   }
@@ -100,10 +76,35 @@ class _AdaptiveShellV4State extends ConsumerState<AdaptiveShellV4>
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProviderV5);
     final isTv = ref.watch(isAndroidTvProvider).valueOrNull ?? false;
     final width = MediaQuery.sizeOf(context).width;
     final useRail = isTv || width >= 600;
     final currentIdx = widget.navigationShell.currentIndex;
+
+    final destinations = [
+      (label: s.navHome, icon: Icons.home_outlined, activeIcon: Icons.home_rounded),
+      (
+        label: s.navLibrary,
+        icon: Icons.grid_view_outlined,
+        activeIcon: Icons.grid_view_rounded,
+      ),
+      (
+        label: s.navSearch,
+        icon: Icons.search_outlined,
+        activeIcon: Icons.search_rounded,
+      ),
+      (
+        label: s.navDownloads,
+        icon: Icons.download_outlined,
+        activeIcon: Icons.download_done_rounded,
+      ),
+      (
+        label: s.navServers,
+        icon: Icons.dns_outlined,
+        activeIcon: Icons.dns_rounded,
+      ),
+    ];
 
     if (useRail) {
       final extended = width >= 1000;
@@ -113,7 +114,7 @@ class _AdaptiveShellV4State extends ConsumerState<AdaptiveShellV4>
           children: [
             FocusTraversalGroup(
               child: Container(
-                width: extended ? 210 : 82,
+                width: extended ? 216 : 82,
                 decoration: const BoxDecoration(
                   color: VeloxColors.surface,
                   border: Border(right: BorderSide(color: Color(0x18FFFFFF))),
@@ -159,7 +160,7 @@ class _AdaptiveShellV4State extends ConsumerState<AdaptiveShellV4>
                         ),
                       ),
                       const SizedBox(height: 8),
-                      for (var i = 0; i < _destinations.length; i++)
+                      for (var i = 0; i < destinations.length; i++)
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
@@ -193,8 +194,8 @@ class _AdaptiveShellV4State extends ConsumerState<AdaptiveShellV4>
                                 children: [
                                   Icon(
                                     i == currentIdx
-                                        ? _destinations[i].activeIcon
-                                        : _destinations[i].icon,
+                                        ? destinations[i].activeIcon
+                                        : destinations[i].icon,
                                     color: i == currentIdx
                                         ? VeloxColors.accent
                                         : VeloxColors.mutedForeground,
@@ -203,7 +204,7 @@ class _AdaptiveShellV4State extends ConsumerState<AdaptiveShellV4>
                                   if (extended) ...[
                                     const SizedBox(width: 12),
                                     Text(
-                                      _destinations[i].label,
+                                      destinations[i].label,
                                       style: TextStyle(
                                         color: i == currentIdx
                                             ? VeloxColors.foreground
@@ -239,17 +240,17 @@ class _AdaptiveShellV4State extends ConsumerState<AdaptiveShellV4>
       body: widget.navigationShell,
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
           child: GlassBox(
             borderRadius: 28,
             blur: 24,
-            color: const Color(0xCC10121B),
+            color: const Color(0xD90E1019),
             borderColor: const Color(0x2BFFFFFF),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                for (var i = 0; i < _destinations.length; i++)
+                for (var i = 0; i < destinations.length; i++)
                   Expanded(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -260,7 +261,7 @@ class _AdaptiveShellV4State extends ConsumerState<AdaptiveShellV4>
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(
                           color: i == currentIdx
-                              ? VeloxColors.accent.withValues(alpha: 0.2)
+                              ? VeloxColors.accent.withValues(alpha: 0.22)
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(22),
                         ),
@@ -269,8 +270,8 @@ class _AdaptiveShellV4State extends ConsumerState<AdaptiveShellV4>
                           children: [
                             Icon(
                               i == currentIdx
-                                  ? _destinations[i].activeIcon
-                                  : _destinations[i].icon,
+                                  ? destinations[i].activeIcon
+                                  : destinations[i].icon,
                               size: 22,
                               color: i == currentIdx
                                   ? VeloxColors.accent
@@ -278,11 +279,11 @@ class _AdaptiveShellV4State extends ConsumerState<AdaptiveShellV4>
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              _destinations[i].label,
+                              destinations[i].label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 10.5,
+                                fontSize: 10,
                                 fontWeight: i == currentIdx
                                     ? FontWeight.w700
                                     : FontWeight.w500,

@@ -5,23 +5,25 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v4.dart';
+import '../../core/i18n/app_strings_v5.dart';
 import '../../core/models/media_item_v4.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/poster_image.dart';
 
-class SearchScreenV3 extends ConsumerStatefulWidget {
-  const SearchScreenV3({super.key});
+class SearchScreenV5 extends ConsumerStatefulWidget {
+  const SearchScreenV5({super.key});
 
   @override
-  ConsumerState<SearchScreenV3> createState() => _SearchScreenV3State();
+  ConsumerState<SearchScreenV5> createState() => _SearchScreenV5State();
 }
 
-class _SearchScreenV3State extends ConsumerState<SearchScreenV3> {
+class _SearchScreenV5State extends ConsumerState<SearchScreenV5> {
   final _ctrl = TextEditingController();
   Timer? _debounce;
   List<MediaItem> _results = const [];
+  String _typeFilter = 'All';
   bool _loading = false;
   String? _error;
 
@@ -83,22 +85,34 @@ class _SearchScreenV3State extends ConsumerState<SearchScreenV3> {
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProviderV5);
     final api = ref.watch(activeApiProvider).valueOrNull;
+
+    final filtered = _typeFilter == 'All'
+        ? _results
+        : _results.where((r) => r.type == _typeFilter).toList();
+
+    final filterOptions = [
+      ('All', s.all),
+      ('Movie', s.movies),
+      ('Series', s.series),
+      ('Episode', s.episodes),
+    ];
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
-      appBar: AppBar(title: const Text('Search')),
+      appBar: AppBar(title: Text(s.navSearch)),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
             child: TextField(
               controller: _ctrl,
               onChanged: _onChanged,
               onSubmitted: _runSearch,
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
-                hintText: 'Search movies, series, episodes...',
+                hintText: s.searchHint,
                 prefixIcon: const Icon(
                   Icons.search_rounded,
                   color: VeloxColors.mutedForeground,
@@ -115,6 +129,32 @@ class _SearchScreenV3State extends ConsumerState<SearchScreenV3> {
               ),
             ),
           ),
+          if (_results.isNotEmpty)
+            SizedBox(
+              height: 38,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: filterOptions.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (_, i) {
+                  final (value, label) = filterOptions[i];
+                  final selected = _typeFilter == value;
+                  return GestureDetector(
+                    onTap: () => setState(() => _typeFilter = value),
+                    child: PillTag(
+                      label: label,
+                      color:
+                          selected ? VeloxColors.accent : VeloxColors.surface,
+                      textColor: selected
+                          ? Colors.white
+                          : VeloxColors.mutedForeground,
+                    ),
+                  );
+                },
+              ),
+            ),
+          if (_results.isNotEmpty) const SizedBox(height: 10),
           if (_loading)
             const Expanded(
               child: Center(
@@ -130,42 +170,57 @@ class _SearchScreenV3State extends ConsumerState<SearchScreenV3> {
                 ),
               ),
             )
-          else if (_results.isEmpty)
+          else if (filtered.isEmpty)
             Expanded(
               child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.search_rounded,
-                      size: 48,
-                      color: VeloxColors.mutedForeground.withValues(alpha: 0.4),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      _ctrl.text.trim().isEmpty
-                          ? 'Search across your Emby or Jellyfin library'
-                          : 'No matches found',
-                      style:
-                          const TextStyle(color: VeloxColors.mutedForeground),
-                    ),
-                  ],
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 68,
+                        height: 68,
+                        decoration: BoxDecoration(
+                          color: VeloxColors.surface,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: VeloxColors.glassBorder),
+                        ),
+                        child: Icon(
+                          Icons.search_rounded,
+                          size: 34,
+                          color: VeloxColors.mutedForeground
+                              .withValues(alpha: 0.6),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        _ctrl.text.trim().isEmpty
+                            ? s.searchPrompt
+                            : s.noMatches,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: VeloxColors.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             )
           else
             Expanded(
               child: GridView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 114),
                 gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: 155,
                   childAspectRatio: 0.56,
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 16,
                 ),
-                itemCount: _results.length,
+                itemCount: filtered.length,
                 itemBuilder: (context, index) {
-                  final item = _results[index];
+                  final item = filtered[index];
                   final imgUrl = api?.buildImageUrl(
                     item.id,
                     type: 'Primary',
@@ -191,7 +246,7 @@ class _SearchScreenV3State extends ConsumerState<SearchScreenV3> {
                                 left: 7,
                                 child: PillTag(
                                   label: item.type,
-                                  color: Colors.black.withValues(alpha: 0.65),
+                                  color: Colors.black.withValues(alpha: 0.68),
                                 ),
                               ),
                             ],

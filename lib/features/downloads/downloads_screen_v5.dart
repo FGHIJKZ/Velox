@@ -3,27 +3,36 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v4.dart';
+import '../../core/i18n/app_strings_v5.dart';
 import '../../core/models/download_task_v4.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/poster_image.dart';
 import '../player/player_args.dart';
 import 'download_controller_v4.dart';
 
-class DownloadsScreenV3 extends ConsumerWidget {
-  const DownloadsScreenV3({super.key});
+class DownloadsScreenV5 extends ConsumerWidget {
+  const DownloadsScreenV5({super.key});
+
+  String _formatBytes(int bytes) {
+    if (bytes <= 0) return '0 MB';
+    final gb = bytes / (1024 * 1024 * 1024);
+    if (gb >= 1) return '${gb.toStringAsFixed(2)} GB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appStringsProviderV5);
     final downloadsAsync = ref.watch(downloadControllerProviderV4);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
-      appBar: AppBar(title: const Text('Downloads')),
+      appBar: AppBar(title: Text(s.navDownloads)),
       body: downloadsAsync.when(
         loading: () => const Center(
           child: CircularProgressIndicator(color: VeloxColors.accent),
         ),
-        error: (e, _) => Center(child: Text('Error loading downloads: $e')),
+        error: (e, _) => Center(child: Text('Error: $e')),
         data: (tasks) {
           if (tasks.isEmpty) {
             return Center(
@@ -33,28 +42,30 @@ class DownloadsScreenV3 extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      width: 68,
-                      height: 68,
+                      width: 72,
+                      height: 72,
                       decoration: BoxDecoration(
                         color: VeloxColors.surface,
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(22),
                         border: Border.all(color: VeloxColors.glassBorder),
                       ),
                       child: const Icon(
                         Icons.download_for_offline_outlined,
-                        size: 34,
+                        size: 36,
                         color: VeloxColors.mutedForeground,
                       ),
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'No Offline Downloads Yet',
+                      s.noDownloadsTitle,
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
                     const SizedBox(height: 8),
-                    const Text(
-                      'Open any movie or episode and tap Download to watch offline with subtitles.',
-                      style: TextStyle(color: VeloxColors.mutedForeground),
+                    Text(
+                      s.noDownloadsHint,
+                      style: const TextStyle(
+                        color: VeloxColors.mutedForeground,
+                      ),
                       textAlign: TextAlign.center,
                     ),
                   ],
@@ -63,13 +74,66 @@ class DownloadsScreenV3 extends ConsumerWidget {
             );
           }
 
+          final totalBytes =
+              tasks.fold<int>(0, (sum, t) => sum + t.bytesDownloaded);
+          final pendingSyncCount = tasks.where((t) => t.pendingSync).length;
+
           return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 110),
-            itemCount: tasks.length,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 114),
+            itemCount: tasks.length + 1,
             separatorBuilder: (_, _) => const SizedBox(height: 12),
             itemBuilder: (context, index) {
-              final task = tasks[index];
-              return _DownloadTileV3(task: task, allTasks: tasks);
+              if (index == 0) {
+                return Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: VeloxColors.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: VeloxColors.glassBorder),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.sd_storage_rounded,
+                        color: VeloxColors.accent,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          '${s.itemsCount(tasks.length)} • ${_formatBytes(totalBytes)}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                      if (pendingSyncCount > 0)
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final synced = await ref
+                                .read(downloadControllerProviderV4.notifier)
+                                .syncPendingProgress();
+                            if (context.mounted && synced > 0) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(s.syncedToast(synced))),
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.sync_rounded, size: 16),
+                          label: Text(s.syncNow),
+                        ),
+                    ],
+                  ),
+                );
+              }
+              final task = tasks[index - 1];
+              return _DownloadTileV5(
+                s: s,
+                task: task,
+                allTasks: tasks,
+                formatBytes: _formatBytes,
+              );
             },
           );
         },
@@ -78,18 +142,18 @@ class DownloadsScreenV3 extends ConsumerWidget {
   }
 }
 
-class _DownloadTileV3 extends ConsumerWidget {
-  const _DownloadTileV3({required this.task, required this.allTasks});
+class _DownloadTileV5 extends ConsumerWidget {
+  const _DownloadTileV5({
+    required this.s,
+    required this.task,
+    required this.allTasks,
+    required this.formatBytes,
+  });
 
+  final AppStrings s;
   final DownloadTask task;
   final List<DownloadTask> allTasks;
-
-  String _formatBytes(int bytes) {
-    if (bytes <= 0) return '0 MB';
-    final gb = bytes / (1024 * 1024 * 1024);
-    if (gb >= 1) return '${gb.toStringAsFixed(2)} GB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-  }
+  final String Function(int) formatBytes;
 
   void _playOffline(BuildContext context) {
     final queue = task.seriesName != null
@@ -100,8 +164,8 @@ class _DownloadTileV3 extends ConsumerWidget {
             .toList()
         : <DownloadTask>[task];
     queue.sort((a, b) {
-      final s = (a.seasonNumber ?? 0).compareTo(b.seasonNumber ?? 0);
-      if (s != 0) return s;
+      final sc = (a.seasonNumber ?? 0).compareTo(b.seasonNumber ?? 0);
+      if (sc != 0) return sc;
       return (a.episodeNumber ?? 0).compareTo(b.episodeNumber ?? 0);
     });
     context.push(
@@ -163,12 +227,17 @@ class _DownloadTileV3 extends ConsumerWidget {
                               ? const Color(0xFF166534)
                               : VeloxColors.elevated,
                         ),
+                        if (task.pendingSync)
+                          PillTag(
+                            label: s.pendingSyncBadge,
+                            color: const Color(0xFF1E3A8A),
+                          ),
                       ],
                     ),
                     if (task.totalBytes > 0) ...[
                       const SizedBox(height: 6),
                       Text(
-                        '${_formatBytes(task.bytesDownloaded)} / ${_formatBytes(task.totalBytes)}',
+                        '${formatBytes(task.bytesDownloaded)} / ${formatBytes(task.totalBytes)}',
                         style: const TextStyle(
                           color: VeloxColors.mutedForeground,
                           fontSize: 12,
@@ -206,10 +275,9 @@ class _DownloadTileV3 extends ConsumerWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               if (isDone)
                 IconButton(
-                  tooltip: 'Play offline',
                   icon: const Icon(
                     Icons.play_circle_filled_rounded,
                     color: VeloxColors.accent,
@@ -219,18 +287,15 @@ class _DownloadTileV3 extends ConsumerWidget {
                 )
               else if (isDownloading)
                 IconButton(
-                  tooltip: 'Pause',
                   icon: const Icon(Icons.pause_circle_outline_rounded),
                   onPressed: () => notifier.pauseDownload(task.id),
                 )
               else
                 IconButton(
-                  tooltip: 'Resume',
                   icon: const Icon(Icons.play_arrow_rounded),
                   onPressed: () => notifier.resumeDownload(task.id),
                 ),
               IconButton(
-                tooltip: 'Delete download',
                 icon: const Icon(
                   Icons.delete_outline_rounded,
                   color: VeloxColors.mutedForeground,

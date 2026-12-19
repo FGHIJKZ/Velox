@@ -3,7 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v4.dart';
-import '../../core/services/update_checker_v4.dart';
+import '../../core/i18n/app_strings_v5.dart';
+import '../../core/services/update_checker_v5.dart';
 import 'glass_components_v3.dart';
 
 class UpdateNoteSection {
@@ -13,7 +14,6 @@ class UpdateNoteSection {
   final List<String> items;
 }
 
-/// Parses multiline release notes into categorized sections (`เพิ่มใหม่`, `ปรับปรุง`, `แก้ไข`).
 List<UpdateNoteSection> parseUpdateNotes(String raw) {
   final lines = raw
       .split('\n')
@@ -64,10 +64,10 @@ List<UpdateNoteSection> parseUpdateNotes(String raw) {
   return sections;
 }
 
-class UpdateDialogV4 extends ConsumerWidget {
-  const UpdateDialogV4({super.key, required this.update});
+class UpdateDialogV5 extends ConsumerWidget {
+  const UpdateDialogV5({super.key, required this.update});
 
-  final AppUpdateInfoV4 update;
+  final AppUpdateInfoV5 update;
 
   Color _badgeColor(String title) {
     switch (title) {
@@ -87,7 +87,8 @@ class UpdateDialogV4 extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(appUpdateProviderV4);
+    final s = ref.watch(appStringsProviderV5);
+    final state = ref.watch(appUpdateProviderV5);
     final downloading = state.downloading;
     final progress = state.progress.clamp(0.0, 1.0);
     final pct = (progress * 100).round();
@@ -152,11 +153,11 @@ class UpdateDialogV4 extends ConsumerWidget {
                                 children: [
                                   PillTag(
                                     label:
-                                        'v${UpdateCheckerV4.currentVersionName} → v${update.versionName}',
+                                        'v${UpdateCheckerV5.currentVersionName} → v${update.versionName}',
                                     textColor: VeloxColors.mutedForeground,
                                   ),
-                                  const PillTag(
-                                    label: 'มีเวอร์ชันใหม่',
+                                  PillTag(
+                                    label: s.newVersionBadge,
                                     color: VeloxColors.accent,
                                   ),
                                 ],
@@ -255,7 +256,7 @@ class UpdateDialogV4 extends ConsumerWidget {
                         children: [
                           Flexible(
                             child: Text(
-                              state.statusMessage ?? 'กำลังดาวน์โหลดอัปเดต...',
+                              state.statusMessage ?? s.downloadingPct(pct),
                               style: const TextStyle(
                                 color: VeloxColors.accent,
                                 fontSize: 13,
@@ -305,7 +306,7 @@ class UpdateDialogV4 extends ConsumerWidget {
                           : () {
                               HapticFeedback.mediumImpact();
                               ref
-                                  .read(appUpdateProviderV4.notifier)
+                                  .read(appUpdateProviderV5.notifier)
                                   .downloadAndInstall();
                             },
                       icon: Icon(
@@ -316,16 +317,16 @@ class UpdateDialogV4 extends ConsumerWidget {
                       ),
                       label: Text(
                         downloading
-                            ? 'กำลังดาวน์โหลด $pct%'
+                            ? s.downloadingPct(pct)
                             : (err != null
-                                ? 'ลองดาวน์โหลดอีกครั้ง'
-                                : 'ดาวน์โหลดและติดตั้งเลย'),
+                                ? s.retryDownload
+                                : s.downloadAndInstall),
                       ),
                     ),
                     const SizedBox(height: 10),
                     OutlinedButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('ไว้ทีหลัง'),
+                      child: Text(s.later),
                     ),
                   ],
                 ),

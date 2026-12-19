@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v4.dart';
 import '../../core/api/media_server_api_v4.dart';
+import '../../core/i18n/app_strings_v5.dart';
 import '../../core/models/media_item_v4.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
@@ -12,16 +13,16 @@ import '../../shared/widgets/poster_image.dart';
 import '../downloads/download_controller_v4.dart';
 import '../player/player_args.dart';
 
-class DetailScreenV4 extends ConsumerStatefulWidget {
-  const DetailScreenV4({super.key, required this.itemId});
+class DetailScreenV5 extends ConsumerStatefulWidget {
+  const DetailScreenV5({super.key, required this.itemId});
 
   final String itemId;
 
   @override
-  ConsumerState<DetailScreenV4> createState() => _DetailScreenV4State();
+  ConsumerState<DetailScreenV5> createState() => _DetailScreenV5State();
 }
 
-class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
+class _DetailScreenV5State extends ConsumerState<DetailScreenV5> {
   MediaItem? _item;
   List<MediaItem> _seasons = const [];
   List<MediaItem> _episodes = const [];
@@ -30,6 +31,7 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
   bool _loading = true;
   bool _loadingEpisodes = false;
   bool _togglingState = false;
+  bool _expandOverview = false;
   String? _error;
 
   @override
@@ -108,7 +110,7 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
     }
   }
 
-  Future<void> _togglePlayed(MediaServerApi api) async {
+  Future<void> _togglePlayed(MediaServerApi api, AppStrings s) async {
     if (_item == null || _togglingState) return;
     final next = !_item!.played;
     setState(() {
@@ -123,9 +125,7 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              next ? 'ทำเครื่องหมายว่าดูแล้ว' : 'ยกเลิกสถานะดูแล้ว',
-            ),
+            content: Text(next ? s.markedWatchedMsg : s.unmarkedWatchedMsg),
           ),
         );
       }
@@ -138,7 +138,7 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
     }
   }
 
-  Future<void> _toggleFavorite(MediaServerApi api) async {
+  Future<void> _toggleFavorite(MediaServerApi api, AppStrings s) async {
     if (_item == null || _togglingState) return;
     final next = !_item!.isFavorite;
     setState(() {
@@ -150,9 +150,7 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              next ? 'เพิ่มในรายการโปรดแล้ว' : 'นำออกจากรายการโปรดแล้ว',
-            ),
+            content: Text(next ? s.addedFavoriteMsg : s.removedFavoriteMsg),
           ),
         );
       }
@@ -174,11 +172,12 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
 
   Future<void> _triggerDownload(
     MediaServerApi api,
-    MediaItem target, {
+    MediaItem target,
+    AppStrings s, {
     MediaSource? source,
   }) async {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('เพิ่ม "${target.name}" เข้าคิวดาวน์โหลดแล้ว')),
+      SnackBar(content: Text(s.queuedDownload(target.name))),
     );
     await ref.read(downloadControllerProviderV4.notifier).enqueueDownload(
           api: api,
@@ -189,6 +188,7 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProviderV5);
     final api = ref.watch(activeApiProvider).valueOrNull;
 
     if (_loading) {
@@ -231,7 +231,7 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 330,
+            expandedHeight: 350,
             pinned: true,
             backgroundColor: VeloxColors.background,
             leading: Padding(
@@ -254,10 +254,10 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        stops: [0.0, 0.45, 1.0],
+                        stops: [0.0, 0.42, 1.0],
                         colors: [
-                          Color(0x6607080C),
-                          Color(0x6607080C),
+                          Color(0x7707080C),
+                          Color(0x5507080C),
                           VeloxColors.background,
                         ],
                       ),
@@ -269,7 +269,7 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 36),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -278,20 +278,20 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                     children: [
                       Container(
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(18),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.55),
-                              blurRadius: 20,
-                              offset: const Offset(0, 10),
+                              color: Colors.black.withValues(alpha: 0.65),
+                              blurRadius: 24,
+                              offset: const Offset(0, 12),
                             ),
                           ],
                         ),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(18),
                           child: SizedBox(
-                            width: 112,
-                            height: 166,
+                            width: 116,
+                            height: 172,
                             child: PosterImage(
                               imageUrl: posterUrl,
                               headers: api.authHeaders,
@@ -306,7 +306,10 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                           children: [
                             Text(
                               item.name,
-                              style: Theme.of(context).textTheme.headlineSmall,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .headlineSmall
+                                  ?.copyWith(fontSize: 23),
                             ),
                             const SizedBox(height: 8),
                             Wrap(
@@ -320,7 +323,8 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                                 if (item.runtimeTicks != null &&
                                     item.runtimeTicks! > 0)
                                   PillTag(
-                                    label: '${item.runtime.inMinutes} min',
+                                    label:
+                                        '${item.runtime.inMinutes} ${s.minUnit}',
                                   ),
                               ],
                             ),
@@ -344,9 +348,9 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                   const SizedBox(height: 22),
 
                   if (item.mediaSources.length > 1) ...[
-                    const Text(
-                      'VERSION',
-                      style: TextStyle(
+                    Text(
+                      s.versionLabel,
+                      style: const TextStyle(
                         fontSize: 11,
                         letterSpacing: 1.0,
                         fontWeight: FontWeight.w700,
@@ -375,32 +379,40 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                     const SizedBox(height: 18),
                   ],
 
-                  // Primary Actions + Watched & Favorite toggles (#5)
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      if (item.isPlayable)
-                        FilledButton.icon(
-                          autofocus: true,
-                          onPressed: () => context.push(
-                            '/player',
-                            extra: PlayerArgs.online(
-                              item: item,
-                              mediaSourceId: source?.id,
-                              episodeQueue: _episodes,
-                            ),
-                          ),
-                          icon: const Icon(Icons.play_arrow_rounded),
-                          label: Text(
-                            item.playbackPositionTicks > 0
-                                ? 'Resume'
-                                : 'Play Now',
+                  // Full-width primary Play CTA + sleek circular glass action bar
+                  if (item.isPlayable) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: FilledButton.icon(
+                        autofocus: true,
+                        onPressed: () => context.push(
+                          '/player',
+                          extra: PlayerArgs.online(
+                            item: item,
+                            mediaSourceId: source?.id,
+                            episodeQueue: _episodes,
                           ),
                         ),
+                        icon: const Icon(Icons.play_arrow_rounded, size: 24),
+                        label: Text(
+                          item.playbackPositionTicks > 0
+                              ? s.resume
+                              : s.playNow,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
                       if (item.isPlayable && item.playbackPositionTicks > 0)
-                        OutlinedButton.icon(
-                          onPressed: () => context.push(
+                        _CircleGlassAction(
+                          icon: Icons.replay_rounded,
+                          label: s.startOver,
+                          onTap: () => context.push(
                             '/player',
                             extra: PlayerArgs.online(
                               item: item,
@@ -409,90 +421,117 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                               episodeQueue: _episodes,
                             ),
                           ),
-                          icon: const Icon(Icons.replay_rounded, size: 18),
-                          label: const Text('Start Over'),
                         ),
                       if (item.isPlayable)
-                        OutlinedButton.icon(
-                          onPressed: () =>
-                              _triggerDownload(api, item, source: source),
-                          icon: const Icon(Icons.download_rounded, size: 18),
-                          label: const Text('Download'),
+                        _CircleGlassAction(
+                          icon: Icons.download_rounded,
+                          label: s.download,
+                          onTap: () =>
+                              _triggerDownload(api, item, s, source: source),
                         ),
-                      OutlinedButton.icon(
-                        onPressed: () => _togglePlayed(api),
-                        icon: Icon(
-                          item.played
-                              ? Icons.check_circle_rounded
-                              : Icons.check_circle_outline_rounded,
-                          size: 18,
-                          color: item.played
-                              ? const Color(0xFF4ADE80)
-                              : VeloxColors.foreground,
-                        ),
-                        label: Text(item.played ? 'ดูแล้ว' : 'ทำเครื่องหมายดูแล้ว'),
+                      _CircleGlassAction(
+                        icon: item.played
+                            ? Icons.check_circle_rounded
+                            : Icons.check_circle_outline_rounded,
+                        label: item.played ? s.watched : s.markWatched,
+                        iconColor: item.played
+                            ? const Color(0xFF4ADE80)
+                            : VeloxColors.foreground,
+                        onTap: () => _togglePlayed(api, s),
                       ),
-                      OutlinedButton.icon(
-                        onPressed: () => _toggleFavorite(api),
-                        icon: Icon(
-                          item.isFavorite
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          size: 18,
-                          color: item.isFavorite
-                              ? VeloxColors.accent
-                              : VeloxColors.foreground,
-                        ),
-                        label: Text(item.isFavorite ? 'โปรดแล้ว' : 'รายการโปรด'),
+                      _CircleGlassAction(
+                        icon: item.isFavorite
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        label: s.favorite,
+                        iconColor: item.isFavorite
+                            ? VeloxColors.accent
+                            : VeloxColors.foreground,
+                        onTap: () => _toggleFavorite(api, s),
                       ),
                     ],
                   ),
 
                   if (source != null) ...[
                     const SizedBox(height: 18),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        PillTag(
-                          icon: Icons.high_quality_rounded,
-                          label: source.resolutionLabel,
-                          color: VeloxColors.surface,
-                        ),
-                        if (source.sizeLabel.isNotEmpty)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: VeloxColors.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: VeloxColors.glassBorder),
+                      ),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
                           PillTag(
-                            icon: Icons.sd_storage_outlined,
-                            label: source.sizeLabel,
-                            color: VeloxColors.surface,
+                            icon: Icons.high_quality_rounded,
+                            label: source.resolutionLabel,
+                            color: VeloxColors.elevated,
                           ),
-                        PillTag(
-                          icon: Icons.audiotrack_rounded,
-                          label: '${source.audioStreams.length} Audio',
-                          color: VeloxColors.surface,
-                        ),
-                        PillTag(
-                          icon: Icons.subtitles_rounded,
-                          label: '${source.subtitleStreams.length} Subs',
-                          color: VeloxColors.surface,
-                        ),
-                        if (item.chapters.isNotEmpty)
+                          if (source.sizeLabel.isNotEmpty)
+                            PillTag(
+                              icon: Icons.sd_storage_outlined,
+                              label: source.sizeLabel,
+                              color: VeloxColors.elevated,
+                            ),
                           PillTag(
-                            icon: Icons.bookmarks_outlined,
-                            label: '${item.chapters.length} Chapters',
-                            color: VeloxColors.surface,
+                            icon: Icons.audiotrack_rounded,
+                            label: '${source.audioStreams.length} ${s.audio}',
+                            color: VeloxColors.elevated,
                           ),
-                      ],
+                          PillTag(
+                            icon: Icons.subtitles_rounded,
+                            label:
+                                '${source.subtitleStreams.length} ${s.subtitles}',
+                            color: VeloxColors.elevated,
+                          ),
+                          if (item.chapters.isNotEmpty)
+                            PillTag(
+                              icon: Icons.bookmarks_outlined,
+                              label: '${item.chapters.length} ${s.chapters}',
+                              color: VeloxColors.elevated,
+                            ),
+                        ],
+                      ),
                     ),
                   ],
 
                   if (item.overview != null && item.overview!.isNotEmpty) ...[
                     const SizedBox(height: 18),
-                    Text(
-                      item.overview!,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: VeloxColors.foreground
-                                .withValues(alpha: 0.88),
+                    GestureDetector(
+                      onTap: () =>
+                          setState(() => _expandOverview = !_expandOverview),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.overview!,
+                            maxLines: _expandOverview ? null : 3,
+                            overflow: _expandOverview
+                                ? TextOverflow.visible
+                                : TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(
+                                  color: VeloxColors.foreground
+                                      .withValues(alpha: 0.88),
+                                ),
                           ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _expandOverview ? s.showLess : s.readMore,
+                            style: const TextStyle(
+                              color: VeloxColors.accent,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
 
@@ -506,10 +545,10 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                           itemCount: _seasons.length,
                           separatorBuilder: (_, _) => const SizedBox(width: 8),
                           itemBuilder: (_, i) {
-                            final s = _seasons[i];
-                            final selected = s.id == _selectedSeasonId;
+                            final season = _seasons[i];
+                            final selected = season.id == _selectedSeasonId;
                             return GestureDetector(
-                              onTap: () => _selectSeason(s.id),
+                              onTap: () => _selectSeason(season.id),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 180),
                                 padding: const EdgeInsets.symmetric(
@@ -528,7 +567,7 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                                   ),
                                 ),
                                 child: Text(
-                                  s.name,
+                                  season.name,
                                   style: TextStyle(
                                     color: selected
                                         ? Colors.white
@@ -588,8 +627,8 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(10),
                                     child: SizedBox(
-                                      width: 134,
-                                      height: 78,
+                                      width: 136,
+                                      height: 80,
                                       child: Stack(
                                         fit: StackFit.expand,
                                         children: [
@@ -599,8 +638,8 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                                           ),
                                           Center(
                                             child: Container(
-                                              width: 32,
-                                              height: 32,
+                                              width: 34,
+                                              height: 34,
                                               decoration: BoxDecoration(
                                                 color: Colors.black
                                                     .withValues(alpha: 0.55),
@@ -609,7 +648,7 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                                               child: const Icon(
                                                 Icons.play_arrow_rounded,
                                                 color: Colors.white,
-                                                size: 18,
+                                                size: 19,
                                               ),
                                             ),
                                           ),
@@ -655,6 +694,20 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                                             fontSize: 14,
                                           ),
                                         ),
+                                        if (ep.runtimeTicks != null &&
+                                            ep.runtimeTicks! > 0)
+                                          Padding(
+                                            padding:
+                                                const EdgeInsets.only(top: 2),
+                                            child: Text(
+                                              '${ep.runtime.inMinutes} ${s.minUnit}',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                color:
+                                                    VeloxColors.mutedForeground,
+                                              ),
+                                            ),
+                                          ),
                                         if (ep.overview != null &&
                                             ep.overview!.isNotEmpty) ...[
                                           const SizedBox(height: 4),
@@ -673,12 +726,13 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                                     ),
                                   ),
                                   IconButton(
-                                    tooltip: 'Download episode',
+                                    tooltip: s.download,
                                     icon: const Icon(
                                       Icons.download_rounded,
                                       color: VeloxColors.mutedForeground,
                                     ),
-                                    onPressed: () => _triggerDownload(api, ep),
+                                    onPressed: () =>
+                                        _triggerDownload(api, ep, s),
                                   ),
                                 ],
                               ),
@@ -691,12 +745,12 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                   if (item.people.isNotEmpty) ...[
                     const SizedBox(height: 26),
                     Text(
-                      'Cast & Crew',
+                      s.castAndCrew,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 12),
                     SizedBox(
-                      height: 112,
+                      height: 114,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount: item.people.take(15).length,
@@ -712,7 +766,7 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                                 )
                               : null;
                           return SizedBox(
-                            width: 76,
+                            width: 78,
                             child: Column(
                               children: [
                                 Container(
@@ -725,8 +779,8 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                                   ),
                                   child: ClipOval(
                                     child: SizedBox(
-                                      width: 60,
-                                      height: 60,
+                                      width: 62,
+                                      height: 62,
                                       child: PosterImage(
                                         imageUrl: pUrl,
                                         headers: api.authHeaders,
@@ -767,6 +821,51 @@ class _DetailScreenV4State extends ConsumerState<DetailScreenV4> {
                   ],
                 ],
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CircleGlassAction extends StatelessWidget {
+  const _CircleGlassAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.iconColor = VeloxColors.foreground,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: VeloxColors.surface,
+              shape: BoxShape.circle,
+              border: Border.all(color: VeloxColors.glassBorder),
+            ),
+            child: Icon(icon, color: iconColor, size: 22),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: VeloxColors.mutedForeground,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],

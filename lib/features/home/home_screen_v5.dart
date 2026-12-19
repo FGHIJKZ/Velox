@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v4.dart';
 import '../../core/api/media_server_api_v4.dart';
+import '../../core/i18n/app_strings_v5.dart';
 import '../../core/models/media_item_v4.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
@@ -11,15 +12,17 @@ import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/poster_image.dart';
 import '../player/player_args.dart';
 
-class HomeFeedDataV3 {
-  const HomeFeedDataV3({
+class HomeFeedDataV5 {
+  const HomeFeedDataV5({
     required this.api,
+    required this.views,
     required this.resumeItems,
     required this.nextUpItems,
     required this.librarySections,
   });
 
   final MediaServerApi api;
+  final List<MediaItem> views;
   final List<MediaItem> resumeItems;
   final List<MediaItem> nextUpItems;
   final List<({MediaItem library, List<MediaItem> items})> librarySections;
@@ -42,7 +45,7 @@ class HomeFeedDataV3 {
   }
 }
 
-final homeFeedProviderV3 = FutureProvider<HomeFeedDataV3?>((ref) async {
+final homeFeedProviderV5 = FutureProvider<HomeFeedDataV5?>((ref) async {
   final api = await ref.watch(activeApiProvider.future);
   if (api == null) return null;
 
@@ -70,50 +73,53 @@ final homeFeedProviderV3 = FutureProvider<HomeFeedDataV3?>((ref) async {
     }
   }
 
-  return HomeFeedDataV3(
+  return HomeFeedDataV5(
     api: api,
+    views: views,
     resumeItems: resume,
     nextUpItems: nextUp,
     librarySections: sections,
   );
 });
 
-class HomeScreenV3 extends ConsumerWidget {
-  const HomeScreenV3({super.key});
+class HomeScreenV5 extends ConsumerWidget {
+  const HomeScreenV5({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(appStringsProviderV5);
     final serversAsync = ref.watch(serversProvider);
-    final feedAsync = ref.watch(homeFeedProviderV3);
+    final feedAsync = ref.watch(homeFeedProviderV5);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
       body: serversAsync.when(
-        loading: () => const _HomeShimmerSkeleton(),
-        error: (e, _) => _OfflineFallbackV3(
-          message: 'Error reading server config: $e',
+        loading: () => const _HomeShimmerSkeletonV5(),
+        error: (e, _) => _OfflineFallbackV5(
+          s: s,
+          message: 'Error: $e',
           onRetry: () => ref.invalidate(serversProvider),
         ),
         data: (serversState) {
           final active = serversState.activeServer;
           if (active == null) {
-            return _WelcomeEmptyState();
+            return _WelcomeEmptyStateV5(s: s);
           }
 
           return feedAsync.when(
-            loading: () => const _HomeShimmerSkeleton(),
-            error: (err, _) => _OfflineFallbackV3(
+            loading: () => const _HomeShimmerSkeletonV5(),
+            error: (err, _) => _OfflineFallbackV5(
+              s: s,
               serverName: active.name,
-              message:
-                  'Cannot reach ${active.name}. Check your network or watch offline downloads.',
-              onRetry: () => ref.invalidate(homeFeedProviderV3),
+              message: s.serverUnreachableHint(active.name),
+              onRetry: () => ref.invalidate(homeFeedProviderV5),
             ),
             data: (feed) {
               if (feed == null) {
-                return _OfflineFallbackV3(
+                return _OfflineFallbackV5(
+                  s: s,
                   serverName: active.name,
-                  message:
-                      'Missing session token for ${active.name}. Please reconnect.',
+                  message: s.serverUnreachableHint(active.name),
                   onRetry: () => context.go('/servers'),
                 );
               }
@@ -121,44 +127,53 @@ class HomeScreenV3 extends ConsumerWidget {
                 color: VeloxColors.accent,
                 backgroundColor: VeloxColors.surface,
                 onRefresh: () async {
-                  ref.invalidate(homeFeedProviderV3);
-                  await ref.read(homeFeedProviderV3.future);
+                  ref.invalidate(homeFeedProviderV5);
+                  await ref.read(homeFeedProviderV5.future);
                 },
                 child: CustomScrollView(
                   slivers: [
                     SliverToBoxAdapter(
-                      child: _FullBleedHeroCarousel(
+                      child: _CinemaHeroCarouselV5(
+                        s: s,
                         api: feed.api,
                         items: feed.heroItems,
                         serverName: active.name,
                         serverTypeLabel: active.serverType.label,
                       ),
                     ),
+                    if (feed.views.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: _QuickLibrariesStrip(views: feed.views),
+                      ),
                     if (feed.resumeItems.isNotEmpty)
                       SliverToBoxAdapter(
-                        child: _LandscapeCarouselV3(
-                          title: 'Continue Watching',
+                        child: _LandscapeCarouselV5(
+                          s: s,
+                          title: s.continueWatching,
                           api: feed.api,
                           items: feed.resumeItems,
                         ),
                       ),
                     if (feed.nextUpItems.isNotEmpty)
                       SliverToBoxAdapter(
-                        child: _LandscapeCarouselV3(
-                          title: 'Next Up',
+                        child: _LandscapeCarouselV5(
+                          s: s,
+                          title: s.nextUp,
                           api: feed.api,
                           items: feed.nextUpItems,
                         ),
                       ),
                     for (final section in feed.librarySections)
                       SliverToBoxAdapter(
-                        child: _PosterCarouselV3(
-                          title: 'Latest ${section.library.name}',
+                        child: _PosterCarouselV5(
+                          s: s,
+                          title: s.latestIn(section.library.name),
                           api: feed.api,
                           items: section.items,
+                          onSeeAll: () => context.go('/library'),
                         ),
                       ),
-                    const SliverPadding(padding: EdgeInsets.only(bottom: 112)),
+                    const SliverPadding(padding: EdgeInsets.only(bottom: 118)),
                   ],
                 ),
               );
@@ -170,7 +185,73 @@ class HomeScreenV3 extends ConsumerWidget {
   }
 }
 
-class _WelcomeEmptyState extends StatelessWidget {
+class _QuickLibrariesStrip extends StatelessWidget {
+  const _QuickLibrariesStrip({required this.views});
+
+  final List<MediaItem> views;
+
+  IconData _iconFor(String? ct) {
+    switch ((ct ?? '').toLowerCase()) {
+      case 'movies':
+        return Icons.movie_creation_outlined;
+      case 'tvshows':
+        return Icons.live_tv_rounded;
+      default:
+        return Icons.video_library_outlined;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 12),
+      child: SizedBox(
+        height: 44,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          itemCount: views.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (context, i) {
+            final v = views[i];
+            return GestureDetector(
+              onTap: () => context.go('/library'),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                decoration: BoxDecoration(
+                  color: VeloxColors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: VeloxColors.glassBorder),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(_iconFor(v.collectionType),
+                        size: 16, color: VeloxColors.accent),
+                    const SizedBox(width: 7),
+                    Text(
+                      v.name,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _WelcomeEmptyStateV5 extends StatelessWidget {
+  const _WelcomeEmptyStateV5({required this.s});
+
+  final AppStrings s;
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -178,7 +259,7 @@ class _WelcomeEmptyState extends StatelessWidget {
         gradient: RadialGradient(
           center: Alignment(0, -0.35),
           radius: 1.1,
-          colors: [Color(0xFF1D1026), VeloxColors.background],
+          colors: [Color(0xFF20102D), VeloxColors.background],
         ),
       ),
       child: Center(
@@ -188,38 +269,38 @@ class _WelcomeEmptyState extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 74,
-                height: 74,
+                width: 78,
+                height: 78,
                 decoration: BoxDecoration(
                   gradient: VeloxColors.accentGradient,
-                  borderRadius: BorderRadius.circular(22),
+                  borderRadius: BorderRadius.circular(24),
                   boxShadow: [
                     BoxShadow(
                       color: VeloxColors.accent.withValues(alpha: 0.45),
-                      blurRadius: 28,
-                      offset: const Offset(0, 10),
+                      blurRadius: 30,
+                      offset: const Offset(0, 12),
                     ),
                   ],
                 ),
                 child: const Icon(
                   Icons.play_arrow_rounded,
-                  size: 44,
+                  size: 46,
                   color: Colors.white,
                 ),
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 24),
               Text(
-                'Welcome to Velox',
+                s.welcomeTitle,
                 style: Theme.of(context).textTheme.headlineLarge,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 10),
-              const Text(
-                'Connect your Emby or Jellyfin server to stream in Direct Play or HLS, or watch your offline downloads.',
-                style: TextStyle(
+              Text(
+                s.welcomeSubtitle,
+                style: const TextStyle(
                   color: VeloxColors.mutedForeground,
                   fontSize: 14,
-                  height: 1.5,
+                  height: 1.55,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -233,12 +314,12 @@ class _WelcomeEmptyState extends StatelessWidget {
                     autofocus: true,
                     onPressed: () => context.go('/servers'),
                     icon: const Icon(Icons.add_rounded),
-                    label: const Text('Add Server'),
+                    label: Text(s.addServer),
                   ),
                   OutlinedButton.icon(
                     onPressed: () => context.go('/downloads'),
                     icon: const Icon(Icons.download_done_rounded),
-                    label: const Text('Open Downloads'),
+                    label: Text(s.openDownloads),
                   ),
                 ],
               ),
@@ -250,24 +331,26 @@ class _WelcomeEmptyState extends StatelessWidget {
   }
 }
 
-class _FullBleedHeroCarousel extends StatefulWidget {
-  const _FullBleedHeroCarousel({
+class _CinemaHeroCarouselV5 extends StatefulWidget {
+  const _CinemaHeroCarouselV5({
+    required this.s,
     required this.api,
     required this.items,
     required this.serverName,
     required this.serverTypeLabel,
   });
 
+  final AppStrings s;
   final MediaServerApi api;
   final List<MediaItem> items;
   final String serverName;
   final String serverTypeLabel;
 
   @override
-  State<_FullBleedHeroCarousel> createState() => _FullBleedHeroCarouselState();
+  State<_CinemaHeroCarouselV5> createState() => _CinemaHeroCarouselV5State();
 }
 
-class _FullBleedHeroCarouselState extends State<_FullBleedHeroCarousel> {
+class _CinemaHeroCarouselV5State extends State<_CinemaHeroCarouselV5> {
   final _pageCtrl = PageController();
   int _page = 0;
 
@@ -280,14 +363,14 @@ class _FullBleedHeroCarouselState extends State<_FullBleedHeroCarousel> {
   @override
   Widget build(BuildContext context) {
     final screenH = MediaQuery.sizeOf(context).height;
-    final heroHeight = (screenH * 0.56).clamp(360.0, 520.0);
+    final heroHeight = (screenH * 0.60).clamp(390.0, 560.0);
 
     if (widget.items.isEmpty) {
       return SafeArea(
         bottom: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-          child: _FloatingTopHeader(
+          child: _FloatingTopHeaderV5(
             serverName: widget.serverName,
             serverTypeLabel: widget.serverTypeLabel,
           ),
@@ -326,11 +409,11 @@ class _FullBleedHeroCarouselState extends State<_FullBleedHeroCarousel> {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        stops: [0.0, 0.28, 0.68, 1.0],
+                        stops: [0.0, 0.25, 0.64, 1.0],
                         colors: [
-                          Color(0x9907080C),
-                          Color(0x1807080C),
-                          Color(0xB807080C),
+                          Color(0xA607080C),
+                          Color(0x1407080C),
+                          Color(0xCC07080C),
                           VeloxColors.background,
                         ],
                       ),
@@ -363,22 +446,22 @@ class _FullBleedHeroCarouselState extends State<_FullBleedHeroCarousel> {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 28,
+                            fontSize: 31,
                             fontWeight: FontWeight.w800,
-                            letterSpacing: -0.6,
-                            height: 1.15,
+                            letterSpacing: -0.8,
+                            height: 1.12,
                             shadows: [
                               Shadow(
                                 color: Colors.black87,
-                                blurRadius: 12,
-                                offset: Offset(0, 2),
+                                blurRadius: 14,
+                                offset: Offset(0, 3),
                               ),
                             ],
                           ),
                         ),
                         if (item.overview != null &&
                             item.overview!.isNotEmpty) ...[
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 7),
                           Text(
                             item.overview!,
                             maxLines: 2,
@@ -386,14 +469,12 @@ class _FullBleedHeroCarouselState extends State<_FullBleedHeroCarousel> {
                             style: TextStyle(
                               color: Colors.white.withValues(alpha: 0.78),
                               fontSize: 13,
-                              height: 1.4,
+                              height: 1.45,
                             ),
                           ),
                         ],
-                        const SizedBox(height: 16),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 10,
+                        const SizedBox(height: 18),
+                        Row(
                           children: [
                             if (item.isPlayable)
                               FilledButton.icon(
@@ -404,10 +485,11 @@ class _FullBleedHeroCarouselState extends State<_FullBleedHeroCarousel> {
                                 icon: const Icon(Icons.play_arrow_rounded),
                                 label: Text(
                                   item.playbackPositionTicks > 0
-                                      ? 'Resume'
-                                      : 'Play Now',
+                                      ? widget.s.resume
+                                      : widget.s.playNow,
                                 ),
                               ),
+                            if (item.isPlayable) const SizedBox(width: 10),
                             OutlinedButton.icon(
                               onPressed: () =>
                                   context.push('/item/${item.id}'),
@@ -415,7 +497,7 @@ class _FullBleedHeroCarouselState extends State<_FullBleedHeroCarousel> {
                                 Icons.info_outline_rounded,
                                 size: 18,
                               ),
-                              label: const Text('Details'),
+                              label: Text(widget.s.details),
                             ),
                           ],
                         ),
@@ -426,8 +508,6 @@ class _FullBleedHeroCarouselState extends State<_FullBleedHeroCarousel> {
               );
             },
           ),
-
-          // Floating Glass Top Bar
           Positioned(
             top: 0,
             left: 0,
@@ -436,15 +516,13 @@ class _FullBleedHeroCarouselState extends State<_FullBleedHeroCarousel> {
               bottom: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                child: _FloatingTopHeader(
+                child: _FloatingTopHeaderV5(
                   serverName: widget.serverName,
                   serverTypeLabel: widget.serverTypeLabel,
                 ),
               ),
             ),
           ),
-
-          // Carousel dot indicators
           if (widget.items.length > 1)
             Positioned(
               left: 0,
@@ -457,7 +535,7 @@ class _FullBleedHeroCarouselState extends State<_FullBleedHeroCarousel> {
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 220),
                       margin: const EdgeInsets.symmetric(horizontal: 3),
-                      width: i == _page ? 20 : 6,
+                      width: i == _page ? 22 : 6,
                       height: 6,
                       decoration: BoxDecoration(
                         color: i == _page
@@ -475,8 +553,8 @@ class _FullBleedHeroCarouselState extends State<_FullBleedHeroCarousel> {
   }
 }
 
-class _FloatingTopHeader extends StatelessWidget {
-  const _FloatingTopHeader({
+class _FloatingTopHeaderV5 extends StatelessWidget {
+  const _FloatingTopHeaderV5({
     required this.serverName,
     required this.serverTypeLabel,
   });
@@ -566,13 +644,15 @@ class _FloatingTopHeader extends StatelessWidget {
   }
 }
 
-class _LandscapeCarouselV3 extends StatelessWidget {
-  const _LandscapeCarouselV3({
+class _LandscapeCarouselV5 extends StatelessWidget {
+  const _LandscapeCarouselV5({
+    required this.s,
     required this.title,
     required this.api,
     required this.items,
   });
 
+  final AppStrings s;
   final String title;
   final MediaServerApi api;
   final List<MediaItem> items;
@@ -580,13 +660,13 @@ class _LandscapeCarouselV3 extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 16),
+      padding: const EdgeInsets.only(top: 10, bottom: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SectionHeaderV3(title: title),
           SizedBox(
-            height: 194,
+            height: 202,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -602,8 +682,15 @@ class _LandscapeCarouselV3 extends StatelessWidget {
                   tag: item.effectiveBackdropTag ?? item.primaryImageTag,
                   maxWidth: 540,
                 );
+                final remainMins = item.runtimeTicks != null &&
+                        item.runtimeTicks! > item.playbackPositionTicks
+                    ? ((item.runtimeTicks! - item.playbackPositionTicks) /
+                            (kTicksPerSecond * 60))
+                        .ceil()
+                    : 0;
+
                 return SizedBox(
-                  width: 242,
+                  width: 248,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -611,8 +698,8 @@ class _LandscapeCarouselV3 extends StatelessWidget {
                         borderRadius: 16,
                         onTap: () => context.push('/item/${item.id}'),
                         child: SizedBox(
-                          width: 242,
-                          height: 136,
+                          width: 248,
+                          height: 140,
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
@@ -627,17 +714,17 @@ class _LandscapeCarouselV3 extends StatelessWidget {
                                     end: Alignment.bottomCenter,
                                     colors: [
                                       Colors.transparent,
-                                      Color(0x99000000),
+                                      Color(0xAA000000),
                                     ],
                                   ),
                                 ),
                               ),
                               Center(
                                 child: Container(
-                                  width: 42,
-                                  height: 42,
+                                  width: 44,
+                                  height: 44,
                                   decoration: BoxDecoration(
-                                    color: Colors.black.withValues(alpha: 0.55),
+                                    color: Colors.black.withValues(alpha: 0.52),
                                     shape: BoxShape.circle,
                                     border: Border.all(
                                       color:
@@ -647,7 +734,7 @@ class _LandscapeCarouselV3 extends StatelessWidget {
                                   child: const Icon(
                                     Icons.play_arrow_rounded,
                                     color: Colors.white,
-                                    size: 24,
+                                    size: 26,
                                   ),
                                 ),
                               ),
@@ -657,7 +744,16 @@ class _LandscapeCarouselV3 extends StatelessWidget {
                                   left: 8,
                                   child: PillTag(
                                     label: item.episodeCode,
-                                    color: Colors.black.withValues(alpha: 0.65),
+                                    color: Colors.black.withValues(alpha: 0.68),
+                                  ),
+                                ),
+                              if (remainMins > 0 && item.progressFraction > 0)
+                                Positioned(
+                                  top: 8,
+                                  right: 8,
+                                  child: PillTag(
+                                    label: s.remainingMinutes(remainMins),
+                                    color: Colors.black.withValues(alpha: 0.68),
                                   ),
                                 ),
                               if (item.progressFraction > 0)
@@ -691,7 +787,7 @@ class _LandscapeCarouselV3 extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -716,27 +812,55 @@ class _LandscapeCarouselV3 extends StatelessWidget {
   }
 }
 
-class _PosterCarouselV3 extends StatelessWidget {
-  const _PosterCarouselV3({
+class _PosterCarouselV5 extends StatelessWidget {
+  const _PosterCarouselV5({
+    required this.s,
     required this.title,
     required this.api,
     required this.items,
+    required this.onSeeAll,
   });
 
+  final AppStrings s;
   final String title;
   final MediaServerApi api;
   final List<MediaItem> items;
+  final VoidCallback onSeeAll;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.only(bottom: 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SectionHeaderV3(title: title),
+          SectionHeaderV3(
+            title: title,
+            trailing: GestureDetector(
+              onTap: onSeeAll,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    s.seeAll,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: VeloxColors.mutedForeground,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: VeloxColors.mutedForeground,
+                  ),
+                ],
+              ),
+            ),
+          ),
           SizedBox(
-            height: 254,
+            height: 256,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -760,7 +884,7 @@ class _PosterCarouselV3 extends StatelessWidget {
                         onTap: () => context.push('/item/${item.id}'),
                         child: SizedBox(
                           width: 136,
-                          height: 200,
+                          height: 202,
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
@@ -811,16 +935,16 @@ class _PosterCarouselV3 extends StatelessWidget {
   }
 }
 
-class _HomeShimmerSkeleton extends StatelessWidget {
-  const _HomeShimmerSkeleton();
+class _HomeShimmerSkeletonV5 extends StatelessWidget {
+  const _HomeShimmerSkeletonV5();
 
   @override
   Widget build(BuildContext context) {
     return ListView(
       padding: EdgeInsets.zero,
       children: [
-        const ShimmerBox(height: 390, borderRadius: 0),
-        const SizedBox(height: 24),
+        const ShimmerBox(height: 410, borderRadius: 0),
+        const SizedBox(height: 22),
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 20),
           child: ShimmerBox(width: 160, height: 18, borderRadius: 6),
@@ -833,23 +957,7 @@ class _HomeShimmerSkeleton extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             itemCount: 4,
             separatorBuilder: (_, _) => const SizedBox(width: 14),
-            itemBuilder: (_, _) => const ShimmerBox(width: 240, height: 136),
-          ),
-        ),
-        const SizedBox(height: 24),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 20),
-          child: ShimmerBox(width: 140, height: 18, borderRadius: 6),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 200,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: 5,
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
-            itemBuilder: (_, _) => const ShimmerBox(width: 136, height: 200),
+            itemBuilder: (_, _) => const ShimmerBox(width: 244, height: 140),
           ),
         ),
       ],
@@ -857,13 +965,15 @@ class _HomeShimmerSkeleton extends StatelessWidget {
   }
 }
 
-class _OfflineFallbackV3 extends StatelessWidget {
-  const _OfflineFallbackV3({
+class _OfflineFallbackV5 extends StatelessWidget {
+  const _OfflineFallbackV5({
+    required this.s,
     this.serverName,
     required this.message,
     required this.onRetry,
   });
 
+  final AppStrings s;
   final String? serverName;
   final String message;
   final VoidCallback onRetry;
@@ -886,7 +996,9 @@ class _OfflineFallbackV3 extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                serverName == null ? 'Offline' : '$serverName Unreachable',
+                serverName == null
+                    ? s.offline
+                    : s.serverUnreachable(serverName!),
                 style: Theme.of(context).textTheme.headlineSmall,
                 textAlign: TextAlign.center,
               ),
@@ -906,12 +1018,12 @@ class _OfflineFallbackV3 extends StatelessWidget {
                     autofocus: true,
                     onPressed: () => context.go('/downloads'),
                     icon: const Icon(Icons.download_done_rounded),
-                    label: const Text('Open Downloads'),
+                    label: Text(s.openDownloads),
                   ),
                   OutlinedButton.icon(
                     onPressed: onRetry,
                     icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Retry'),
+                    label: Text(s.retry),
                   ),
                 ],
               ),
