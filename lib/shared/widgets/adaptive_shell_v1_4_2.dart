@@ -7,13 +7,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme_v7.dart';
 import '../../core/i18n/app_strings_v1_4_1.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v1_4_1.dart';
+import '../../core/services/update_checker_v1_4_2.dart';
 import '../../features/downloads/download_controller_v4.dart';
 import 'glass_components_v3.dart';
-import 'update_dialog_v1_4_1.dart';
+import 'tactile_press_v1_4_2.dart';
+import 'update_dialog_v1_4_2.dart';
 
-class AdaptiveShellV141 extends ConsumerStatefulWidget {
-  const AdaptiveShellV141({
+class AdaptiveShellV142 extends ConsumerStatefulWidget {
+  const AdaptiveShellV142({
     super.key,
     required this.navigationShell,
   });
@@ -21,11 +22,11 @@ class AdaptiveShellV141 extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
   @override
-  ConsumerState<AdaptiveShellV141> createState() =>
-      _AdaptiveShellV141State();
+  ConsumerState<AdaptiveShellV142> createState() =>
+      _AdaptiveShellV142State();
 }
 
-class _AdaptiveShellV141State extends ConsumerState<AdaptiveShellV141>
+class _AdaptiveShellV142State extends ConsumerState<AdaptiveShellV142>
     with WidgetsBindingObserver {
   bool _startupRan = false;
   bool _updateDialogOpen = false;
@@ -64,7 +65,7 @@ class _AdaptiveShellV141State extends ConsumerState<AdaptiveShellV141>
 
   Future<void> _checkUpdateAndPrompt({required bool onlyIfStale}) async {
     if (_updateDialogOpen) return;
-    final notifier = ref.read(appUpdateProviderV141.notifier);
+    final notifier = ref.read(appUpdateProviderV142.notifier);
     final info = onlyIfStale
         ? await notifier.checkForUpdateIfStale()
         : await notifier.checkForUpdate();
@@ -73,7 +74,7 @@ class _AdaptiveShellV141State extends ConsumerState<AdaptiveShellV141>
       await showDialog<void>(
         context: context,
         barrierDismissible: true,
-        builder: (_) => UpdateDialogV141(update: info),
+        builder: (_) => UpdateDialogV142(update: info),
       );
       _updateDialogOpen = false;
     }
@@ -232,11 +233,11 @@ class _AdaptiveShellV141State extends ConsumerState<AdaptiveShellV141>
               children: [
                 for (var i = 0; i < destinations.length; i++)
                   Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
+                    child: TactilePress(
+                      scaleDown: 0.90,
                       onTap: () => _onTap(i),
                       child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
+                        duration: const Duration(milliseconds: 220),
                         curve: Curves.easeOutCubic,
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         decoration: BoxDecoration(
@@ -248,14 +249,19 @@ class _AdaptiveShellV141State extends ConsumerState<AdaptiveShellV141>
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
-                              i == currentIdx
-                                  ? destinations[i].activeIcon
-                                  : destinations[i].icon,
-                              size: 22,
-                              color: i == currentIdx
-                                  ? VeloxColors.accent
-                                  : VeloxColors.mutedForeground,
+                            AnimatedScale(
+                              scale: i == currentIdx ? 1.12 : 1.0,
+                              duration: const Duration(milliseconds: 200),
+                              curve: Curves.easeOutBack,
+                              child: Icon(
+                                i == currentIdx
+                                    ? destinations[i].activeIcon
+                                    : destinations[i].icon,
+                                size: 22,
+                                color: i == currentIdx
+                                    ? VeloxColors.accent
+                                    : VeloxColors.mutedForeground,
+                              ),
                             ),
                             const SizedBox(height: 3),
                             Text(

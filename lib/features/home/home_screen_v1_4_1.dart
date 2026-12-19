@@ -12,6 +12,7 @@ import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/media_poster_card_v1_4_1.dart';
 import '../../shared/widgets/poster_image.dart';
+import '../../shared/widgets/tactile_press_v1_4_2.dart';
 
 enum TopRankCategory { movie, series }
 
@@ -914,7 +915,7 @@ class _TopRankedSectionV141State
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-                GestureDetector(
+                TactilePress(
                   onTap: () => setState(() {
                     _metric = _metric == TopRankMetric.popular
                         ? TopRankMetric.rating
@@ -1045,7 +1046,7 @@ class _MiniPillTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return TactilePress(
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),

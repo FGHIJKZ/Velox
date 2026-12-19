@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +13,7 @@ import '../../core/services/overview_translator_v6.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/poster_image.dart';
+import '../../shared/widgets/tactile_press_v1_4_2.dart';
 import '../downloads/download_controller_v4.dart';
 import '../favorites/favorites_screen_v1_4_1.dart';
 import '../player/player_args.dart';
@@ -245,6 +247,7 @@ class _DetailScreenV141State extends ConsumerState<DetailScreenV141> {
 
   Future<void> _togglePlayed(MediaServerApi api, AppStrings s) async {
     if (_item == null || _togglingState) return;
+    HapticFeedback.lightImpact();
     final next = !_item!.played;
     setState(() {
       _togglingState = true;
@@ -271,6 +274,7 @@ class _DetailScreenV141State extends ConsumerState<DetailScreenV141> {
 
   Future<void> _toggleFavorite(MediaServerApi api, AppStrings s) async {
     if (_item == null || _togglingState) return;
+    HapticFeedback.lightImpact();
     final next = !_item!.isFavorite;
     setState(() {
       _togglingState = true;
@@ -457,6 +461,7 @@ class _DetailScreenV141State extends ConsumerState<DetailScreenV141> {
   }
 
   void _playSelected({bool startFromBeginning = false}) {
+    HapticFeedback.mediumImpact();
     final activeVer = _activeVersion;
     final targetItem = activeVer?.item ?? _item!;
     context.push(
@@ -1196,7 +1201,7 @@ class _SelectorPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return TactilePress(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),

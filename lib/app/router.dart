@@ -10,8 +10,8 @@ import '../features/library/search_screen_v1_4_1.dart';
 import '../features/player/player_args.dart';
 import '../features/player/video_player_screen_v6.dart';
 import '../features/requests/requests_screen_v6.dart';
-import '../features/servers/servers_screen_v1_4_1.dart';
-import '../shared/widgets/adaptive_shell_v1_4_1.dart';
+import '../features/servers/servers_screen_v1_4_2.dart';
+import '../shared/widgets/adaptive_shell_v1_4_2.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -48,7 +48,7 @@ GoRouter createAppRouter() {
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return AdaptiveShellV141(navigationShell: navigationShell);
+          return AdaptiveShellV142(navigationShell: navigationShell);
         },
         branches: [
           StatefulShellBranch(
@@ -89,7 +89,7 @@ GoRouter createAppRouter() {
             routes: [
               GoRoute(
                 path: '/servers',
-                builder: (_, _) => const ServersScreenV141(),
+                builder: (_, _) => const ServersScreenV142(),
               ),
             ],
           ),

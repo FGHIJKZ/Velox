@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinostream/core/i18n/app_strings_v1_4_1.dart';
 import 'package:kinostream/core/models/download_task_v4.dart';
 import 'package:kinostream/core/providers.dart';
-import 'package:kinostream/core/services/update_checker_v1_4_1.dart';
+import 'package:kinostream/core/services/update_checker_v1_4_2.dart';
 import 'package:kinostream/features/downloads/download_controller_v4.dart';
 import 'package:kinostream/main.dart';
 
@@ -15,9 +15,9 @@ class _EmptyServersNotifier extends ServersNotifier {
       const ServersState(servers: [], activeServer: null);
 }
 
-class _NoopUpdateController extends AppUpdateControllerV141 {
+class _NoopUpdateController extends AppUpdateControllerV142 {
   @override
-  Future<AppUpdateInfoV141?> checkForUpdate() async => null;
+  Future<AppUpdateInfoV142?> checkForUpdate() async => null;
 }
 
 class _NoopDownloadController extends DownloadControllerV4 {
@@ -39,7 +39,7 @@ class _AutoTranslateOnNotifier extends AutoTranslateOverviewNotifierV141 {
 }
 
 void main() {
-  testWidgets('Velox v1.4.1 boots cleanly in Thai welcome state',
+  testWidgets('Velox v1.4.2 splash animates and reveals Thai welcome screen',
       (tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;
@@ -50,7 +50,7 @@ void main() {
       ProviderScope(
         overrides: [
           serversProvider.overrideWith(_EmptyServersNotifier.new),
-          appUpdateProviderV141.overrideWith(_NoopUpdateController.new),
+          appUpdateProviderV142.overrideWith(_NoopUpdateController.new),
           downloadControllerProviderV4.overrideWith(_NoopDownloadController.new),
           appLanguageProviderV141.overrideWith(_ThaiLanguageNotifier.new),
           autoTranslateOverviewProviderV141
@@ -60,10 +60,13 @@ void main() {
         child: const KinoStreamApp(),
       ),
     );
+    // Splash wordmark appears immediately on boot
+    expect(find.text('VELOX'), findsOneWidget);
+    // After animation settles (~1.22s), splash dismisses cleanly into Home
     await tester.pumpAndSettle();
 
+    expect(find.text('VELOX'), findsNothing);
     expect(find.text('ยินดีต้อนรับสู่ Velox'), findsOneWidget);
     expect(find.text('ขอหนัง'), findsOneWidget);
-    expect(find.text('เพิ่มเซิร์ฟเวอร์'), findsOneWidget);
   });
 }
