@@ -2,9 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme_v4.dart';
-import '../../core/api/media_server_api_v6.dart';
-import '../../core/i18n/app_strings_v6.dart';
+import '../../app/theme_v7.dart';
+import '../../core/api/media_server_api_v7.dart';
+import '../../core/i18n/app_strings_v7.dart';
 import '../../core/models/media_item_v6.dart';
 import '../../core/providers.dart';
 import '../../core/services/overview_translator_v6.dart';
@@ -100,9 +100,9 @@ class _DetailScreenV6State extends ConsumerState<DetailScreenV6> {
   Future<void> _maybeAutoTranslateOverview(MediaItem item) async {
     final overview = item.overview;
     if (overview == null || overview.trim().isEmpty) return;
-    final autoEnabled = ref.read(autoTranslateOverviewProviderV6);
+    final autoEnabled = ref.read(autoTranslateOverviewProviderV7);
     if (!autoEnabled) return;
-    final targetLang = ref.read(appStringsProviderV6).targetLangCode;
+    final targetLang = ref.read(appStringsProviderV7).targetLangCode;
     if (!OverviewTranslatorV6.needsTranslation(overview,
         targetLang: targetLang)) {
       return;
@@ -225,7 +225,7 @@ class _DetailScreenV6State extends ConsumerState<DetailScreenV6> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV6);
+    final s = ref.watch(appStringsProviderV7);
     final api = ref.watch(activeApiProvider).valueOrNull;
 
     if (_loading) {
@@ -377,7 +377,7 @@ class _DetailScreenV6State extends ConsumerState<DetailScreenV6> {
                             if (item.genres.isNotEmpty) ...[
                               const SizedBox(height: 8),
                               Text(
-                                item.genres.take(4).join(' • '),
+                                item.genres.take(4).join(' โ€ข '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -414,7 +414,7 @@ class _DetailScreenV6State extends ConsumerState<DetailScreenV6> {
                               setState(() => _selectedSourceId = ms.id),
                           child: PillTag(
                             label:
-                                '${ms.resolutionLabel}${ms.sizeLabel.isNotEmpty ? ' • ${ms.sizeLabel}' : ''}',
+                                '${ms.resolutionLabel}${ms.sizeLabel.isNotEmpty ? ' โ€ข ${ms.sizeLabel}' : ''}',
                             color: selected
                                 ? VeloxColors.accent
                                 : VeloxColors.elevated,
@@ -781,7 +781,7 @@ class _DetailScreenV6State extends ConsumerState<DetailScreenV6> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          '${ep.episodeCode.isNotEmpty ? '${ep.episodeCode} • ' : ''}${ep.name}',
+                                          '${ep.episodeCode.isNotEmpty ? '${ep.episodeCode} โ€ข ' : ''}${ep.name}',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(

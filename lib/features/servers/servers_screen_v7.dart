@@ -2,20 +2,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme_v4.dart';
+import '../../app/theme_v7.dart';
 import '../../core/api/ssl_trust_registry.dart';
-import '../../core/i18n/app_strings_v6.dart';
+import '../../core/i18n/app_strings_v7.dart';
 import '../../core/models/server_profile.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v6.dart';
+import '../../core/services/update_checker_v7.dart';
 import '../../shared/widgets/glass_components_v3.dart';
-import '../../shared/widgets/update_dialog_v6.dart';
+import '../../shared/widgets/update_dialog_v7.dart';
 
-class ServersScreenV6 extends ConsumerWidget {
-  const ServersScreenV6({super.key});
+class ServersScreenV7 extends ConsumerWidget {
+  const ServersScreenV7({super.key});
 
   void _showLanguageDialog(BuildContext context, WidgetRef ref, AppStrings s) {
-    final current = ref.read(appLanguageProviderV6);
+    final current = ref.read(appLanguageProviderV7);
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -39,7 +39,7 @@ class ServersScreenV6 extends ConsumerWidget {
                 title: Text(lang.displayName),
                 onTap: () async {
                   await ref
-                      .read(appLanguageProviderV6.notifier)
+                      .read(appLanguageProviderV7.notifier)
                       .setLanguage(lang);
                   if (ctx.mounted) Navigator.pop(ctx);
                 },
@@ -68,7 +68,7 @@ class ServersScreenV6 extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'v${UpdateCheckerV6.currentVersionName} (${UpdateCheckerV6.currentVersionCode})',
+                'v${UpdateCheckerV7.currentVersionName} (${UpdateCheckerV7.currentVersionCode})',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               SizedBox(height: 4),
@@ -81,12 +81,12 @@ class ServersScreenV6 extends ConsumerWidget {
               ),
               SizedBox(height: 14),
               Text(
-                'MIT License\nCopyright © 2026 FGHIJKZ (Velox)',
+                'MIT License\nCopyright ยฉ 2026 FGHIJKZ (Velox)',
                 style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
               ),
               SizedBox(height: 6),
               Text(
-                'อนุญาตให้ใช้งาน คัดลอก แก้ไข และเผยแพร่ได้โดยอิสระภายใต้เงื่อนไข MIT License',
+                'เธญเธเธธเธเธฒเธ•เนเธซเนเนเธเนเธเธฒเธ เธเธฑเธ”เธฅเธญเธ เนเธเนเนเธ เนเธฅเธฐเน€เธเธขเนเธเธฃเนเนเธ”เนเนเธ”เธขเธญเธดเธชเธฃเธฐเธ เธฒเธขเนเธ•เนเน€เธเธทเนเธญเธเนเธ MIT License',
                 style: TextStyle(
                   color: VeloxColors.mutedForeground,
                   fontSize: 12.5,
@@ -104,8 +104,8 @@ class ServersScreenV6 extends ConsumerWidget {
                 context: context,
                 applicationName: 'Velox',
                 applicationVersion:
-                    'v${UpdateCheckerV6.currentVersionName} (${UpdateCheckerV6.currentVersionCode})',
-                applicationLegalese: 'MIT License • Copyright © 2026 FGHIJKZ',
+                    'v${UpdateCheckerV7.currentVersionName} (${UpdateCheckerV7.currentVersionCode})',
+                applicationLegalese: 'MIT License โ€ข Copyright ยฉ 2026 FGHIJKZ',
               );
             },
             child: const Text('Open-Source Licenses'),
@@ -124,18 +124,18 @@ class ServersScreenV6 extends ConsumerWidget {
     WidgetRef ref,
     AppStrings s,
   ) async {
-    final info = await ref.read(appUpdateProviderV6.notifier).checkForUpdate();
+    final info = await ref.read(appUpdateProviderV7.notifier).checkForUpdate();
     if (!context.mounted) return;
     if (info != null) {
       await showDialog<void>(
         context: context,
-        builder: (_) => UpdateDialogV6(update: info),
+        builder: (_) => UpdateDialogV7(update: info),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${s.upToDatePrefix} (v${UpdateCheckerV6.currentVersionName})',
+            '${s.upToDatePrefix} (v${UpdateCheckerV7.currentVersionName})',
           ),
         ),
       );
@@ -144,9 +144,9 @@ class ServersScreenV6 extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(appStringsProviderV6);
-    final currentLang = ref.watch(appLanguageProviderV6);
-    final autoTranslate = ref.watch(autoTranslateOverviewProviderV6);
+    final s = ref.watch(appStringsProviderV7);
+    final currentLang = ref.watch(appLanguageProviderV7);
+    final autoTranslate = ref.watch(autoTranslateOverviewProviderV7);
     final serversAsync = ref.watch(serversProvider);
 
     return Scaffold(
@@ -318,7 +318,7 @@ class ServersScreenV6 extends ConsumerWidget {
                       ),
                       value: autoTranslate,
                       onChanged: (v) => ref
-                          .read(autoTranslateOverviewProviderV6.notifier)
+                          .read(autoTranslateOverviewProviderV7.notifier)
                           .setEnabled(v),
                     ),
                     const Divider(height: 1, indent: 56),
@@ -329,7 +329,7 @@ class ServersScreenV6 extends ConsumerWidget {
                       ),
                       title: Text(s.checkUpdateTitle),
                       subtitle: const Text(
-                        'Velox v${UpdateCheckerV6.currentVersionName} (${UpdateCheckerV6.currentVersionCode})',
+                        'Velox v${UpdateCheckerV7.currentVersionName} (${UpdateCheckerV7.currentVersionCode})',
                         style: TextStyle(
                           color: VeloxColors.mutedForeground,
                           fontSize: 12,
@@ -349,7 +349,7 @@ class ServersScreenV6 extends ConsumerWidget {
                       ),
                       title: Text(s.aboutAndLicense),
                       subtitle: const Text(
-                        'MIT License • com.velox.player',
+                        'MIT License โ€ข com.velox.player',
                         style: TextStyle(
                           color: VeloxColors.mutedForeground,
                           fontSize: 12,
@@ -482,7 +482,7 @@ class _ServerCardV6 extends StatelessWidget {
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 5),
           child: Text(
-            '${server.username} • ${server.baseUrl}',
+            '${server.username} โ€ข ${server.baseUrl}',
             style: const TextStyle(
               color: VeloxColors.mutedForeground,
               fontSize: 12,
@@ -564,7 +564,7 @@ class _AddServerDialogV6State extends ConsumerState<_AddServerDialogV6> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV6);
+    final s = ref.watch(appStringsProviderV7);
     return AlertDialog(
       title: Text(s.addServerDialogTitle),
       content: SizedBox(

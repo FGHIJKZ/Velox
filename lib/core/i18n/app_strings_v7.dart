@@ -84,9 +84,16 @@ class AppStrings {
 
   // Library & Search
   String get sortRecent => isThai ? 'เพิ่มล่าสุด' : 'Recently Added';
+  String get sortPopular => isThai ? 'ยอดนิยม' : 'Most Popular';
   String get sortTitle => isThai ? 'ชื่อ (A-Z)' : 'Title (A-Z)';
   String get sortRating => isThai ? 'คะแนนสูงสุด' : 'Highest Rated';
   String get sortYear => isThai ? 'ปีที่ฉาย' : 'Release Year';
+  String get top10Title => isThai ? 'Top 10 ยอดนิยมจากเซิร์ฟเวอร์' : 'Server Top 10';
+  String get rankByPopular => isThai ? 'ยอดนิยม' : 'Popular';
+  String get rankByRating => isThai ? 'คะแนนสูงสุด' : 'Top Rated';
+  String get switchServerQuick =>
+      isThai ? 'สลับเซิร์ฟเวอร์ด่วน' : 'Quick Switch Server';
+  String get hereBadge => isThai ? 'กำลังใช้' : 'Active';
   String get connectServerCta =>
       isThai ? 'เชื่อมต่อเซิร์ฟเวอร์' : 'Connect a Server';
   String get noLibraries =>
@@ -257,7 +264,7 @@ class AppStrings {
       isThai ? 'กำลังดาวน์โหลด $pct%' : 'Downloading $pct%';
 }
 
-class AppLanguageNotifierV6 extends Notifier<AppLanguage> {
+class AppLanguageNotifierV7 extends Notifier<AppLanguage> {
   static const _settingKey = 'app_language';
 
   @override
@@ -286,7 +293,7 @@ class AppLanguageNotifierV6 extends Notifier<AppLanguage> {
   }
 }
 
-class AutoTranslateOverviewNotifierV6 extends Notifier<bool> {
+class AutoTranslateOverviewNotifierV7 extends Notifier<bool> {
   static const _settingKey = 'auto_translate_overview';
 
   @override
@@ -315,17 +322,17 @@ class AutoTranslateOverviewNotifierV6 extends Notifier<bool> {
   }
 }
 
-final appLanguageProviderV6 =
-    NotifierProvider<AppLanguageNotifierV6, AppLanguage>(
-  AppLanguageNotifierV6.new,
+final appLanguageProviderV7 =
+    NotifierProvider<AppLanguageNotifierV7, AppLanguage>(
+  AppLanguageNotifierV7.new,
 );
 
-final autoTranslateOverviewProviderV6 =
-    NotifierProvider<AutoTranslateOverviewNotifierV6, bool>(
-  AutoTranslateOverviewNotifierV6.new,
+final autoTranslateOverviewProviderV7 =
+    NotifierProvider<AutoTranslateOverviewNotifierV7, bool>(
+  AutoTranslateOverviewNotifierV7.new,
 );
 
-final appStringsProviderV6 = Provider<AppStrings>((ref) {
-  final lang = ref.watch(appLanguageProviderV6);
+final appStringsProviderV7 = Provider<AppStrings>((ref) {
+  final lang = ref.watch(appLanguageProviderV7);
   return AppStrings.resolve(lang);
 });

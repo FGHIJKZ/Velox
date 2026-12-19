@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/api/dio_factory.dart';
-import '../../core/api/media_server_api_v6.dart';
+import '../../core/api/media_server_api_v7.dart';
 import '../../core/models/download_task_v4.dart';
 import '../../core/models/media_item_v6.dart';
 import '../../core/providers.dart';

@@ -7,9 +7,9 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import '../../app/theme_v4.dart';
-import '../../core/api/media_server_api_v6.dart';
-import '../../core/i18n/app_strings_v6.dart';
+import '../../app/theme_v7.dart';
+import '../../core/api/media_server_api_v7.dart';
+import '../../core/i18n/app_strings_v7.dart';
 import '../../core/models/download_task_v4.dart';
 import '../../core/models/media_item_v6.dart';
 import '../../core/providers.dart';
@@ -686,7 +686,7 @@ class _VideoPlayerScreenV6State extends ConsumerState<VideoPlayerScreenV6> {
                     t.language!.toUpperCase(),
                   if (t.codec != null && t.codec!.isNotEmpty)
                     t.codec!.toUpperCase(),
-                ].join(' • ').ifEmpty('Audio #${t.id}'),
+                ].join(' โ€ข ').ifEmpty('Audio #${t.id}'),
               ),
               onTap: () {
                 _player.setAudioTrack(t);
@@ -777,7 +777,7 @@ class _VideoPlayerScreenV6State extends ConsumerState<VideoPlayerScreenV6> {
                       t.language!.toUpperCase(),
                     if (t.codec != null && t.codec!.isNotEmpty)
                       t.codec!.toUpperCase(),
-                  ].join(' • ').ifEmpty('Subtitle #${t.id}'),
+                  ].join(' โ€ข ').ifEmpty('Subtitle #${t.id}'),
                 ),
                 onTap: () {
                   _player.setSubtitleTrack(t);
@@ -930,7 +930,7 @@ class _VideoPlayerScreenV6State extends ConsumerState<VideoPlayerScreenV6> {
     }
     final item = _currentArgs.item!;
     if (item.isEpisode && item.seriesName != null) {
-      return '${item.seriesName} ${item.episodeCode} • ${item.name}';
+      return '${item.seriesName} ${item.episodeCode} โ€ข ${item.name}';
     }
     return item.name;
   }
@@ -947,7 +947,7 @@ class _VideoPlayerScreenV6State extends ConsumerState<VideoPlayerScreenV6> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV6);
+    final s = ref.watch(appStringsProviderV7);
     final bridge = ref.read(platformBridgeProvider);
     final durationMs =
         _duration.inMilliseconds > 0 ? _duration.inMilliseconds.toDouble() : 1.0;
@@ -1238,8 +1238,8 @@ class _VideoPlayerScreenV6State extends ConsumerState<VideoPlayerScreenV6> {
                                             _currentArgs.isOffline
                                                 ? s.offlineDirectPlay
                                                 : (_isTranscoding
-                                                    ? 'HLS • ${_quality.label}'
-                                                    : 'Direct Play • libmpv'),
+                                                    ? 'HLS โ€ข ${_quality.label}'
+                                                    : 'Direct Play โ€ข libmpv'),
                                             style: const TextStyle(
                                               fontSize: 11,
                                               color:

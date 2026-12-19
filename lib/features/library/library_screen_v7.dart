@@ -2,16 +2,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme_v4.dart';
-import '../../core/api/media_server_api_v6.dart';
-import '../../core/i18n/app_strings_v6.dart';
+import '../../app/theme_v7.dart';
+import '../../core/api/media_server_api_v7.dart';
+import '../../core/i18n/app_strings_v7.dart';
 import '../../core/models/media_item_v6.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/poster_image.dart';
 
-final libraryViewsProviderV6 = FutureProvider<List<MediaItem>>((ref) async {
+final libraryViewsProviderV7 = FutureProvider<List<MediaItem>>((ref) async {
   final api = await ref.watch(activeApiProvider.future);
   if (api == null) return const [];
   final views = await api.getViews();
@@ -21,20 +21,22 @@ final libraryViewsProviderV6 = FutureProvider<List<MediaItem>>((ref) async {
   }).toList();
 });
 
-class LibraryScreenV6 extends ConsumerStatefulWidget {
-  const LibraryScreenV6({super.key});
+class LibraryScreenV7 extends ConsumerStatefulWidget {
+  const LibraryScreenV7({super.key});
 
   @override
-  ConsumerState<LibraryScreenV6> createState() => _LibraryScreenV6State();
+  ConsumerState<LibraryScreenV7> createState() => _LibraryScreenV7State();
 }
 
-class _LibraryScreenV6State extends ConsumerState<LibraryScreenV6> {
+class _LibraryScreenV7State extends ConsumerState<LibraryScreenV7> {
   String? _selectedViewId;
   String _sortBy = 'DateCreated';
   String _sortOrder = 'Descending';
 
   String _sortLabel(AppStrings s) {
     switch (_sortBy) {
+      case 'PlayCount,CommunityRating':
+        return s.sortPopular;
       case 'SortName':
         return s.sortTitle;
       case 'CommunityRating':
@@ -48,9 +50,9 @@ class _LibraryScreenV6State extends ConsumerState<LibraryScreenV6> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV6);
+    final s = ref.watch(appStringsProviderV7);
     final apiAsync = ref.watch(activeApiProvider);
-    final viewsAsync = ref.watch(libraryViewsProviderV6);
+    final viewsAsync = ref.watch(libraryViewsProviderV7);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
@@ -73,8 +75,8 @@ class _LibraryScreenV6State extends ConsumerState<LibraryScreenV6> {
                   child: Text(s.sortRecent),
                 ),
                 PopupMenuItem(
-                  value: const ('SortName', 'Ascending'),
-                  child: Text(s.sortTitle),
+                  value: const ('PlayCount,CommunityRating', 'Descending'),
+                  child: Text(s.sortPopular),
                 ),
                 PopupMenuItem(
                   value: const ('CommunityRating', 'Descending'),
@@ -83,6 +85,10 @@ class _LibraryScreenV6State extends ConsumerState<LibraryScreenV6> {
                 PopupMenuItem(
                   value: const ('ProductionYear', 'Descending'),
                   child: Text(s.sortYear),
+                ),
+                PopupMenuItem(
+                  value: const ('SortName', 'Ascending'),
+                  child: Text(s.sortTitle),
                 ),
               ],
               child: PillTag(
@@ -166,7 +172,7 @@ class _LibraryScreenV6State extends ConsumerState<LibraryScreenV6> {
                                 color: selected
                                     ? Colors.white
                                     : VeloxColors.mutedForeground,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w700,
                                 fontSize: 13,
                               ),
                             ),
@@ -177,7 +183,7 @@ class _LibraryScreenV6State extends ConsumerState<LibraryScreenV6> {
                   ),
                   const SizedBox(height: 10),
                   Expanded(
-                    child: _LibraryGridV6(
+                    child: _LibraryGridV7(
                       s: s,
                       api: api,
                       parentId: selectedView.id,
@@ -196,8 +202,8 @@ class _LibraryScreenV6State extends ConsumerState<LibraryScreenV6> {
   }
 }
 
-class _LibraryGridV6 extends StatefulWidget {
-  const _LibraryGridV6({
+class _LibraryGridV7 extends StatefulWidget {
+  const _LibraryGridV7({
     required this.s,
     required this.api,
     required this.parentId,
@@ -214,10 +220,10 @@ class _LibraryGridV6 extends StatefulWidget {
   final String sortOrder;
 
   @override
-  State<_LibraryGridV6> createState() => _LibraryGridV6State();
+  State<_LibraryGridV7> createState() => _LibraryGridV7State();
 }
 
-class _LibraryGridV6State extends State<_LibraryGridV6> {
+class _LibraryGridV7State extends State<_LibraryGridV7> {
   late Future<List<MediaItem>> _future;
 
   @override
@@ -227,7 +233,7 @@ class _LibraryGridV6State extends State<_LibraryGridV6> {
   }
 
   @override
-  void didUpdateWidget(covariant _LibraryGridV6 oldWidget) {
+  void didUpdateWidget(covariant _LibraryGridV7 oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.parentId != widget.parentId ||
         oldWidget.sortBy != widget.sortBy ||
@@ -260,7 +266,7 @@ class _LibraryGridV6State extends State<_LibraryGridV6> {
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting) {
           return GridView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 114),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 118),
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 155,
               childAspectRatio: 0.56,
@@ -284,7 +290,7 @@ class _LibraryGridV6State extends State<_LibraryGridV6> {
           return Center(child: Text(widget.s.emptyLibrary));
         }
         return GridView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 114),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 118),
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 155,
             childAspectRatio: 0.55,
@@ -307,20 +313,28 @@ class _LibraryGridV6State extends State<_LibraryGridV6> {
                   child: FocusableCard(
                     borderRadius: 16,
                     onTap: () => context.push('/item/${item.id}'),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        PosterImage(
-                          imageUrl: imgUrl,
-                          headers: widget.api.authHeaders,
-                        ),
-                        if (item.communityRating != null)
-                          Positioned(
-                            top: 7,
-                            right: 7,
-                            child: RatingPill(rating: item.communityRating!),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: VeloxColors.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: VeloxColors.glassBorder),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          PosterImage(
+                            imageUrl: imgUrl,
+                            headers: widget.api.authHeaders,
                           ),
-                      ],
+                          if (item.communityRating != null)
+                            Positioned(
+                              top: 7,
+                              right: 7,
+                              child: RatingPill(rating: item.communityRating!),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

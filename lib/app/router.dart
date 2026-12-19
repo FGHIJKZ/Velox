@@ -3,14 +3,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/detail/detail_screen_v6.dart';
 import '../features/downloads/downloads_screen_v5.dart';
-import '../features/home/home_screen_v6.dart';
-import '../features/library/library_screen_v6.dart';
+import '../features/home/home_screen_v7.dart';
+import '../features/library/library_screen_v7.dart';
 import '../features/library/search_screen_v6.dart';
 import '../features/player/player_args.dart';
 import '../features/player/video_player_screen_v6.dart';
 import '../features/requests/requests_screen_v6.dart';
-import '../features/servers/servers_screen_v6.dart';
-import '../shared/widgets/adaptive_shell_v6.dart';
+import '../features/servers/servers_screen_v7.dart';
+import '../shared/widgets/adaptive_shell_v7.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -21,14 +21,14 @@ GoRouter createAppRouter() {
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return AdaptiveShellV6(navigationShell: navigationShell);
+          return AdaptiveShellV7(navigationShell: navigationShell);
         },
         branches: [
           StatefulShellBranch(
             routes: [
               GoRoute(
                 path: '/home',
-                builder: (_, _) => const HomeScreenV6(),
+                builder: (_, _) => const HomeScreenV7(),
               ),
             ],
           ),
@@ -36,7 +36,7 @@ GoRouter createAppRouter() {
             routes: [
               GoRoute(
                 path: '/library',
-                builder: (_, _) => const LibraryScreenV6(),
+                builder: (_, _) => const LibraryScreenV7(),
               ),
             ],
           ),
@@ -60,7 +60,7 @@ GoRouter createAppRouter() {
             routes: [
               GoRoute(
                 path: '/servers',
-                builder: (_, _) => const ServersScreenV6(),
+                builder: (_, _) => const ServersScreenV7(),
               ),
             ],
           ),

@@ -217,6 +217,28 @@ class MediaServerApi {
     return _parseItemsList(res.data as Map<String, dynamic>?);
   }
 
+  Future<List<MediaItem>> getTopRankedItems({
+    String includeItemTypes = 'Movie',
+    String sortBy = 'PlayCount,CommunityRating',
+    int limit = 10,
+  }) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '$_apiBase/Users/${server.userId}/Items',
+      queryParameters: {
+        'Recursive': true,
+        'IncludeItemTypes': includeItemTypes,
+        'SortBy': sortBy,
+        'SortOrder': 'Descending',
+        'Limit': limit,
+        'ImageTypeLimit': 1,
+        'EnableImageTypes': 'Primary,Backdrop',
+        'Fields': _listFields,
+      },
+      options: _opts,
+    );
+    return _parseItemsList(res.data);
+  }
+
   Future<List<MediaItem>> getLibraryItems({
     required String parentId,
     String? includeItemTypes,

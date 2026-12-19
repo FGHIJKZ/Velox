@@ -4,9 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme_v4.dart';
-import '../../core/api/media_server_api_v6.dart';
-import '../../core/i18n/app_strings_v6.dart';
+import '../../app/theme_v7.dart';
+import '../../core/api/media_server_api_v7.dart';
+import '../../core/i18n/app_strings_v7.dart';
 import '../../core/models/media_item_v6.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
@@ -237,7 +237,7 @@ class _SearchScreenV6State extends ConsumerState<SearchScreenV6> {
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 subtitle: Text(
-                  '${hit.api.server.serverType.label} • ${hit.item.yearOrTypeLabel}',
+                  '${hit.api.server.serverType.label} โ€ข ${hit.item.yearOrTypeLabel}',
                   style: const TextStyle(
                     fontSize: 12,
                     color: VeloxColors.mutedForeground,
@@ -257,7 +257,7 @@ class _SearchScreenV6State extends ConsumerState<SearchScreenV6> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV6);
+    final s = ref.watch(appStringsProviderV7);
     final serverCount =
         ref.watch(serversProvider).valueOrNull?.servers.length ?? 0;
 

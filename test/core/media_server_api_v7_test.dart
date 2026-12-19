@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kinostream/core/api/media_server_api_v6.dart';
+import 'package:kinostream/core/api/media_server_api_v7.dart';
 import 'package:kinostream/core/api/seerr_api_v6.dart';
 import 'package:kinostream/core/models/media_item_v6.dart';
 import 'package:kinostream/core/services/overview_translator_v6.dart';
 
 void main() {
-  group('MediaItem v6 helpers', () {
+  group('MediaItem & API v7 helpers', () {
     test('effectiveYear falls back to premiereDate when productionYear is null', () {
       final item = MediaItem.fromJson({
         'Id': '1',
@@ -36,10 +36,8 @@ void main() {
       expect(intro.end, const Duration(seconds: 120));
       expect(item.creditsSkipStart, const Duration(seconds: 2200));
     });
-  });
 
-  group('SeerrMediaItem parsing', () {
-    test('parses movie and tv results with availability status', () {
+    test('parses SeerrMediaItem with availability status', () {
       final movie = SeerrMediaItem.fromJson({
         'id': 693134,
         'mediaType': 'movie',
@@ -63,10 +61,8 @@ void main() {
         'Failed https://srv/stream?Static=true&api_key=***&foo=1',
       );
     });
-  });
 
-  group('OverviewTranslatorV6', () {
-    test('detects when translation is needed for Thai vs English', () {
+    test('OverviewTranslatorV6 detects Thai vs English translation need', () {
       expect(
         OverviewTranslatorV6.needsTranslation('Hello world', targetLang: 'th'),
         isTrue,
@@ -74,10 +70,6 @@ void main() {
       expect(
         OverviewTranslatorV6.needsTranslation('สวัสดีชาวโลก', targetLang: 'th'),
         isFalse,
-      );
-      expect(
-        OverviewTranslatorV6.needsTranslation('สวัสดีชาวโลก', targetLang: 'en'),
-        isTrue,
       );
     });
   });

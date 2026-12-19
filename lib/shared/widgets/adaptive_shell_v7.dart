@@ -4,16 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme_v4.dart';
-import '../../core/i18n/app_strings_v6.dart';
+import '../../app/theme_v7.dart';
+import '../../core/i18n/app_strings_v7.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v6.dart';
+import '../../core/services/update_checker_v7.dart';
 import '../../features/downloads/download_controller_v4.dart';
 import 'glass_components_v3.dart';
-import 'update_dialog_v6.dart';
+import 'update_dialog_v7.dart';
 
-class AdaptiveShellV6 extends ConsumerStatefulWidget {
-  const AdaptiveShellV6({
+class AdaptiveShellV7 extends ConsumerStatefulWidget {
+  const AdaptiveShellV7({
     super.key,
     required this.navigationShell,
   });
@@ -21,10 +21,10 @@ class AdaptiveShellV6 extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
   @override
-  ConsumerState<AdaptiveShellV6> createState() => _AdaptiveShellV6State();
+  ConsumerState<AdaptiveShellV7> createState() => _AdaptiveShellV7State();
 }
 
-class _AdaptiveShellV6State extends ConsumerState<AdaptiveShellV6>
+class _AdaptiveShellV7State extends ConsumerState<AdaptiveShellV7>
     with WidgetsBindingObserver {
   bool _startupRan = false;
   bool _updateDialogOpen = false;
@@ -63,7 +63,7 @@ class _AdaptiveShellV6State extends ConsumerState<AdaptiveShellV6>
 
   Future<void> _checkUpdateAndPrompt({required bool onlyIfStale}) async {
     if (_updateDialogOpen) return;
-    final notifier = ref.read(appUpdateProviderV6.notifier);
+    final notifier = ref.read(appUpdateProviderV7.notifier);
     final info = onlyIfStale
         ? await notifier.checkForUpdateIfStale()
         : await notifier.checkForUpdate();
@@ -72,7 +72,7 @@ class _AdaptiveShellV6State extends ConsumerState<AdaptiveShellV6>
       await showDialog<void>(
         context: context,
         barrierDismissible: true,
-        builder: (_) => UpdateDialogV6(update: info),
+        builder: (_) => UpdateDialogV7(update: info),
       );
       _updateDialogOpen = false;
     }
@@ -87,7 +87,7 @@ class _AdaptiveShellV6State extends ConsumerState<AdaptiveShellV6>
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(appStringsProviderV6);
+    final s = ref.watch(appStringsProviderV7);
     final isTv = ref.watch(isAndroidTvProvider).valueOrNull ?? false;
     final width = MediaQuery.sizeOf(context).width;
     final useRail = isTv || width >= 600;
@@ -215,8 +215,8 @@ class _AdaptiveShellV6State extends ConsumerState<AdaptiveShellV6>
           child: GlassBox(
             borderRadius: 28,
             blur: 24,
-            color: const Color(0xD90E1019),
-            borderColor: const Color(0x2BFFFFFF),
+            color: const Color(0xEB0C0E13),
+            borderColor: VeloxColors.glassBorder,
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
