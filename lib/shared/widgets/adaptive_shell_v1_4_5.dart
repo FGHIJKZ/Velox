@@ -7,14 +7,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme_v7.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v1_4_4.dart';
+import '../../core/services/update_checker_v1_4_5.dart';
 import '../../features/downloads/download_controller_v4.dart';
 import 'glass_components_v3.dart';
 import 'tactile_press_v1_4_2.dart';
-import 'update_dialog_v1_4_4.dart';
+import 'update_dialog_v1_4_5.dart';
+import 'velox_logo_v1_4_5.dart';
 
-class AdaptiveShellV144 extends ConsumerStatefulWidget {
-  const AdaptiveShellV144({
+class AdaptiveShellV145 extends ConsumerStatefulWidget {
+  const AdaptiveShellV145({
     super.key,
     required this.navigationShell,
   });
@@ -22,11 +23,11 @@ class AdaptiveShellV144 extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
   @override
-  ConsumerState<AdaptiveShellV144> createState() =>
-      _AdaptiveShellV144State();
+  ConsumerState<AdaptiveShellV145> createState() =>
+      _AdaptiveShellV145State();
 }
 
-class _AdaptiveShellV144State extends ConsumerState<AdaptiveShellV144>
+class _AdaptiveShellV145State extends ConsumerState<AdaptiveShellV145>
     with WidgetsBindingObserver {
   bool _startupRan = false;
   bool _updateDialogOpen = false;
@@ -65,7 +66,7 @@ class _AdaptiveShellV144State extends ConsumerState<AdaptiveShellV144>
 
   Future<void> _checkUpdateAndPrompt({required bool onlyIfStale}) async {
     if (_updateDialogOpen) return;
-    final notifier = ref.read(appUpdateProviderV144.notifier);
+    final notifier = ref.read(appUpdateProviderV145.notifier);
     final info = onlyIfStale
         ? await notifier.checkForUpdateIfStale()
         : await notifier.checkForUpdate();
@@ -74,7 +75,7 @@ class _AdaptiveShellV144State extends ConsumerState<AdaptiveShellV144>
       await showDialog<void>(
         context: context,
         barrierDismissible: true,
-        builder: (_) => UpdateDialogV144(update: info),
+        builder: (_) => UpdateDialogV145(update: info),
       );
       _updateDialogOpen = false;
     }
@@ -145,18 +146,10 @@ class _AdaptiveShellV144State extends ConsumerState<AdaptiveShellV144>
                               ? MainAxisAlignment.start
                               : MainAxisAlignment.center,
                           children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                gradient: VeloxColors.accentGradient,
-                                borderRadius: BorderRadius.circular(11),
-                              ),
-                              child: const Icon(
-                                Icons.play_arrow_rounded,
-                                color: Colors.white,
-                                size: 24,
-                              ),
+                            const VeloxLogoV145(
+                              size: 38,
+                              borderRadius: 11,
+                              showBorder: true,
                             ),
                             if (extended) ...[
                               const SizedBox(width: 12),

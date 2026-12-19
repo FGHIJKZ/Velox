@@ -4,7 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
-import '../../core/services/update_checker_v1_4_4.dart';
+import '../../core/services/update_checker_v1_4_5.dart';
+import 'velox_logo_v1_4_5.dart';
 import 'glass_components_v3.dart';
 
 class UpdateNoteSection {
@@ -64,10 +65,10 @@ List<UpdateNoteSection> parseUpdateNotes(String raw) {
   return sections;
 }
 
-class UpdateDialogV144 extends ConsumerWidget {
-  const UpdateDialogV144({super.key, required this.update});
+class UpdateDialogV145 extends ConsumerWidget {
+  const UpdateDialogV145({super.key, required this.update});
 
-  final AppUpdateInfoV144 update;
+  final AppUpdateInfoV145 update;
 
   Color _badgeColor(String title) {
     switch (title) {
@@ -88,7 +89,7 @@ class UpdateDialogV144 extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(appStringsProviderV144);
-    final state = ref.watch(appUpdateProviderV144);
+    final state = ref.watch(appUpdateProviderV145);
     final downloading = state.downloading;
     final progress = state.progress.clamp(0.0, 1.0);
     final pct = (progress * 100).round();
@@ -120,18 +121,10 @@ class UpdateDialogV144 extends ConsumerWidget {
                   children: [
                     Row(
                       children: [
-                        Container(
-                          width: 50,
-                          height: 50,
-                          decoration: BoxDecoration(
-                            gradient: VeloxColors.accentGradient,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: const Icon(
-                            Icons.play_arrow_rounded,
-                            color: Colors.white,
-                            size: 30,
-                          ),
+                        const VeloxLogoV145(
+                          size: 50,
+                          borderRadius: 14,
+                          showBorder: true,
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -153,7 +146,7 @@ class UpdateDialogV144 extends ConsumerWidget {
                                 children: [
                                   PillTag(
                                     label:
-                                        'v${UpdateCheckerV144.currentVersionName} → v${update.versionName}',
+                                        'v${UpdateCheckerV145.currentVersionName} → v${update.versionName}',
                                     textColor: VeloxColors.mutedForeground,
                                   ),
                                   PillTag(
@@ -306,7 +299,7 @@ class UpdateDialogV144 extends ConsumerWidget {
                           : () {
                               HapticFeedback.mediumImpact();
                               ref
-                                  .read(appUpdateProviderV144.notifier)
+                                  .read(appUpdateProviderV145.notifier)
                                   .downloadAndInstall();
                             },
                       icon: Icon(

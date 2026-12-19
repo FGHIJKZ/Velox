@@ -5,21 +5,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../home/home_screen_v1_4_3.dart';
+import '../home/home_screen_v1_4_5.dart';
 
 /// Cinematic OLED Indigo-Violet app launch overlay (~1.85s).
 /// Waits smoothly for Home data/cache to be ready (up to 2.6s max)
 /// before zoom-fading into the already-rendered Home screen.
-class SplashOverlayV143 extends ConsumerStatefulWidget {
-  const SplashOverlayV143({super.key, required this.child});
+class SplashOverlayV145 extends ConsumerStatefulWidget {
+  const SplashOverlayV145({super.key, required this.child});
 
   final Widget child;
 
   @override
-  ConsumerState<SplashOverlayV143> createState() => _SplashOverlayV143State();
+  ConsumerState<SplashOverlayV145> createState() => _SplashOverlayV145State();
 }
 
-class _SplashOverlayV143State extends ConsumerState<SplashOverlayV143>
+class _SplashOverlayV145State extends ConsumerState<SplashOverlayV145>
     with TickerProviderStateMixin {
   late final AnimationController _introCtrl;
   late final AnimationController _exitCtrl;
@@ -193,23 +193,11 @@ class _SplashOverlayV143State extends ConsumerState<SplashOverlayV143>
                                     child: Stack(
                                       fit: StackFit.expand,
                                       children: [
-                                        Center(
-                                          child: ShaderMask(
-                                            shaderCallback: (rect) =>
-                                                const LinearGradient(
-                                              begin: Alignment.topLeft,
-                                              end: Alignment.bottomRight,
-                                              colors: [
-                                                Color(0xFFA9ACFF),
-                                                VeloxColors.accent,
-                                                VeloxColors.violet,
-                                              ],
-                                            ).createShader(rect),
-                                            child: const Icon(
-                                              Icons.play_arrow_rounded,
-                                              size: 54,
-                                              color: Colors.white,
-                                            ),
+                                        Positioned.fill(
+                                          child: Image.asset(
+                                            'assets/images/velox_logo.png',
+                                            fit: BoxFit.cover,
+                                            filterQuality: FilterQuality.high,
                                           ),
                                         ),
                                         if (t >= 0.42 && t <= 0.88)

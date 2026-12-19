@@ -13,6 +13,7 @@ import '../../core/models/server_profile.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
+import '../../shared/widgets/velox_logo_v1_4_5.dart';
 import '../../shared/widgets/media_poster_card_v1_4_1.dart';
 import '../../shared/widgets/poster_image.dart';
 import '../../shared/widgets/tactile_press_v1_4_2.dart';
@@ -226,8 +227,8 @@ final topRankedQueryProviderV143 = FutureProvider.family<List<MediaItem>,
   );
 });
 
-class HomeScreenV143 extends ConsumerWidget {
-  const HomeScreenV143({super.key});
+class HomeScreenV145 extends ConsumerWidget {
+  const HomeScreenV145({super.key});
 
   void _openQuickServerSwitcher(
     BuildContext context,
@@ -1286,18 +1287,10 @@ class _WelcomeEmptyStateV143 extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  gradient: VeloxColors.accentGradient,
-                  borderRadius: BorderRadius.circular(22),
-                ),
-                child: const Icon(
-                  Icons.play_arrow_rounded,
-                  size: 42,
-                  color: Colors.white,
-                ),
+              const VeloxLogoV145(
+                size: 76,
+                borderRadius: 22,
+                showBorder: true,
               ),
               const SizedBox(height: 22),
               Text(

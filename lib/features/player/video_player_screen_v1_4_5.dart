@@ -63,17 +63,17 @@ enum AspectFitMode {
   }
 }
 
-class VideoPlayerScreenV144 extends ConsumerStatefulWidget {
-  const VideoPlayerScreenV144({super.key, required this.args});
+class VideoPlayerScreenV145 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV145({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreenV144> createState() =>
-      _VideoPlayerScreenV144State();
+  ConsumerState<VideoPlayerScreenV145> createState() =>
+      _VideoPlayerScreenV145State();
 }
 
-class _VideoPlayerScreenV144State extends ConsumerState<VideoPlayerScreenV144> {
+class _VideoPlayerScreenV145State extends ConsumerState<VideoPlayerScreenV145> {
   static const _speedSteps = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
   late final Player _player;
@@ -115,7 +115,7 @@ class _VideoPlayerScreenV144State extends ConsumerState<VideoPlayerScreenV144> {
   bool _draggingLeft = true;
   bool _draggingHud = false;
   double _hudValue = 0.5;
-  IconData _hudIcon = Icons.brightness_6_rounded;
+  Timer? _hudHideTimer;
 
   String? _gestureFeedback;
   Timer? _gestureTimer;
@@ -659,6 +659,7 @@ class _VideoPlayerScreenV144State extends ConsumerState<VideoPlayerScreenV144> {
 
   void _flashGesture(String text) {
     _gestureTimer?.cancel();
+    _hudHideTimer?.cancel();
     if (mounted) setState(() => _gestureFeedback = text);
     _gestureTimer = Timer(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _gestureFeedback = null);
@@ -677,21 +678,18 @@ class _VideoPlayerScreenV144State extends ConsumerState<VideoPlayerScreenV144> {
 
   void _onVerticalDragStart(DragStartDetails details) {
     if (_locked || _inPipMode) return;
+    _hudHideTimer?.cancel();
     final width = MediaQuery.sizeOf(context).width;
     _draggingLeft = details.localPosition.dx < width / 2;
     setState(() {
       _draggingHud = true;
       _hudValue = _draggingLeft ? _brightness : _volume;
-      _hudIcon = _draggingLeft
-          ? Icons.brightness_6_rounded
-          : (_volume <= 0.01
-              ? Icons.volume_off_rounded
-              : Icons.volume_up_rounded);
     });
   }
 
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     if (_locked || _inPipMode) return;
+    _hudHideTimer?.cancel();
     final bridge = ref.read(platformBridgeProvider);
     final delta = -details.delta.dy / 220.0;
     if (_draggingLeft) {
@@ -700,7 +698,6 @@ class _VideoPlayerScreenV144State extends ConsumerState<VideoPlayerScreenV144> {
       setState(() {
         _draggingHud = true;
         _hudValue = _brightness;
-        _hudIcon = Icons.brightness_6_rounded;
       });
     } else {
       _volume = (_volume + delta).clamp(0.0, 1.0);
@@ -708,17 +705,17 @@ class _VideoPlayerScreenV144State extends ConsumerState<VideoPlayerScreenV144> {
       setState(() {
         _draggingHud = true;
         _hudValue = _volume;
-        _hudIcon = _volume <= 0.01
-            ? Icons.volume_off_rounded
-            : Icons.volume_up_rounded;
       });
     }
   }
 
   void _onVerticalDragEnd(DragEndDetails _) {
-    if (_draggingHud && mounted) {
-      setState(() => _draggingHud = false);
-    }
+    _hudHideTimer?.cancel();
+    _hudHideTimer = Timer(const Duration(milliseconds: 350), () {
+      if (_draggingHud && mounted) {
+        setState(() => _draggingHud = false);
+      }
+    });
   }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
@@ -1767,49 +1764,18 @@ class _VideoPlayerScreenV144State extends ConsumerState<VideoPlayerScreenV144> {
                 ),
               ),
 
-            // Glass HUD indicator for Brightness / Volume swipe
+            // Yamby-style vertical pill HUD on the opposite side of the swiping thumb
             if (_draggingHud && !_inPipMode)
-              IgnorePointer(
-                child: Center(
-                  child: GlassBox(
-                    borderRadius: 18,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(_hudIcon, color: Colors.white, size: 22),
-                        const SizedBox(width: 12),
-                        SizedBox(
-                          width: 110,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(999),
-                            child: LinearProgressIndicator(
-                              value: _hudValue.clamp(0.0, 1.0),
-                              minHeight: 5,
-                              backgroundColor: Colors.white24,
-                              valueColor: const AlwaysStoppedAnimation(
-                                VeloxColors.accent,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        SizedBox(
-                          width: 38,
-                          child: Text(
-                            '${(_hudValue * 100).round()}%',
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
+              Positioned(
+                left: _draggingLeft ? null : 36,
+                right: _draggingLeft ? 36 : null,
+                top: 0,
+                bottom: 0,
+                child: IgnorePointer(
+                  child: Center(
+                    child: _YambyVerticalHudV145(
+                      value: _hudValue.clamp(0.0, 1.0),
+                      isBrightness: _draggingLeft,
                     ),
                   ),
                 ),
@@ -1995,4 +1961,146 @@ class _PlayerCircleBtn extends StatelessWidget {
 
 extension on String {
   String ifEmpty(String fallback) => isEmpty ? fallback : this;
+}
+
+
+class _YambyVerticalHudV145 extends StatelessWidget {
+  const _YambyVerticalHudV145({
+    required this.value,
+    required this.isBrightness,
+  });
+
+  final double value;
+  final bool isBrightness;
+
+  static const double _barWidth = 30;
+  static const double _barHeight = 216;
+  static const double _capWidth = 36;
+  static const double _capHeight = 4;
+  static const Color _barColor = Color(0xFF93C5FD);
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = (value * 100).round().clamp(0, 100);
+    final fillHeight = (value * _barHeight).clamp(0.0, _barHeight);
+    final capTop = (_barHeight - fillHeight - _capHeight - 4)
+        .clamp(0.0, _barHeight - _capHeight);
+    final badgeTop = (_barHeight - fillHeight - 6)
+        .clamp(4.0, _barHeight - 32.0);
+    final iconColor = fillHeight > 28 ? const Color(0xFF0F172A) : Colors.white;
+    final iconData = isBrightness
+        ? Icons.wb_sunny_outlined
+        : (pct <= 0 ? Icons.music_off_rounded : Icons.music_note_rounded);
+
+    final barColumn = SizedBox(
+      width: _capWidth,
+      height: _barHeight + 12,
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        clipBehavior: Clip.none,
+        children: [
+          // Background track
+          Positioned(
+            bottom: 0,
+            child: Container(
+              width: _barWidth,
+              height: _barHeight,
+              decoration: BoxDecoration(
+                color: const Color(0x88141A26),
+                borderRadius: BorderRadius.circular(_barWidth / 2),
+              ),
+            ),
+          ),
+          // Filled bar
+          if (fillHeight > 0)
+            Positioned(
+              bottom: 0,
+              child: Container(
+                width: _barWidth,
+                height: fillHeight,
+                decoration: BoxDecoration(
+                  color: _barColor,
+                  borderRadius: BorderRadius.vertical(
+                    bottom: const Radius.circular(_barWidth / 2),
+                    top: Radius.circular(fillHeight < _barWidth ? _barWidth / 2 : 4),
+                  ),
+                ),
+              ),
+            ),
+          // Top horizontal cap bar
+          Positioned(
+            top: capTop + 10,
+            child: Container(
+              width: _capWidth,
+              height: _capHeight,
+              decoration: BoxDecoration(
+                color: _barColor,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+          ),
+          // Bottom icon inside bar
+          Positioned(
+            bottom: 8,
+            child: Icon(iconData, size: 17, color: iconColor),
+          ),
+        ],
+      ),
+    );
+
+    final valueBadge = SizedBox(
+      height: _barHeight + 12,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            top: badgeTop + 6,
+            left: isBrightness ? null : 0,
+            right: isBrightness ? 0 : null,
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 44),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE5E7EB),
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x44000000),
+                    blurRadius: 8,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Text(
+                '$pct',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFF111827),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: isBrightness
+          ? [
+              SizedBox(width: 48, child: valueBadge),
+              const SizedBox(width: 8),
+              barColumn,
+            ]
+          : [
+              barColumn,
+              const SizedBox(width: 8),
+              SizedBox(width: 48, child: valueBadge),
+            ],
+    );
+  }
 }
