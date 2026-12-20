@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kinostream/features/player/yamby_track_drawer_v1_6_5.dart';
+import 'package:kinostream/features/player/yamby_track_drawer_v1_6_6.dart';
 
 void main() {
   test('formatYambyTrackLabels maps Thai & multilingual tracks cleanly', () {

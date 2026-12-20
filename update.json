@@ -1,6 +1,6 @@
 {
-  "versionCode": 10605,
-  "versionName": "1.6.5",
-  "apkUrl": "https://raw.githubusercontent.com/FGHIJKZ/Velox/main/releases/velox_v1.6.5.apk",
-  "notes": "ปรับปรุง:\n• เปลี่ยนฟอนต์ทั่วทั้งแอปและซับไตเติลวิดีโอ (MPV & ExoPlayer) เป็นฟอนต์ไทยไร้หัว Noto Sans Thai สไตล์ Yamby สะอาด ทันสมัย คมชัดทุกรุ่น\n• ยกเครื่องตัวเลือกซับไตเติลและเสียงในเครื่องเล่น (ทั้ง MPV และ ExoPlayer) เป็นแถบด้านขวาชิดขอบสไตล์ Yamby แสดง 2 บรรทัดชัดเจน (บรรทัดบนภาษาไทย + รูปแบบ เช่น 'ไทย (subrip)', บรรทัดล่างชื่อแทร็กจริง) พร้อมเส้นคั่นบางๆ และเครื่องหมาย ✓ สีฟ้าอ่อน"
+  "versionCode": 10606,
+  "versionName": "1.6.6",
+  "apkUrl": "https://raw.githubusercontent.com/FGHIJKZ/Velox/main/releases/velox_v1.6.6.apk",
+  "notes": "ปรับปรุง:\n• คืนค่าฟอนต์ทั้งแอปและซับไตเติล (MPV & ExoPlayer) เป็นฟอนต์ระบบมีหัวสไตล์ Yamby 100% (ถอดฟอนต์ไร้หัวออก)\n• ปรับเมนูเลือกซับไตเติลและเสียงฝั่งขวาเป็นกล่อง Auto-Height Popup ลอยเหนือปุ่มสไตล์ Yamby — หดขนาดกะทัดรัดพอดีจำนวนรายการและยังคงเห็น OSD ด้านหลังชัดเจน"
 }

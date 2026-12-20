@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// A single row rendered in the Yamby-style right-side track drawer.
+/// A single row rendered in the Yamby-style auto-height floating track popup.
 class YambyTrackOption<T> {
   const YambyTrackOption({
     required this.value,
@@ -73,7 +73,6 @@ String localizeTrackLanguage(
     matchKey = 'fil';
   }
 
-  // Fallback inference from title if language code was absent/und
   if (matchKey == null && rawTitle.isNotEmpty) {
     if (rawTitle.contains('thai') || rawTitle.contains('ไทย')) {
       matchKey = 'th';
@@ -188,9 +187,6 @@ String normalizeTrackCodec(String? rawCodec) {
   return c;
 }
 
-/// Builds primary + secondary display lines in exact Yamby 2-line style:
-/// Line 1: `ไทย (subrip)` / `จีน (aac)`
-/// Line 2: `Thai` / `Simplified Chinese [Original]`
 ({String primary, String? secondary}) formatYambyTrackLabels({
   required String? language,
   required String? title,
@@ -221,8 +217,9 @@ String normalizeTrackCodec(String? rawCodec) {
   return (primary: primary, secondary: secondary);
 }
 
-/// Opens a Yamby-style flush right-side drawer overlay for selecting
-/// subtitles or audio tracks cleanly during fullscreen playback.
+/// Opens a Yamby-style auto-height floating popup above the bottom-right
+/// audio/subtitle buttons so short track lists stay compact and the OSD
+/// stays visible behind the menu.
 Future<void> showYambyTrackDrawer<T>({
   required BuildContext context,
   required List<YambyTrackOption<T>> options,
@@ -233,106 +230,117 @@ Future<void> showYambyTrackDrawer<T>({
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Close',
-    barrierColor: const Color(0x52000000),
-    transitionDuration: const Duration(milliseconds: 220),
+    barrierColor: const Color(0x18000000),
+    transitionDuration: const Duration(milliseconds: 180),
     pageBuilder: (dialogCtx, _, _) {
       final size = MediaQuery.sizeOf(dialogCtx);
-      final drawerWidth = (size.width * 0.34).clamp(242.0, 290.0);
-      return Align(
-        alignment: Alignment.centerRight,
-        child: Material(
-          color: const Color(0xF214171E),
-          elevation: 16,
-          child: Container(
-            width: drawerWidth,
-            height: double.infinity,
-            decoration: const BoxDecoration(
-              border: Border(
-                left: BorderSide(color: Color(0x1CFFFFFF), width: 0.7),
-              ),
-            ),
-            child: SafeArea(
-              left: false,
-              child: ListView.separated(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                itemCount: options.length,
-                separatorBuilder: (_, _) => const Divider(
-                  height: 1,
-                  thickness: 0.6,
-                  color: Color(0x1CFFFFFF),
+      final popupWidth = (size.width * 0.31).clamp(236.0, 276.0);
+      final maxHeight = (size.height * 0.78).clamp(220.0, 520.0);
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 42, 68),
+          child: Align(
+            alignment: Alignment.bottomRight,
+            child: Material(
+              color: const Color(0xF01B1F27),
+              elevation: 14,
+              borderRadius: BorderRadius.circular(12),
+              clipBehavior: Clip.antiAlias,
+              child: Container(
+                width: popupWidth,
+                constraints: BoxConstraints(maxHeight: maxHeight),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: const Color(0x24FFFFFF),
+                    width: 0.7,
+                  ),
                 ),
-                itemBuilder: (_, idx) {
-                  final opt = options[idx];
-                  final selected = opt.selected;
-                  return InkWell(
-                    onTap: () {
-                      Navigator.of(dialogCtx).pop();
-                      onSelected(opt.value);
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          SizedBox(
-                            width: 26,
-                            child: selected
-                                ? const Icon(
-                                    Icons.check_rounded,
-                                    size: 18,
-                                    color: activeColor,
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  opt.primaryLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    height: 1.25,
-                                    fontWeight: selected
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
-                                    color: selected
-                                        ? activeColor
-                                        : Colors.white.withValues(alpha: 0.94),
-                                  ),
-                                ),
-                                if (opt.secondaryLabel != null &&
-                                    opt.secondaryLabel!.isNotEmpty) ...[
-                                  const SizedBox(height: 3),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  itemCount: options.length,
+                  separatorBuilder: (_, _) => const Divider(
+                    height: 1,
+                    thickness: 0.6,
+                    color: Color(0x1CFFFFFF),
+                  ),
+                  itemBuilder: (_, idx) {
+                    final opt = options[idx];
+                    final selected = opt.selected;
+                    return InkWell(
+                      onTap: () {
+                        Navigator.of(dialogCtx).pop();
+                        onSelected(opt.value);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            SizedBox(
+                              width: 24,
+                              child: selected
+                                  ? const Icon(
+                                      Icons.check_rounded,
+                                      size: 17,
+                                      color: activeColor,
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
                                   Text(
-                                    opt.secondaryLabel!,
+                                    opt.primaryLabel,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 12.5,
-                                      height: 1.2,
-                                      fontWeight: FontWeight.w400,
+                                      fontSize: 14.5,
+                                      height: 1.25,
+                                      fontWeight: selected
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
                                       color: selected
-                                          ? activeColor.withValues(alpha: 0.85)
-                                          : const Color(0xFF9BA3B4),
+                                          ? activeColor
+                                          : Colors.white
+                                              .withValues(alpha: 0.94),
                                     ),
                                   ),
+                                  if (opt.secondaryLabel != null &&
+                                      opt.secondaryLabel!.isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      opt.secondaryLabel!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        height: 1.2,
+                                        fontWeight: FontWeight.w400,
+                                        color: selected
+                                            ? activeColor.withValues(
+                                                alpha: 0.85,
+                                              )
+                                            : const Color(0xFF9BA3B4),
+                                      ),
+                                    ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -345,12 +353,13 @@ Future<void> showYambyTrackDrawer<T>({
         curve: Curves.easeOutCubic,
         reverseCurve: Curves.easeInCubic,
       );
-      return SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(1.0, 0.0),
-          end: Offset.zero,
-        ).animate(curved),
-        child: child,
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
+          alignment: Alignment.bottomRight,
+          child: child,
+        ),
       );
     },
   );

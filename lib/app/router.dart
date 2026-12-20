@@ -8,13 +8,13 @@ import '../features/home/home_screen_v1_6_0.dart';
 import '../features/library/library_screen_v1_6_1.dart';
 import '../features/library/search_screen_v1_4_1.dart';
 import '../features/person/person_screen_v1_6_4.dart';
-import '../features/player/exo_player_screen_v1_6_5.dart';
+import '../features/player/exo_player_screen_v1_6_6.dart';
 import '../features/player/player_args.dart';
-import '../features/player/video_player_screen_v1_6_5.dart';
+import '../features/player/video_player_screen_v1_6_6.dart';
 import '../features/requests/requests_screen_v6.dart';
-import '../features/servers/servers_screen_v1_6_5.dart';
-import '../features/settings/settings_screen_v1_6_5.dart';
-import '../shared/widgets/adaptive_shell_v1_6_5.dart';
+import '../features/servers/servers_screen_v1_6_6.dart';
+import '../features/settings/settings_screen_v1_6_6.dart';
+import '../shared/widgets/adaptive_shell_v1_6_6.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -203,7 +203,7 @@ GoRouter createAppRouter() {
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return AdaptiveShellV165(navigationShell: navigationShell);
+          return AdaptiveShellV166(navigationShell: navigationShell);
         },
         branches: [
           StatefulShellBranch(
@@ -244,7 +244,7 @@ GoRouter createAppRouter() {
             routes: [
               GoRoute(
                 path: '/servers',
-                builder: (_, _) => const ServersScreenV165(),
+                builder: (_, _) => const ServersScreenV166(),
               ),
             ],
           ),
@@ -255,7 +255,7 @@ GoRouter createAppRouter() {
         path: '/settings',
         pageBuilder: (_, state) => _parallaxSlidePage(
           key: state.pageKey,
-          child: const SettingsScreenV165(),
+          child: const SettingsScreenV166(),
         ),
       ),
       GoRoute(
@@ -305,9 +305,9 @@ GoRouter createAppRouter() {
         builder: (context, state) {
           final args = state.extra as PlayerArgs;
           if (args.engine == PlayerEngine.exo) {
-            return ExoPlayerScreenV165(args: args);
+            return ExoPlayerScreenV166(args: args);
           }
-          return VideoPlayerScreenV165(args: args);
+          return VideoPlayerScreenV166(args: args);
         },
       ),
     ],

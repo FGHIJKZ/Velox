@@ -11,7 +11,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import '../../app/theme_v1_6_5.dart';
+import '../../app/theme_v1_6_6.dart';
 import '../../core/api/media_server_api_v1_6_2.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/download_task_v4.dart';
@@ -23,7 +23,7 @@ import '../../shared/widgets/velox_loader_v1_6_0.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../downloads/download_controller_v4.dart';
 import 'player_args.dart';
-import 'yamby_track_drawer_v1_6_5.dart';
+import 'yamby_track_drawer_v1_6_6.dart';
 
 enum SubtitleSizePreset {
   small(32.0, 1.15),
@@ -70,17 +70,17 @@ enum AspectFitMode {
   }
 }
 
-class VideoPlayerScreenV165 extends ConsumerStatefulWidget {
-  const VideoPlayerScreenV165({super.key, required this.args});
+class VideoPlayerScreenV166 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV166({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreenV165> createState() =>
-      _VideoPlayerScreenV165State();
+  ConsumerState<VideoPlayerScreenV166> createState() =>
+      _VideoPlayerScreenV166State();
 }
 
-class _VideoPlayerScreenV165State extends ConsumerState<VideoPlayerScreenV165>
+class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
     with SingleTickerProviderStateMixin {
   static const _speedSteps = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
@@ -1701,8 +1701,6 @@ class _VideoPlayerScreenV165State extends ConsumerState<VideoPlayerScreenV165>
     final subtitleConfig = SubtitleViewConfiguration(
       style: TextStyle(
         height: 1.35,
-        fontFamily: 'NotoSansThai',
-        fontFamilyFallback: const ['Roboto', 'sans-serif'],
         fontSize: _inPipMode ? 18.0 : ref.watch(appSettingsProviderV161.select((c) => c.subFontSize)),
         letterSpacing: 0.15,
         color: Color(ref.watch(appSettingsProviderV161.select((c) => c.subColorHex))),

@@ -2,7 +2,7 @@ import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme_v1_6_5.dart';
+import '../../app/theme_v1_6_6.dart';
 
 class GlassBox extends StatelessWidget {
   const GlassBox({

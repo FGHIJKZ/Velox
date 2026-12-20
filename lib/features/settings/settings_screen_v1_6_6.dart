@@ -5,19 +5,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../../app/theme_v1_6_5.dart';
+import '../../app/theme_v1_6_6.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/services/app_settings_v1_6_1.dart';
 import '../../core/services/player_prefs_v1_4_8.dart';
-import '../../core/services/update_checker_v1_6_5.dart';
+import '../../core/services/update_checker_v1_6_6.dart';
 import '../../shared/widgets/tactile_press_v1_4_8.dart';
-import '../../shared/widgets/update_dialog_v1_6_5.dart';
+import '../../shared/widgets/update_dialog_v1_6_6.dart';
 import '../../shared/widgets/velox_loader_v1_6_0.dart';
 import '../player/player_args.dart';
 
 /// Yamby-inspired Material 3 Expressive OLED Settings Hub for Velox v1.6.0.
-class SettingsScreenV165 extends ConsumerWidget {
-  const SettingsScreenV165({super.key});
+class SettingsScreenV166 extends ConsumerWidget {
+  const SettingsScreenV166({super.key});
 
   void _pushSub(BuildContext context, Widget page) {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
@@ -123,7 +123,7 @@ class SettingsScreenV165 extends ConsumerWidget {
             icon: Icons.info_outline_rounded,
             title: s.isThai ? 'เกี่ยวกับ' : 'About',
             subtitle:
-                'Velox v${UpdateCheckerV165.currentVersionName} (${UpdateCheckerV165.currentVersionCode})',
+                'Velox v${UpdateCheckerV166.currentVersionName} (${UpdateCheckerV166.currentVersionCode})',
             onTap: () => _pushSub(context, const _AboutPageV160()),
           ),
         ],
@@ -970,15 +970,15 @@ class _AboutPageV160 extends ConsumerWidget {
               if (info != null) {
                 showDialog<void>(
                   context: context,
-                  builder: (_) => UpdateDialogV165(update: info),
+                  builder: (_) => UpdateDialogV166(update: info),
                 );
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
                       s.isThai
-                          ? 'ใช้งานเวอร์ชันล่าสุดอยู่แล้ว (v${UpdateCheckerV165.currentVersionName})'
-                          : 'Already on latest version (v${UpdateCheckerV165.currentVersionName})',
+                          ? 'ใช้งานเวอร์ชันล่าสุดอยู่แล้ว (v${UpdateCheckerV166.currentVersionName})'
+                          : 'Already on latest version (v${UpdateCheckerV166.currentVersionName})',
                     ),
                   ),
                 );
@@ -998,7 +998,7 @@ class _AboutPageV160 extends ConsumerWidget {
             icon: Icons.info_outline_rounded,
             title: s.isThai ? 'เวอร์ชัน' : 'Version',
             subtitle:
-                '${UpdateCheckerV165.currentVersionName} (${UpdateCheckerV165.currentVersionCode})',
+                '${UpdateCheckerV166.currentVersionName} (${UpdateCheckerV166.currentVersionCode})',
             onTap: null,
           ),
         ],
