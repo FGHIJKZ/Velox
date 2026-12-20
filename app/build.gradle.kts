@@ -13,8 +13,8 @@ android {
         applicationId = "com.velox.player"
         minSdk = 26
         targetSdk = 36
-        versionCode = 20001
-        versionName = "2.0.1"
+        versionCode = 20002
+        versionName = "2.0.2"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

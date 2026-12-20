@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.graphics.Typeface
 import android.media.AudioManager
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
@@ -102,6 +103,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem as Media3Item
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
@@ -141,6 +143,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 
 data class PlayerTrackEntry(
@@ -291,6 +294,8 @@ private fun DualEnginePlayerScreen(
     var exoPlayer by remember { mutableStateOf<ExoPlayer?>(null) }
     var exoPlayerView by remember { mutableStateOf<PlayerView?>(null) }
     var mpvReady by remember { mutableStateOf(false) }
+    val latestResolvedRef = remember { AtomicReference<PlaybackResolution?>(null) }
+    val mpvObserverRef = remember { AtomicReference<MPVLib.EventObserver?>(null) }
 
     val strings = remember(settings.language) { VeloxStrings(settings.language == "th") }
     val audioMgr = remember { activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
@@ -333,14 +338,12 @@ private fun DualEnginePlayerScreen(
         }
         runCatching { a.resolvePlayback(activeItemId, if (activeItemId == initialItemId) preferredSourceId else null) }
             .onSuccess { res ->
+                latestResolvedRef.set(res)
                 resolved = res
                 if (initialEngine == PlayerEngine.MPV && mpvReady) {
                     MPVLib.command(arrayOf("loadfile", res.streamUrl, "replace"))
-                    res.externalSubtitles.forEach { (url, sub) ->
-                        MPVLib.command(arrayOf("sub-add", url, "auto", sub.bestTitle, sub.language ?: "und"))
-                    }
                 } else if (initialEngine == PlayerEngine.EXO && exoPlayer != null) {
-                    exoPlayer?.setMediaItem(Media3Item.fromUri(res.streamUrl), activeStartMs)
+                    exoPlayer?.setMediaItem(buildExoMediaItem(res), activeStartMs)
                     exoPlayer?.prepare()
                     exoPlayer?.play()
                 }
@@ -535,6 +538,7 @@ private fun DualEnginePlayerScreen(
             exoPlayer?.release()
             exoPlayer = null
             if (mpvReady) {
+                mpvObserverRef.getAndSet(null)?.let { runCatching { MPVLib.removeObserver(it) } }
                 runCatching { MPVLib.destroy() }
                 mpvReady = false
             }
@@ -562,7 +566,19 @@ private fun DualEnginePlayerScreen(
                         val player = ExoPlayer.Builder(ctx)
                             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
                             .build().apply {
-                                setMediaItem(Media3Item.fromUri(activeRes.streamUrl), activeStartMs)
+                                val prefAudio = expandLangList(preselectedAudioLang ?: settings.preferredAudioLang)
+                                val prefSub = preselectedSubLang ?: settings.preferredSubLang
+                                val paramsBuilder = trackSelectionParameters.buildUpon()
+                                    .setPreferredAudioLanguages(*prefAudio.toTypedArray())
+                                if (prefSub == "off") {
+                                    paramsBuilder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                } else {
+                                    paramsBuilder
+                                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                        .setPreferredTextLanguages(*expandLangList(prefSub).toTypedArray())
+                                }
+                                trackSelectionParameters = paramsBuilder.build()
+                                setMediaItem(buildExoMediaItem(activeRes), activeStartMs)
                                 playWhenReady = true
                                 addListener(object : Player.Listener {
                                     override fun onTracksChanged(t: androidx.media3.common.Tracks) {
@@ -615,7 +631,10 @@ private fun DualEnginePlayerScreen(
                                 override fun surfaceCreated(holder: SurfaceHolder) {
                                     if (!mpvReady) {
                                         runCatching {
+                                            val mpvConfigDir = prepareMpvConfigDir(ctx.applicationContext)
                                             MPVLib.create(ctx.applicationContext)
+                                            MPVLib.setOptionString("config", "yes")
+                                            MPVLib.setOptionString("config-dir", mpvConfigDir.absolutePath)
                                             if (settings.mpvTurboStartup) {
                                                 MPVLib.setOptionString("profile", "fast")
                                                 MPVLib.setOptionString("demuxer-lavf-probescore", "15")
@@ -637,7 +656,12 @@ private fun DualEnginePlayerScreen(
                                             if (settings.mpvForceStereo) {
                                                 MPVLib.setOptionString("audio-channels", "stereo")
                                             }
+                                            MPVLib.setOptionString("sub-fonts-dir", "/system/fonts")
+                                            MPVLib.setOptionString("sub-visibility", "yes")
+                                            MPVLib.setOptionString("sub-auto", "fuzzy")
+                                            MPVLib.setOptionString("sub-codepage", "utf8")
                                             MPVLib.setOptionString("sub-ass", "yes")
+                                            MPVLib.setOptionString("sub-ass-force-margins", "yes")
                                             MPVLib.setOptionString("sub-scale-with-window", "no")
                                             MPVLib.setOptionString("sub-scale-by-window", "yes")
                                             MPVLib.setOptionString("sub-font-size", settings.subFontSize.toInt().toString())
@@ -646,21 +670,37 @@ private fun DualEnginePlayerScreen(
                                             MPVLib.setOptionString("sub-shadow-color", "#000000")
                                             MPVLib.setOptionString("sub-margin-y", settings.subBottomMargin.toInt().toString())
                                             MPVLib.setOptionString("stretch-image-subs-to-screen", "yes")
-                                            MPVLib.setOptionString("alang", preselectedAudioLang ?: settings.preferredAudioLang)
+                                            MPVLib.setOptionString("alang", expandLangCodes(preselectedAudioLang ?: settings.preferredAudioLang))
                                             if (preselectedSubLang == "off") {
                                                 MPVLib.setOptionString("sid", "no")
                                             } else {
-                                                MPVLib.setOptionString("slang", preselectedSubLang ?: settings.preferredSubLang)
+                                                MPVLib.setOptionString("slang", expandLangCodes(preselectedSubLang ?: settings.preferredSubLang))
                                             }
                                             if (activeStartMs > 0L) {
                                                 MPVLib.setOptionString("start", String.format(Locale.US, "%.2f", activeStartMs / 1000.0))
                                             }
                                             MPVLib.init()
+                                            val observer = object : MPVLib.EventObserver {
+                                                override fun eventProperty(property: String) {}
+                                                override fun eventProperty(property: String, value: Long) {}
+                                                override fun eventProperty(property: String, value: Boolean) {}
+                                                override fun eventProperty(property: String, value: String) {}
+                                                override fun eventProperty(property: String, value: Double) {}
+                                                override fun event(eventId: Int) {
+                                                    if (eventId == MPVLib.MPV_EVENT_FILE_LOADED) {
+                                                        val curRes = latestResolvedRef.get()
+                                                        curRes?.externalSubtitles?.forEach { (url, st) ->
+                                                            runCatching {
+                                                                MPVLib.command(arrayOf("sub-add", url, "auto", st.bestTitle, st.language ?: "und"))
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            mpvObserverRef.set(observer)
+                                            MPVLib.addObserver(observer)
                                             MPVLib.attachSurface(holder.surface)
                                             MPVLib.command(arrayOf("loadfile", activeRes.streamUrl))
-                                            activeRes.externalSubtitles.forEach { (url, st) ->
-                                                MPVLib.command(arrayOf("sub-add", url, "auto", st.bestTitle, st.language ?: "und"))
-                                            }
                                             mpvReady = true
                                         }.onFailure { e ->
                                             loadError = "MPV Error: ${e.message}"
@@ -1317,4 +1357,65 @@ private fun formatMs(ms: Long): String {
     val s = totalSec % 60
     return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
     else String.format(Locale.US, "%02d:%02d", m, s)
+}
+
+/**
+ * Android libmpv lacks fontconfig; libass requires config-dir/subfont.ttf + sub-fonts-dir=/system/fonts
+ * to render SRT/ASS/VTT subtitles, using Android's native looped Thai system font.
+ */
+private fun prepareMpvConfigDir(context: Context): File {
+    val dir = File(context.filesDir, "mpv").apply { mkdirs() }
+    val subfont = File(dir, "subfont.ttf")
+    if (!subfont.exists() || subfont.length() < 1024L) {
+        val candidates = listOf(
+            "/system/fonts/NotoSansThai-Regular.ttf",
+            "/system/fonts/NotoSansThaiUI-Regular.ttf",
+            "/system/fonts/DroidSansThai.ttf",
+            "/system/fonts/NotoSerifThai-Regular.ttf",
+            "/system/fonts/Roboto-Regular.ttf",
+        )
+        val src = candidates.map(::File).firstOrNull { it.exists() && it.canRead() && it.length() > 1024L }
+            ?: File("/system/fonts").listFiles()?.firstOrNull {
+                it.isFile && it.canRead() && it.name.endsWith(".ttf", ignoreCase = true) && it.length() > 1024L
+            }
+        if (src != null) {
+            runCatching { src.copyTo(subfont, overwrite = true) }
+        }
+    }
+    return dir
+}
+
+private fun expandLangList(raw: String): List<String> {
+    val c = raw.trim().lowercase(Locale.US)
+    return when (c) {
+        "th", "tha", "thai" -> listOf("th", "tha", "thai")
+        "en", "eng", "english" -> listOf("en", "eng")
+        "ja", "jpn", "japanese" -> listOf("ja", "jpn")
+        "zh", "zho", "chi", "chinese" -> listOf("zh", "zho", "chi")
+        "ko", "kor", "korean" -> listOf("ko", "kor")
+        "" -> listOf("th", "tha", "en", "eng")
+        else -> listOf(c)
+    }
+}
+
+private fun expandLangCodes(raw: String): String = expandLangList(raw).joinToString(",")
+
+private fun buildExoMediaItem(res: PlaybackResolution): Media3Item {
+    val subs = res.externalSubtitles.map { (url, st) ->
+        val mime = when (st.codec?.lowercase(Locale.US)) {
+            "ass", "ssa" -> MimeTypes.TEXT_SSA
+            "vtt", "webvtt" -> MimeTypes.TEXT_VTT
+            "ttml" -> MimeTypes.APPLICATION_TTML
+            else -> MimeTypes.APPLICATION_SUBRIP
+        }
+        Media3Item.SubtitleConfiguration.Builder(Uri.parse(url))
+            .setMimeType(mime)
+            .setLanguage(st.language)
+            .setLabel(st.bestTitle)
+            .build()
+    }
+    return Media3Item.Builder()
+        .setUri(res.streamUrl)
+        .setSubtitleConfigurations(subs)
+        .build()
 }

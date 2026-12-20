@@ -45,12 +45,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ManageSearch
+import androidx.compose.material.icons.automirrored.rounded.ManageSearch
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -76,7 +76,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -176,75 +178,152 @@ fun VeloxExpressiveLoader(
     }
 }
 
-/** Yamby-style Animated Splash Launch Overlay with spring logo reveal & glow. */
+/**
+ * Classic Velox v1.7.0 Cinematic OLED Indigo-Violet Splash Launch Overlay (~1.8s).
+ * Features radial Indigo-Violet glow, easeOutBack logo reveal with diagonal metallic sheen,
+ * gradient VELOX wordmark + CINEMA STREAMING subtitle, and smooth zoom-fade exit.
+ */
 @Composable
 fun VeloxSplashOverlay(
     visible: Boolean,
     onFinished: () -> Unit,
 ) {
-    val scale = remember { Animatable(0.68f) }
-    val alpha = remember { Animatable(0f) }
+    if (!visible) return
 
-    LaunchedEffect(visible) {
-        if (visible) {
-            alpha.animateTo(1f, tween(220))
-            scale.animateTo(
-                1f,
-                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-            )
-            delay(520)
-            onFinished()
-        }
+    val introProgress = remember { Animatable(0f) }
+    val exitProgress = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        introProgress.animateTo(1f, animationSpec = tween(durationMillis = 1450, easing = LinearEasing))
+        exitProgress.animateTo(1f, animationSpec = tween(durationMillis = 360, easing = LinearEasing))
+        onFinished()
     }
 
-    AnimatedVisibility(
-        visible = visible,
-        exit = fadeOut(tween(340)),
+    val t = introProgress.value
+    val exitRaw = exitProgress.value
+    val exitT = if (exitRaw < 0.5f) 4f * exitRaw * exitRaw * exitRaw
+    else 1f - (-2f * exitRaw + 2f).let { it * it * it } / 2f
+
+    fun easeOutCubic(x: Float): Float = 1f - (1f - x).let { it * it * it }
+    fun easeInOutCubic(x: Float): Float = if (x < 0.5f) 4f * x * x * x else 1f - (-2f * x + 2f).let { it * it * it } / 2f
+    fun easeOutBack(x: Float): Float {
+        val c1 = 1.70158f
+        val c3 = c1 + 1f
+        val xm = x - 1f
+        return 1f + c3 * xm * xm * xm + c1 * xm * xm
+    }
+
+    val glowT = easeOutCubic((t / 0.72f).coerceIn(0f, 1f))
+    val glowScale = 0.45f + glowT * 0.75f
+    val glowAlpha = (glowT * 0.92f).coerceIn(0f, 0.92f)
+
+    val iconT = easeOutBack(((t - 0.05f) / 0.46f).coerceIn(0f, 1f))
+    val iconAlpha = ((t - 0.05f) / 0.24f).coerceIn(0f, 1f)
+    val iconScale = 0.68f + iconT * 0.32f
+
+    val sheenT = easeInOutCubic(((t - 0.42f) / 0.44f).coerceIn(0f, 1f))
+    val wordT = easeOutCubic(((t - 0.28f) / 0.36f).coerceIn(0f, 1f))
+    val subT = easeOutCubic(((t - 0.40f) / 0.32f).coerceIn(0f, 1f))
+
+    val overallAlpha = (1f - exitT).coerceIn(0f, 1f)
+    val overallScale = 1f + exitT * 0.09f
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                alpha = overallAlpha
+                scaleX = overallScale
+                scaleY = overallScale
+            }
+            .background(VeloxColors.OledBlack),
+        contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .background(VeloxColors.OledBlack),
-            contentAlignment = Alignment.Center,
-        ) {
+                .size(260.dp)
+                .graphicsLayer {
+                    scaleX = glowScale
+                    scaleY = glowScale
+                    alpha = glowAlpha
+                }
+                .background(
+                    Brush.radialGradient(
+                        0f to Color(0x586366F1),
+                        0.55f to Color(0x287C3AED),
+                        1f to Color.Transparent,
+                    ),
+                ),
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 modifier = Modifier
-                    .size(210.dp)
-                    .background(
-                        Brush.radialGradient(
-                            0f to VeloxColors.SkyAccent.copy(alpha = 0.24f),
-                            0.6f to VeloxColors.Indigo.copy(alpha = 0.08f),
-                            1f to Color.Transparent,
-                        ),
-                    ),
-            )
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.graphicsLayer {
-                    scaleX = scale.value
-                    scaleY = scale.value
-                    this.alpha = alpha.value
-                },
+                    .size(96.dp)
+                    .graphicsLayer {
+                        alpha = iconAlpha
+                        scaleX = iconScale
+                        scaleY = iconScale
+                    }
+                    .clip(RoundedCornerShape(24.dp))
+                    .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(24.dp)),
             ) {
                 Image(
                     painter = painterResource(R.drawable.velox_logo),
                     contentDescription = "Velox",
-                    modifier = Modifier
-                        .size(88.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp)),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = "VELOX",
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 4.sp,
-                )
-                Spacer(Modifier.height(16.dp))
-                VeloxExpressiveLoader(dotSize = 7.dp)
+                if (t in 0.42f..0.88f) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = (-90 + sheenT * 240).dp, y = (-20).dp)
+                            .width(48.dp)
+                            .height(140.dp)
+                            .graphicsLayer { rotationZ = 15f }
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        Color.White.copy(alpha = 0.42f),
+                                        Color.Transparent,
+                                    ),
+                                ),
+                            ),
+                    )
+                }
             }
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = "VELOX",
+                style = TextStyle(
+                    brush = Brush.linearGradient(
+                        listOf(
+                            Color.White,
+                            Color(0xFFA9ACFF),
+                            Color(0xFFD3A6FF),
+                        ),
+                    ),
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 6.5.sp,
+                ),
+                modifier = Modifier.graphicsLayer {
+                    alpha = wordT
+                    translationY = (1f - wordT) * 24f
+                },
+            )
+            Spacer(Modifier.height(5.dp))
+            Text(
+                text = "CINEMA STREAMING",
+                color = VeloxColors.Muted,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 2.6.sp,
+                modifier = Modifier.graphicsLayer {
+                    alpha = subT
+                    translationY = (1f - subT) * 16f
+                },
+            )
         }
     }
 }
@@ -390,8 +469,9 @@ fun VeloxContinueCard(
 
     Column(
         modifier = Modifier
-            .width(220.dp)
+            .width(214.dp)
             .bounceClickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
@@ -412,37 +492,52 @@ fun VeloxContinueCard(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.50f to Color.Transparent,
-                            1f to Color(0xCC000000),
+                            0.55f to Color.Transparent,
+                            1f to Color(0xB8000000),
                         ),
                     ),
             )
             val remSec = item.remainingSeconds
             if (remSec > 0) {
+                val mins = remSec / 60
+                val secs = remSec % 60
+                val remLabel = if (strings.isThai) {
+                    if (mins >= 60) "เหลือ: ${mins / 60}ชม. ${mins % 60}น."
+                    else "เหลือ: ${mins}น. ${secs}วิ."
+                } else {
+                    strings.remainingLabel(remSec)
+                }
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 8.dp, bottom = 12.dp)
+                        .padding(start = 8.dp, bottom = 10.dp)
                         .clip(RoundedCornerShape(7.dp))
-                        .background(Color(0xC81C3A63))
-                        .padding(horizontal = 7.dp, vertical = 2.5.dp),
+                        .background(Color(0xCC24476E))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
-                        text = strings.remainingLabel(remSec),
-                        color = VeloxColors.SkyAccent,
-                        fontSize = 11.sp,
+                        text = remLabel,
+                        color = Color(0xFFE6F2FF),
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
             if (item.progressFraction > 0f) {
-                VeloxMiniWavyProgress(
-                    progress = item.progressFraction,
+                Box(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
+                        .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+                        .height(3.dp)
+                        .background(Color(0x45FFFFFF)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(item.progressFraction.coerceIn(0f, 1f))
+                            .height(3.dp)
+                            .background(VeloxColors.SkyAccent),
+                    )
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -450,17 +545,26 @@ fun VeloxContinueCard(
             text = if (item.isEpisode && !item.seriesName.isNullOrBlank()) item.seriesName else item.name,
             color = VeloxColors.Foreground,
             fontSize = 13.5.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
-        if (item.isEpisode) {
+        val subLine = when {
+            item.isEpisode -> "${item.episodeCode} : ${item.name}"
+            item.effectiveYear != null -> "${item.effectiveYear}"
+            else -> ""
+        }
+        if (subLine.isNotBlank()) {
             Text(
-                text = "${item.episodeCode} : ${item.name}",
+                text = subLine,
                 color = VeloxColors.Muted,
                 fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -475,7 +579,7 @@ fun VeloxFloatingNavBar(
 ) {
     val items = listOf(
         Triple(Icons.Rounded.Home, Icons.Outlined.Home, "Home"),
-        Triple(Icons.Rounded.ManageSearch, Icons.Outlined.ManageSearch, "Search"),
+        Triple(Icons.AutoMirrored.Rounded.ManageSearch, Icons.AutoMirrored.Outlined.ManageSearch, "Search"),
         Triple(Icons.Rounded.Star, Icons.Outlined.StarOutline, "Favorites"),
     )
     val slotSize = 48.dp
