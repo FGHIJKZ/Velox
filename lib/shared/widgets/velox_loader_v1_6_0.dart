@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v1_6_6.dart';
-import '../../core/services/app_settings_v1_6_1.dart';
+import '../../core/services/app_settings_v1_7_0.dart';
 
 /// 120FPS pure-vector custom loading animation supporting 6 selectable styles.
 class VeloxLoaderV160 extends ConsumerStatefulWidget {
@@ -43,7 +43,7 @@ class _VeloxLoaderV160State extends ConsumerState<VeloxLoaderV160>
   @override
   Widget build(BuildContext context) {
     final VeloxLoaderStyle style = widget.styleOverride ??
-        ref.watch(appSettingsProviderV161.select((s) => s.loaderStyle));
+        ref.watch(appSettingsProviderV170.select((s) => s.loaderStyle));
 
     if (style == VeloxLoaderStyle.ring) {
       return SizedBox(

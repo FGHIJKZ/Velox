@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/player/player_args.dart';
+import '../../features/player/shader_manager_v1_7_0.dart';
 import '../providers.dart';
 
 enum VeloxLoaderStyle {
@@ -21,8 +22,8 @@ enum VeloxLoaderStyle {
   }
 }
 
-class AppSettingsV161 {
-  const AppSettingsV161({
+class AppSettingsV170 {
+  const AppSettingsV170({
     this.skipSplash = false,
     this.loaderStyle = VeloxLoaderStyle.fourDots,
     this.imageCacheLimitMb = 400,
@@ -47,26 +48,29 @@ class AppSettingsV161 {
     this.cacheSizeMb = 64,
     this.volumeBoost = 0,
     this.subColorHex = 0xFFFFFFFF,
-    this.subFontSize = 44.0,
+    this.subFontSize = 52.0,
     this.mpvForceStereo = false,
     this.mpvHwdec = 'auto-safe',
-    this.mpvSubBorderSize = 2.4,
-    this.mpvSubShadowOffset = 1.2,
+    this.mpvSubBorderSize = 1.8,
+    this.mpvSubShadowOffset = 1.0,
     this.mpvDeband = false,
+    this.mpvTurboStartup = true,
+    this.mpvGpuNext = false,
+    this.mpvInterpolation = false,
+    this.mpvFastDecode = false,
+    this.mpvStretchImageSubs = true,
+    this.mpvAssForceMargins = false,
+    this.shaderPreset = VeloxShaderPreset.off,
+    this.showNerdStats = false,
     this.pauseOnScreenshot = false,
     this.autoCheckUpdate = true,
   });
 
-  // Appearance
   final bool skipSplash;
   final VeloxLoaderStyle loaderStyle;
-
-  // Image cache & Library
   final int imageCacheLimitMb;
   final bool showRatingOnPoster;
   final double detailBackdropBlur;
-
-  // Gestures & Player UI
   final bool swipeBrightness;
   final bool swipeVolume;
   final bool swipeSeek;
@@ -77,11 +81,9 @@ class AppSettingsV161 {
   final bool showPlayerClock;
   final bool showBufferSpeed;
   final bool showPlayerBattery;
-
-  // Player & Engine
   final PlayerEngine defaultEngine;
   final bool holdPlayAltEngine;
-  final String orientationMode; // 'landscape' | 'sensor'
+  final String orientationMode;
   final bool showSkipIntro;
   final bool autoSkipIntro;
   final int nextEpSeconds;
@@ -89,19 +91,23 @@ class AppSettingsV161 {
   final int volumeBoost;
   final int subColorHex;
   final double subFontSize;
-
-  // MPV Specific
   final bool mpvForceStereo;
-  final String mpvHwdec; // 'auto-safe' | 'mediacodec' | 'mediacodec-copy' | 'no'
+  final String mpvHwdec;
   final double mpvSubBorderSize;
   final double mpvSubShadowOffset;
   final bool mpvDeband;
-
-  // Screenshot & System
+  final bool mpvTurboStartup;
+  final bool mpvGpuNext;
+  final bool mpvInterpolation;
+  final bool mpvFastDecode;
+  final bool mpvStretchImageSubs;
+  final bool mpvAssForceMargins;
+  final VeloxShaderPreset shaderPreset;
+  final bool showNerdStats;
   final bool pauseOnScreenshot;
   final bool autoCheckUpdate;
 
-  AppSettingsV161 copyWith({
+  AppSettingsV170 copyWith({
     bool? skipSplash,
     VeloxLoaderStyle? loaderStyle,
     int? imageCacheLimitMb,
@@ -132,10 +138,18 @@ class AppSettingsV161 {
     double? mpvSubBorderSize,
     double? mpvSubShadowOffset,
     bool? mpvDeband,
+    bool? mpvTurboStartup,
+    bool? mpvGpuNext,
+    bool? mpvInterpolation,
+    bool? mpvFastDecode,
+    bool? mpvStretchImageSubs,
+    bool? mpvAssForceMargins,
+    VeloxShaderPreset? shaderPreset,
+    bool? showNerdStats,
     bool? pauseOnScreenshot,
     bool? autoCheckUpdate,
   }) {
-    return AppSettingsV161(
+    return AppSettingsV170(
       skipSplash: skipSplash ?? this.skipSplash,
       loaderStyle: loaderStyle ?? this.loaderStyle,
       imageCacheLimitMb: imageCacheLimitMb ?? this.imageCacheLimitMb,
@@ -166,6 +180,14 @@ class AppSettingsV161 {
       mpvSubBorderSize: mpvSubBorderSize ?? this.mpvSubBorderSize,
       mpvSubShadowOffset: mpvSubShadowOffset ?? this.mpvSubShadowOffset,
       mpvDeband: mpvDeband ?? this.mpvDeband,
+      mpvTurboStartup: mpvTurboStartup ?? this.mpvTurboStartup,
+      mpvGpuNext: mpvGpuNext ?? this.mpvGpuNext,
+      mpvInterpolation: mpvInterpolation ?? this.mpvInterpolation,
+      mpvFastDecode: mpvFastDecode ?? this.mpvFastDecode,
+      mpvStretchImageSubs: mpvStretchImageSubs ?? this.mpvStretchImageSubs,
+      mpvAssForceMargins: mpvAssForceMargins ?? this.mpvAssForceMargins,
+      shaderPreset: shaderPreset ?? this.shaderPreset,
+      showNerdStats: showNerdStats ?? this.showNerdStats,
       pauseOnScreenshot: pauseOnScreenshot ?? this.pauseOnScreenshot,
       autoCheckUpdate: autoCheckUpdate ?? this.autoCheckUpdate,
     );
@@ -202,55 +224,84 @@ class AppSettingsV161 {
         'mpvSubBorderSize': mpvSubBorderSize,
         'mpvSubShadowOffset': mpvSubShadowOffset,
         'mpvDeband': mpvDeband,
+        'mpvTurboStartup': mpvTurboStartup,
+        'mpvGpuNext': mpvGpuNext,
+        'mpvInterpolation': mpvInterpolation,
+        'mpvFastDecode': mpvFastDecode,
+        'mpvStretchImageSubs': mpvStretchImageSubs,
+        'mpvAssForceMargins': mpvAssForceMargins,
+        'shaderPreset': shaderPreset.name,
+        'showNerdStats': showNerdStats,
         'pauseOnScreenshot': pauseOnScreenshot,
         'autoCheckUpdate': autoCheckUpdate,
       };
 
-  factory AppSettingsV161.fromJson(Map<String, dynamic> j) {
-    return AppSettingsV161(
+  factory AppSettingsV170.fromJson(Map<String, dynamic> j) {
+    return AppSettingsV170(
       skipSplash: (j['skipSplash'] as bool?) ?? false,
       loaderStyle: VeloxLoaderStyle.fromName(j['loaderStyle'] as String?),
-      imageCacheLimitMb: ((j['imageCacheLimitMb'] as num?)?.toInt() ?? 400).clamp(100, 2000),
+      imageCacheLimitMb:
+          ((j['imageCacheLimitMb'] as num?)?.toInt() ?? 400).clamp(100, 2000),
       showRatingOnPoster: (j['showRatingOnPoster'] as bool?) ?? true,
-      detailBackdropBlur: ((j['detailBackdropBlur'] as num?)?.toDouble() ?? 0.0).clamp(0.0, 20.0),
+      detailBackdropBlur:
+          ((j['detailBackdropBlur'] as num?)?.toDouble() ?? 0.0)
+              .clamp(0.0, 20.0),
       swipeBrightness: (j['swipeBrightness'] as bool?) ?? true,
       swipeVolume: (j['swipeVolume'] as bool?) ?? true,
       swipeSeek: (j['swipeSeek'] as bool?) ?? true,
       longPress2x: (j['longPress2x'] as bool?) ?? true,
-      holdSpeedRate: ((j['holdSpeedRate'] as num?)?.toDouble() ?? 2.0).clamp(1.5, 3.0),
-      rewindSeconds: ((j['rewindSeconds'] as num?)?.toInt() ?? 10).clamp(5, 30),
-      forwardSeconds: ((j['forwardSeconds'] as num?)?.toInt() ?? 10).clamp(5, 30),
+      holdSpeedRate:
+          ((j['holdSpeedRate'] as num?)?.toDouble() ?? 2.0).clamp(1.5, 3.0),
+      rewindSeconds:
+          ((j['rewindSeconds'] as num?)?.toInt() ?? 10).clamp(5, 30),
+      forwardSeconds:
+          ((j['forwardSeconds'] as num?)?.toInt() ?? 10).clamp(5, 30),
       showPlayerClock: (j['showPlayerClock'] as bool?) ?? true,
       showBufferSpeed: (j['showBufferSpeed'] as bool?) ?? true,
       showPlayerBattery: (j['showPlayerBattery'] as bool?) ?? true,
-      defaultEngine: (j['defaultEngine'] == 'exo') ? PlayerEngine.exo : PlayerEngine.mpv,
+      defaultEngine:
+          (j['defaultEngine'] == 'exo') ? PlayerEngine.exo : PlayerEngine.mpv,
       holdPlayAltEngine: (j['holdPlayAltEngine'] as bool?) ?? true,
       orientationMode: (j['orientationMode'] as String?) ?? 'landscape',
       showSkipIntro: (j['showSkipIntro'] as bool?) ?? true,
       autoSkipIntro: (j['autoSkipIntro'] as bool?) ?? false,
-      nextEpSeconds: ((j['nextEpSeconds'] as num?)?.toInt() ?? 15).clamp(0, 60),
-      cacheSizeMb: ((j['cacheSizeMb'] as num?)?.toInt() ?? 64).clamp(32, 256),
+      nextEpSeconds:
+          ((j['nextEpSeconds'] as num?)?.toInt() ?? 15).clamp(0, 60),
+      cacheSizeMb:
+          ((j['cacheSizeMb'] as num?)?.toInt() ?? 64).clamp(32, 256),
       volumeBoost: ((j['volumeBoost'] as num?)?.toInt() ?? 0).clamp(0, 100),
       subColorHex: (j['subColorHex'] as num?)?.toInt() ?? 0xFFFFFFFF,
-      subFontSize: ((j['subFontSize'] as num?)?.toDouble() ?? 44.0).clamp(24.0, 72.0),
+      subFontSize:
+          ((j['subFontSize'] as num?)?.toDouble() ?? 52.0).clamp(24.0, 72.0),
       mpvForceStereo: (j['mpvForceStereo'] as bool?) ?? false,
       mpvHwdec: (j['mpvHwdec'] as String?) ?? 'auto-safe',
-      mpvSubBorderSize: ((j['mpvSubBorderSize'] as num?)?.toDouble() ?? 2.4).clamp(0.0, 6.0),
-      mpvSubShadowOffset: ((j['mpvSubShadowOffset'] as num?)?.toDouble() ?? 1.2).clamp(0.0, 6.0),
+      mpvSubBorderSize:
+          ((j['mpvSubBorderSize'] as num?)?.toDouble() ?? 1.8).clamp(0.0, 6.0),
+      mpvSubShadowOffset:
+          ((j['mpvSubShadowOffset'] as num?)?.toDouble() ?? 1.0)
+              .clamp(0.0, 6.0),
       mpvDeband: (j['mpvDeband'] as bool?) ?? false,
+      mpvTurboStartup: (j['mpvTurboStartup'] as bool?) ?? true,
+      mpvGpuNext: (j['mpvGpuNext'] as bool?) ?? false,
+      mpvInterpolation: (j['mpvInterpolation'] as bool?) ?? false,
+      mpvFastDecode: (j['mpvFastDecode'] as bool?) ?? false,
+      mpvStretchImageSubs: (j['mpvStretchImageSubs'] as bool?) ?? true,
+      mpvAssForceMargins: (j['mpvAssForceMargins'] as bool?) ?? false,
+      shaderPreset: VeloxShaderPreset.fromName(j['shaderPreset'] as String?),
+      showNerdStats: (j['showNerdStats'] as bool?) ?? false,
       pauseOnScreenshot: (j['pauseOnScreenshot'] as bool?) ?? false,
       autoCheckUpdate: (j['autoCheckUpdate'] as bool?) ?? true,
     );
   }
 }
 
-class AppSettingsNotifierV161 extends Notifier<AppSettingsV161> {
+class AppSettingsNotifierV170 extends Notifier<AppSettingsV170> {
   static const _kSettingsJson = 'velox_settings_v160';
 
   @override
-  AppSettingsV161 build() {
+  AppSettingsV170 build() {
     _hydrate();
-    return const AppSettingsV161();
+    return const AppSettingsV170();
   }
 
   Future<void> _hydrate() async {
@@ -259,13 +310,15 @@ class AppSettingsNotifierV161 extends Notifier<AppSettingsV161> {
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
         if (decoded is Map<String, dynamic>) {
-          state = AppSettingsV161.fromJson(decoded);
+          state = AppSettingsV170.fromJson(decoded);
         }
       }
     } catch (_) {}
   }
 
-  Future<void> update(AppSettingsV161 Function(AppSettingsV161 s) transform) async {
+  Future<void> update(
+    AppSettingsV170 Function(AppSettingsV170 s) transform,
+  ) async {
     final next = transform(state);
     state = next;
     try {
@@ -275,13 +328,14 @@ class AppSettingsNotifierV161 extends Notifier<AppSettingsV161> {
     } catch (_) {}
   }
 
-  String exportJson() => const JsonEncoder.withIndent('  ').convert(state.toJson());
+  String exportJson() =>
+      const JsonEncoder.withIndent('  ').convert(state.toJson());
 
   Future<bool> importJson(String raw) async {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) return false;
-      final parsed = AppSettingsV161.fromJson(decoded);
+      final parsed = AppSettingsV170.fromJson(decoded);
       state = parsed;
       await ref
           .read(appDatabaseProvider)
@@ -293,7 +347,7 @@ class AppSettingsNotifierV161 extends Notifier<AppSettingsV161> {
   }
 }
 
-final appSettingsProviderV161 =
-    NotifierProvider<AppSettingsNotifierV161, AppSettingsV161>(
-  AppSettingsNotifierV161.new,
+final appSettingsProviderV170 =
+    NotifierProvider<AppSettingsNotifierV170, AppSettingsV170>(
+  AppSettingsNotifierV170.new,
 );

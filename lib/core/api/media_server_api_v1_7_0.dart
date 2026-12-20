@@ -943,4 +943,34 @@ class MediaServerApi {
         .map(MediaItem.fromJson)
         .toList();
   }
+
+  Future<List<Map<String, dynamic>>> getActiveSessions() async {
+    try {
+      final res = await _dio.get<dynamic>(
+        '$_apiBase/Sessions',
+        options: _opts,
+      );
+      final data = res.data;
+      if (data is List) {
+        return data
+            .whereType<Map>()
+            .map((m) => Map<String, dynamic>.from(m))
+            .where((m) => m['NowPlayingItem'] != null)
+            .toList();
+      }
+      return const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<bool> triggerLibraryRefresh() async {
+    try {
+      await _dio.post<void>('$_apiBase/Library/Refresh', options: _opts);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
 }

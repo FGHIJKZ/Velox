@@ -7,17 +7,19 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../app/theme_v1_6_6.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
-import '../../core/services/app_settings_v1_6_1.dart';
+import '../../core/services/app_settings_v1_7_0.dart';
 import '../../core/services/player_prefs_v1_4_8.dart';
-import '../../core/services/update_checker_v1_6_6.dart';
+import '../../core/services/update_checker_v1_7_0.dart';
 import '../../shared/widgets/tactile_press_v1_4_8.dart';
-import '../../shared/widgets/update_dialog_v1_6_6.dart';
+import '../../shared/widgets/update_dialog_v1_7_0.dart';
 import '../../shared/widgets/velox_loader_v1_6_0.dart';
+import 'package:go_router/go_router.dart';
 import '../player/player_args.dart';
+import '../player/shader_manager_v1_7_0.dart';
 
 /// Yamby-inspired Material 3 Expressive OLED Settings Hub for Velox v1.6.0.
-class SettingsScreenV166 extends ConsumerWidget {
-  const SettingsScreenV166({super.key});
+class SettingsScreenV170 extends ConsumerWidget {
+  const SettingsScreenV170({super.key});
 
   void _pushSub(BuildContext context, Widget page) {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
@@ -26,8 +28,8 @@ class SettingsScreenV166 extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(appStringsProviderV144);
-    final cfg = ref.watch(appSettingsProviderV161);
-    final notifier = ref.read(appSettingsProviderV161.notifier);
+    final cfg = ref.watch(appSettingsProviderV170);
+    final notifier = ref.read(appSettingsProviderV170.notifier);
     final lang = ref.watch(appLanguageProviderV144);
     final autoTranslate = ref.watch(autoTranslateOverviewProviderV144);
 
@@ -89,6 +91,14 @@ class SettingsScreenV166 extends ConsumerWidget {
             title: s.isThai ? 'คลังสื่อ' : 'Library',
             onTap: () => _pushSub(context, const _LibrarySettingsPageV160()),
           ),
+          _NavTile(
+            icon: Icons.admin_panel_settings_outlined,
+            title: s.isThai ? 'จัดการเซิร์ฟเวอร์ & เส้นทางสำรอง' : 'Server Admin & Multi-URL',
+            subtitle: s.isThai
+                ? 'ดูสตรีมสด สั่งสแกนคลัง และสลับ URL LAN/WAN'
+                : 'Active streams, library scan & alternate URLs',
+            onTap: () => context.push('/admin'),
+          ),
 
           _SectionTitle(s.isThai ? 'เครื่องเล่น' : 'Player'),
           _NavTile(
@@ -123,7 +133,7 @@ class SettingsScreenV166 extends ConsumerWidget {
             icon: Icons.info_outline_rounded,
             title: s.isThai ? 'เกี่ยวกับ' : 'About',
             subtitle:
-                'Velox v${UpdateCheckerV166.currentVersionName} (${UpdateCheckerV166.currentVersionCode})',
+                'Velox v${UpdateCheckerV170.currentVersionName} (${UpdateCheckerV170.currentVersionCode})',
             onTap: () => _pushSub(context, const _AboutPageV160()),
           ),
         ],
@@ -141,8 +151,8 @@ class _LoaderPickerPageV160 extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(appStringsProviderV144);
-    final selected = ref.watch(appSettingsProviderV161).loaderStyle;
-    final notifier = ref.read(appSettingsProviderV161.notifier);
+    final selected = ref.watch(appSettingsProviderV170).loaderStyle;
+    final notifier = ref.read(appSettingsProviderV170.notifier);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
@@ -262,8 +272,8 @@ class _ImageCachePageV160State extends ConsumerState<_ImageCachePageV160> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(appStringsProviderV144);
-    final cfg = ref.watch(appSettingsProviderV161);
-    final notifier = ref.read(appSettingsProviderV161.notifier);
+    final cfg = ref.watch(appSettingsProviderV170);
+    final notifier = ref.read(appSettingsProviderV170.notifier);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
@@ -314,8 +324,8 @@ class _LibrarySettingsPageV160 extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(appStringsProviderV144);
-    final cfg = ref.watch(appSettingsProviderV161);
-    final notifier = ref.read(appSettingsProviderV161.notifier);
+    final cfg = ref.watch(appSettingsProviderV170);
+    final notifier = ref.read(appSettingsProviderV170.notifier);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
@@ -361,8 +371,8 @@ class _GesturesSettingsPageV160 extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(appStringsProviderV144);
-    final cfg = ref.watch(appSettingsProviderV161);
-    final notifier = ref.read(appSettingsProviderV161.notifier);
+    final cfg = ref.watch(appSettingsProviderV170);
+    final notifier = ref.read(appSettingsProviderV170.notifier);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
@@ -494,8 +504,8 @@ class _PlayerSettingsPageV160 extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(appStringsProviderV144);
-    final cfg = ref.watch(appSettingsProviderV161);
-    final notifier = ref.read(appSettingsProviderV161.notifier);
+    final cfg = ref.watch(appSettingsProviderV170);
+    final notifier = ref.read(appSettingsProviderV170.notifier);
     final prefs = ref.watch(playerPrefsProviderV148);
     final prefsNotifier = ref.read(playerPrefsProviderV148.notifier);
 
@@ -698,8 +708,8 @@ class _MpvSettingsPageV160 extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(appStringsProviderV144);
-    final cfg = ref.watch(appSettingsProviderV161);
-    final notifier = ref.read(appSettingsProviderV161.notifier);
+    final cfg = ref.watch(appSettingsProviderV170);
+    final notifier = ref.read(appSettingsProviderV170.notifier);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
@@ -789,6 +799,47 @@ class _MpvSettingsPageV160 extends ConsumerWidget {
             onChanged: (v) =>
                 notifier.update((c) => c.copyWith(mpvSubShadowOffset: v)),
           ),
+          PopupMenuButton<VeloxShaderPreset>(
+            color: const Color(0xF51A1E2B),
+            onSelected: (p) => notifier.update((c) => c.copyWith(shaderPreset: p)),
+            itemBuilder: (_) => [
+              for (final p in VeloxShaderPreset.values)
+                PopupMenuItem(value: p, child: Text(p.label(isThai: s.isThai))),
+            ],
+            child: _NavTile(
+              icon: Icons.auto_awesome_rounded,
+              title: s.isThai ? 'AI อัปสเกลภาพ (GLSL Shader)' : 'AI Video Upscaler (GLSL)',
+              subtitle: cfg.shaderPreset.label(isThai: s.isThai),
+              onTap: null,
+            ),
+          ),
+          _SwitchTile(
+            icon: Icons.bolt_rounded,
+            title: s.isThai ? 'Turbo เปิดไฟล์ไว & บัฟเฟอร์ย้อนหลัง' : 'Turbo MKV Startup & Back-Buffer',
+            subtitle: s.isThai
+                ? 'ข้ามการสแกนไฟล์ MKV และเก็บบัฟเฟอร์ย้อนหลัง 25% ใน RAM'
+                : 'Fast MKV probe & 25% backward RAM ring-buffer',
+            value: cfg.mpvTurboStartup,
+            onChanged: (v) => notifier.update((c) => c.copyWith(mpvTurboStartup: v)),
+          ),
+          _SwitchTile(
+            icon: Icons.hdr_on_rounded,
+            title: s.isThai ? 'โหมด GPU-Next (HDR / Dolby Vision)' : 'GPU-Next Renderer (HDR/DV)',
+            value: cfg.mpvGpuNext,
+            onChanged: (v) => notifier.update((c) => c.copyWith(mpvGpuNext: v)),
+          ),
+          _SwitchTile(
+            icon: Icons.motion_photos_on_rounded,
+            title: s.isThai ? 'แทรกเฟรมภาพนุ่ม (120Hz Interpolation)' : '120Hz Frame Interpolation',
+            value: cfg.mpvInterpolation,
+            onChanged: (v) => notifier.update((c) => c.copyWith(mpvInterpolation: v)),
+          ),
+          _SwitchTile(
+            icon: Icons.speed_rounded,
+            title: s.isThai ? 'แสดงข้อมูลสตรีม (FPS / HWDec / Buffer)' : 'Show Playback Stats Overlay',
+            value: cfg.showNerdStats,
+            onChanged: (v) => notifier.update((c) => c.copyWith(showNerdStats: v)),
+          ),
           _SwitchTile(
             icon: Icons.gradient_rounded,
             title: 'Enable Deband',
@@ -813,8 +864,8 @@ class _ScreenshotSettingsPageV160 extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(appStringsProviderV144);
-    final cfg = ref.watch(appSettingsProviderV161);
-    final notifier = ref.read(appSettingsProviderV161.notifier);
+    final cfg = ref.watch(appSettingsProviderV170);
+    final notifier = ref.read(appSettingsProviderV170.notifier);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
@@ -849,7 +900,7 @@ class _BackupRestorePageV160 extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(appStringsProviderV144);
-    final notifier = ref.read(appSettingsProviderV161.notifier);
+    final notifier = ref.read(appSettingsProviderV170.notifier);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
@@ -947,8 +998,8 @@ class _AboutPageV160 extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(appStringsProviderV144);
-    final cfg = ref.watch(appSettingsProviderV161);
-    final notifier = ref.read(appSettingsProviderV161.notifier);
+    final cfg = ref.watch(appSettingsProviderV170);
+    final notifier = ref.read(appSettingsProviderV170.notifier);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
@@ -970,15 +1021,15 @@ class _AboutPageV160 extends ConsumerWidget {
               if (info != null) {
                 showDialog<void>(
                   context: context,
-                  builder: (_) => UpdateDialogV166(update: info),
+                  builder: (_) => UpdateDialogV170(update: info),
                 );
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
                       s.isThai
-                          ? 'ใช้งานเวอร์ชันล่าสุดอยู่แล้ว (v${UpdateCheckerV166.currentVersionName})'
-                          : 'Already on latest version (v${UpdateCheckerV166.currentVersionName})',
+                          ? 'ใช้งานเวอร์ชันล่าสุดอยู่แล้ว (v${UpdateCheckerV170.currentVersionName})'
+                          : 'Already on latest version (v${UpdateCheckerV170.currentVersionName})',
                     ),
                   ),
                 );
@@ -998,7 +1049,7 @@ class _AboutPageV160 extends ConsumerWidget {
             icon: Icons.info_outline_rounded,
             title: s.isThai ? 'เวอร์ชัน' : 'Version',
             subtitle:
-                '${UpdateCheckerV166.currentVersionName} (${UpdateCheckerV166.currentVersionCode})',
+                '${UpdateCheckerV170.currentVersionName} (${UpdateCheckerV170.currentVersionCode})',
             onTap: null,
           ),
         ],

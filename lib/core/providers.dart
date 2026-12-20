@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-import 'api/media_server_api_v1_6_2.dart';
+import 'api/media_server_api_v1_7_0.dart';
 import 'models/server_profile.dart';
 import 'platform_bridge.dart';
 import 'services/overview_translator_v6.dart';

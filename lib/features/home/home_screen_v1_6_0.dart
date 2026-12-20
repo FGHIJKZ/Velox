@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v1_6_6.dart';
-import '../../core/api/media_server_api_v1_6_2.dart';
+import '../../core/api/media_server_api_v1_7_0.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/models/server_profile.dart';

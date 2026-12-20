@@ -6,11 +6,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v1_6_6.dart';
-import '../../core/api/media_server_api_v1_6_2.dart';
+import '../../core/api/media_server_api_v1_7_0.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
-import '../../core/services/app_settings_v1_6_1.dart';
+import '../../core/services/app_settings_v1_7_0.dart';
 import '../../core/services/player_prefs_v1_4_8.dart';
 import '../../core/services/overview_translator_v6.dart';
 import '../../shared/widgets/focusable_card.dart';
@@ -68,8 +68,8 @@ class _DetailCacheEntryV161 {
 
 final Map<String, _DetailCacheEntryV161> _detailRamCacheV161 = {};
 
-class DetailScreenV161 extends ConsumerStatefulWidget {
-  const DetailScreenV161({
+class DetailScreenV170 extends ConsumerStatefulWidget {
+  const DetailScreenV170({
     super.key,
     required this.itemId,
     this.alternateItemIds = const [],
@@ -79,10 +79,10 @@ class DetailScreenV161 extends ConsumerStatefulWidget {
   final List<String> alternateItemIds;
 
   @override
-  ConsumerState<DetailScreenV161> createState() => _DetailScreenV161State();
+  ConsumerState<DetailScreenV170> createState() => _DetailScreenV170State();
 }
 
-class _DetailScreenV161State extends ConsumerState<DetailScreenV161> {
+class _DetailScreenV170State extends ConsumerState<DetailScreenV170> {
   MediaItem? _item;
   List<_VersionEntry> _versions = const [];
   int _selectedVersionIdx = 0;
@@ -414,7 +414,7 @@ class _DetailScreenV161State extends ConsumerState<DetailScreenV161> {
     bool startFromBeginning = false,
     PlayerEngine? engine,
   }) {
-    final chosenEngine = engine ?? ref.read(appSettingsProviderV161).defaultEngine;
+    final chosenEngine = engine ?? ref.read(appSettingsProviderV170).defaultEngine;
     HapticFeedback.mediumImpact();
     final activeVer = _activeVersion;
     final targetItem = activeVer?.item ?? _item!;
@@ -536,7 +536,7 @@ class _DetailScreenV161State extends ConsumerState<DetailScreenV161> {
                   Consumer(
                     builder: (_, cRef, _) {
                       final blur = cRef.watch(
-                        appSettingsProviderV161.select((s) => s.detailBackdropBlur),
+                        appSettingsProviderV170.select((s) => s.detailBackdropBlur),
                       );
                       final img = PosterImage(
                         imageUrl: backdropUrl,
@@ -686,24 +686,30 @@ class _DetailScreenV161State extends ConsumerState<DetailScreenV161> {
                       runSpacing: 6,
                       children: [
                         for (final g in item.genres.take(5))
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
+                          InkWell(
+                            borderRadius: BorderRadius.circular(7),
+                            onTap: () => context.go(
+                              '/library?genre=${Uri.encodeComponent(g)}',
                             ),
-                            decoration: BoxDecoration(
-                              color: VeloxColors.accent.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(7),
-                              border: Border.all(
-                                color: VeloxColors.accent.withValues(alpha: 0.35),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
                               ),
-                            ),
-                            child: Text(
-                              g,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: VeloxColors.indigoGlow,
+                              decoration: BoxDecoration(
+                                color: VeloxColors.accent.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(7),
+                                border: Border.all(
+                                  color: VeloxColors.accent.withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: Text(
+                                g,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: VeloxColors.indigoGlow,
+                                ),
                               ),
                             ),
                           ),
@@ -999,7 +1005,7 @@ class _DetailScreenV161State extends ConsumerState<DetailScreenV161> {
                           if (item.isPlayable) {
                             _playSelected(startFromBeginning: restart, engine: eng);
                           } else {
-                            final chosen = eng ?? ref.read(appSettingsProviderV161).defaultEngine;
+                            final chosen = eng ?? ref.read(appSettingsProviderV170).defaultEngine;
                             context.push(
                               '/player',
                               extra: PlayerArgs.online(
@@ -1026,7 +1032,7 @@ class _DetailScreenV161State extends ConsumerState<DetailScreenV161> {
                                 label: btnLabel,
                                 onTap: () => launchTarget(),
                                 onLongPress: () {
-                                  final cfg = ref.read(appSettingsProviderV161);
+                                  final cfg = ref.read(appSettingsProviderV170);
                                   if (!cfg.holdPlayAltEngine) return;
                                   final alt = cfg.defaultEngine == PlayerEngine.mpv
                                       ? PlayerEngine.exo

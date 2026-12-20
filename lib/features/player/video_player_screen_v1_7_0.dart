@@ -12,17 +12,19 @@ import 'package:path_provider/path_provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../app/theme_v1_6_6.dart';
-import '../../core/api/media_server_api_v1_6_2.dart';
+import '../../core/api/media_server_api_v1_7_0.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/download_task_v4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
-import '../../core/services/app_settings_v1_6_1.dart';
+import '../../core/services/app_settings_v1_7_0.dart';
 import '../../core/services/player_prefs_v1_4_8.dart';
 import '../../shared/widgets/velox_loader_v1_6_0.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../downloads/download_controller_v4.dart';
 import 'player_args.dart';
+import 'shader_manager_v1_7_0.dart';
+import 'yamby_subtitle_overlay_v1_7_0.dart';
 import 'yamby_track_drawer_v1_6_6.dart';
 
 enum SubtitleSizePreset {
@@ -70,17 +72,17 @@ enum AspectFitMode {
   }
 }
 
-class VideoPlayerScreenV166 extends ConsumerStatefulWidget {
-  const VideoPlayerScreenV166({super.key, required this.args});
+class VideoPlayerScreenV170 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV170({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreenV166> createState() =>
-      _VideoPlayerScreenV166State();
+  ConsumerState<VideoPlayerScreenV170> createState() =>
+      _VideoPlayerScreenV170State();
 }
 
-class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
+class _VideoPlayerScreenV170State extends ConsumerState<VideoPlayerScreenV170>
     with SingleTickerProviderStateMixin {
   static const _speedSteps = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
@@ -120,6 +122,9 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
   double _preHoldRate = 1.0;
   bool _stickyTracksApplied = false;
   double _subDelaySec = 0.0;
+  final ValueNotifier<String> _secondarySubText = ValueNotifier<String>('');
+  String _secondarySubId = 'no';
+  String _nerdStatsLine = '';
   bool _initialSeekDone = false;
   Duration? _pendingSeek;
 
@@ -157,7 +162,7 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
     _currentArgs = widget.args;
     _player = Player(
       configuration: PlayerConfiguration(
-        bufferSize: ref.read(appSettingsProviderV161).cacheSizeMb * 1024 * 1024,
+        bufferSize: ref.read(appSettingsProviderV170).cacheSizeMb * 1024 * 1024,
       ),
     );
     _videoController = VideoController(_player);
@@ -198,7 +203,7 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
   Future<void> _enterFullscreen() async {
     await WakelockPlus.enable();
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    final orient = ref.read(appSettingsProviderV161).orientationMode;
+    final orient = ref.read(appSettingsProviderV170).orientationMode;
     if (orient == 'sensor') {
       await SystemChrome.setPreferredOrientations(const [
         DeviceOrientation.portraitUp,
@@ -293,8 +298,34 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
   Future<void> _configureMpvProperties() async {
     final platform = _player.platform;
     if (platform is NativePlayer) {
-      final cfg = ref.read(appSettingsProviderV161);
+      final cfg = ref.read(appSettingsProviderV170);
+      if (cfg.mpvTurboStartup) {
+        await platform.setProperty('profile', 'fast');
+        await platform.setProperty('demuxer-lavf-probescore', '15');
+        await platform.setProperty('demuxer-mkv-probe-start-time', 'no');
+        await platform.setProperty('demuxer-mkv-probe-video-duration', 'no');
+        final maxBytes = cfg.cacheSizeMb * 1048576;
+        await platform.setProperty('cache', 'yes');
+        await platform.setProperty('cache-pause', 'yes');
+        await platform.setProperty('demuxer-max-bytes', '$maxBytes');
+        await platform.setProperty('demuxer-max-back-bytes', '${maxBytes ~/ 4}');
+      }
+      if (cfg.mpvGpuNext) {
+        await platform.setProperty('vo', 'gpu-next');
+      }
+      if (cfg.mpvInterpolation) {
+        await platform.setProperty('video-sync', 'display-resample');
+        await platform.setProperty('interpolation', 'yes');
+      }
+      if (cfg.mpvFastDecode) {
+        await platform.setProperty('vd-lavc-fast', 'yes');
+        await platform.setProperty('vd-lavc-skiploopfilter', 'nonkey');
+      }
       await platform.setProperty('hwdec', cfg.mpvHwdec);
+      await platform.setProperty(
+        'hwdec-codecs',
+        'h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1',
+      );
       if (cfg.mpvForceStereo) {
         await platform.setProperty('audio-channels', 'stereo');
       }
@@ -306,13 +337,36 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
         await platform.setProperty('volume', '${100 + cfg.volumeBoost}');
       }
       await platform.setProperty('sub-ass', 'yes');
-      await platform.setProperty('sub-border-size', cfg.mpvSubBorderSize.toStringAsFixed(1));
-      await platform.setProperty('sub-shadow-offset', cfg.mpvSubShadowOffset.toStringAsFixed(1));
+      await platform.setProperty('sub-scale-with-window', 'no');
+      await platform.setProperty('sub-scale-by-window', 'yes');
+      await platform.setProperty(
+        'stretch-image-subs-to-screen',
+        cfg.mpvStretchImageSubs ? 'yes' : 'no',
+      );
+      await platform.setProperty(
+        'sub-ass-force-margins',
+        cfg.mpvAssForceMargins ? 'yes' : 'no',
+      );
+      await platform.setProperty(
+        'sub-border-size',
+        cfg.mpvSubBorderSize.toStringAsFixed(1),
+      );
+      await platform.setProperty(
+        'sub-shadow-offset',
+        cfg.mpvSubShadowOffset.toStringAsFixed(1),
+      );
+      await platform.setProperty('sub-shadow-color', '#000000');
       await _applyMpvSubtitleProps();
+      await VeloxShaderManagerV170.applyPreset(platform, cfg.shaderPreset);
+      try {
+        await platform.observeProperty('secondary-sub-text', (val) async {
+          if (mounted) _secondarySubText.value = val;
+        });
+      } catch (_) {}
       await platform.setProperty('tls-verify', 'no');
       await platform.setProperty('ytdl', 'no');
       await platform.setProperty('network-timeout', '30');
-      await platform.setProperty('user-agent', 'Velox/1.4');
+      await platform.setProperty('user-agent', 'Velox/1.7');
     }
   }
 
@@ -321,7 +375,7 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
     if (platform is! NativePlayer) return;
     final prefs = ref.read(playerPrefsProviderV148);
     try {
-      final cfg = ref.read(appSettingsProviderV161);
+      final cfg = ref.read(appSettingsProviderV170);
       final dynamicScale = (cfg.subFontSize / 30.0).clamp(0.85, 2.4);
       await platform.setProperty('sub-ass-override', 'scale');
       await platform.setProperty('sub-bold', 'yes');
@@ -789,7 +843,7 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
   }
 
   void _onHorizontalDragStart(DragStartDetails _) {
-    if (_locked || _inPipMode || _duration.inMilliseconds <= 0 || !ref.read(appSettingsProviderV161).swipeSeek) return;
+    if (_locked || _inPipMode || _duration.inMilliseconds <= 0 || !ref.read(appSettingsProviderV170).swipeSeek) return;
     _seekHudTimer?.cancel();
     _isHorizontalDragging = true;
     _seekDragStartPos = _position;
@@ -896,12 +950,26 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
           setState(() => _cacheSpeedLabel = label);
         }
       }
+      if (ref.read(appSettingsProviderV170).showNerdStats) {
+        final fps = await platform.getProperty('estimated-vf-fps');
+        final hw = await platform.getProperty('hwdec-current');
+        final vo = await platform.getProperty('current-vo');
+        final cacheSecs = await platform.getProperty('demuxer-cache-duration');
+        final shader = ref.read(appSettingsProviderV170).shaderPreset.name.toUpperCase();
+        final fpsNum = double.tryParse(fps)?.toStringAsFixed(1) ?? fps;
+        final secNum = double.tryParse(cacheSecs)?.toStringAsFixed(0) ?? '0';
+        final stats =
+            'FPS: $fpsNum | HW: ${hw.isEmpty ? 'SW' : hw} | VO: $vo | Buf: ${secNum}s | Shader: $shader';
+        if (mounted && stats != _nerdStatsLine) {
+          setState(() => _nerdStatsLine = stats);
+        }
+      }
     } catch (_) {}
   }
 
   Future<void> _takeScreenshot(AppStrings s) async {
     HapticFeedback.mediumImpact();
-    if (ref.read(appSettingsProviderV161).pauseOnScreenshot && _playing) {
+    if (ref.read(appSettingsProviderV170).pauseOnScreenshot && _playing) {
       await _player.pause();
     }
     try {
@@ -910,9 +978,14 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
         _flashGesture(s.isThai ? 'ไม่สามารถบันทึกภาพได้' : 'Screenshot failed');
         return;
       }
-      final baseDir = (await getExternalStorageDirectory()) ??
-          await getApplicationDocumentsDirectory();
-      final shotDir = Directory('${baseDir.path}/screenshots');
+      Directory shotDir = Directory('/storage/emulated/0/Pictures/Velox');
+      try {
+        if (!shotDir.existsSync()) shotDir.createSync(recursive: true);
+      } catch (_) {
+        final baseDir = (await getExternalStorageDirectory()) ??
+            await getApplicationDocumentsDirectory();
+        shotDir = Directory('${baseDir.path}/screenshots');
+      }
       if (!shotDir.existsSync()) shotDir.createSync(recursive: true);
       final ts = DateTime.now().millisecondsSinceEpoch;
       final file = File('${shotDir.path}/velox_$ts.png');
@@ -924,7 +997,7 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
   }
 
   void _onLongPressStart(LongPressStartDetails _) {
-    final cfg = ref.read(appSettingsProviderV161);
+    final cfg = ref.read(appSettingsProviderV170);
     if (_locked || _inPipMode || !_playing || !cfg.longPress2x) return;
     HapticFeedback.lightImpact();
     _preHoldRate = _playbackRate;
@@ -956,7 +1029,7 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
     _hudHideTimer?.cancel();
     final bridge = ref.read(platformBridgeProvider);
     final delta = -details.delta.dy / 220.0;
-    final cfg = ref.read(appSettingsProviderV161);
+    final cfg = ref.read(appSettingsProviderV170);
     if (_draggingLeft) {
       if (!cfg.swipeBrightness) return;
       _brightness = (_brightness + delta).clamp(0.01, 1.0);
@@ -1015,12 +1088,12 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
     }
     if (key == LogicalKeyboardKey.arrowLeft ||
         key == LogicalKeyboardKey.mediaRewind) {
-      _seekRelative(-ref.read(appSettingsProviderV161).rewindSeconds);
+      _seekRelative(-ref.read(appSettingsProviderV170).rewindSeconds);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowRight ||
         key == LogicalKeyboardKey.mediaFastForward) {
-      _seekRelative(ref.read(appSettingsProviderV161).forwardSeconds);
+      _seekRelative(ref.read(appSettingsProviderV170).forwardSeconds);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowUp ||
@@ -1107,20 +1180,20 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
                     ),
                     const Spacer(),
                     Text(
-                      '${cRef.watch(appSettingsProviderV161).subFontSize.round()}',
+                      '${cRef.watch(appSettingsProviderV170).subFontSize.round()}',
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ],
                 ),
                 Slider(
-                  value: cRef.watch(appSettingsProviderV161).subFontSize,
+                  value: cRef.watch(appSettingsProviderV170).subFontSize,
                   min: 24,
                   max: 72,
                   divisions: 24,
                   activeColor: VeloxColors.accent,
                   onChanged: (v) {
                     cRef
-                        .read(appSettingsProviderV161.notifier)
+                        .read(appSettingsProviderV170.notifier)
                         .update((c) => c.copyWith(subFontSize: v));
                     unawaited(_applyMpvSubtitleProps());
                   },
@@ -1313,6 +1386,7 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
       unawaited(_stopOnlineSession());
     }
     _keyboardFocus.dispose();
+    _secondarySubText.dispose();
     _player.dispose();
     unawaited(_exitFullscreen());
     super.dispose();
@@ -1569,7 +1643,7 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
           setState(() => _subSize = next);
           unawaited(
             ref
-                .read(appSettingsProviderV161.notifier)
+                .read(appSettingsProviderV170.notifier)
                 .update((c) => c.copyWith(subFontSize: next.fontSize)),
           );
           unawaited(_applyMpvSubtitleProps());
@@ -1582,6 +1656,67 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
           _openQualitySheet(s);
         } else if (action == 'chapters') {
           _openChaptersSheet(s);
+        } else if (action == 'shader') {
+          final cur = ref.read(appSettingsProviderV170).shaderPreset;
+          final next = VeloxShaderPreset
+              .values[(cur.index + 1) % VeloxShaderPreset.values.length];
+          unawaited(
+            ref
+                .read(appSettingsProviderV170.notifier)
+                .update((c) => c.copyWith(shaderPreset: next)),
+          );
+          final plat = _player.platform;
+          if (plat is NativePlayer) {
+            unawaited(VeloxShaderManagerV170.applyPreset(plat, next));
+          }
+          _flashGesture('Upscaler: ${next.label(isThai: s.isThai)}');
+        } else if (action == 'dual_sub') {
+          final tracks = _player.state.tracks.subtitle
+              .where((t) => t.id != 'auto' && t.id != 'no')
+              .toList();
+          final options = <YambyTrackOption<String>>[
+            YambyTrackOption<String>(
+              value: 'no',
+              primaryLabel: s.isThai ? 'ปิดซับรอง (ซับ 2 ภาษา)' : 'Off (Dual Sub)',
+              selected: _secondarySubId == 'no',
+            ),
+            for (final t in tracks)
+              () {
+                final labels = formatYambyTrackLabels(
+                  language: t.language,
+                  title: t.title,
+                  codec: t.codec,
+                  isThai: s.isThai,
+                  fallbackLabel: 'Subtitle #${t.id}',
+                );
+                return YambyTrackOption<String>(
+                  value: t.id,
+                  primaryLabel: labels.primary,
+                  secondaryLabel: labels.secondary,
+                  selected: _secondarySubId == t.id,
+                );
+              }(),
+          ];
+          showYambyTrackDrawer<String>(
+            context: context,
+            options: options,
+            onSelected: (sid) {
+              setState(() => _secondarySubId = sid);
+              if (sid == 'no') _secondarySubText.value = '';
+              final plat = _player.platform;
+              if (plat is NativePlayer) {
+                unawaited(plat.setProperty('secondary-sid', sid));
+              }
+              _showOsd();
+            },
+          );
+        } else if (action == 'nerd_stats') {
+          final cur = ref.read(appSettingsProviderV170).showNerdStats;
+          unawaited(
+            ref
+                .read(appSettingsProviderV170.notifier)
+                .update((c) => c.copyWith(showNerdStats: !cur)),
+          );
         }
       },
       itemBuilder: (_) => [
@@ -1660,6 +1795,38 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
           ),
         ),
         PopupMenuItem(
+          value: 'shader',
+          child: Row(
+            children: [
+              const Icon(Icons.auto_awesome_rounded, size: 18),
+              const SizedBox(width: 10),
+              Text(
+                '${s.isThai ? 'AI อัปสเกลภาพ' : 'AI Upscaler'}: ${ref.read(appSettingsProviderV170).shaderPreset.name.toUpperCase()}',
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'dual_sub',
+          child: Row(
+            children: [
+              const Icon(Icons.closed_caption_rounded, size: 18),
+              const SizedBox(width: 10),
+              Text(s.isThai ? 'ซับ 2 ภาษา (ซับรอง)' : 'Dual Subtitle (Top)'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'nerd_stats',
+          child: Row(
+            children: [
+              const Icon(Icons.speed_rounded, size: 18),
+              const SizedBox(width: 10),
+              Text(s.isThai ? 'ข้อมูลสตรีม (FPS/HW)' : 'Playback Stats'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
           value: 'sub_delay',
           child: Row(
             children: [
@@ -1698,38 +1865,8 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
         : null;
 
     final playerPrefs = ref.watch(playerPrefsProviderV148);
-    final subtitleConfig = SubtitleViewConfiguration(
-      style: TextStyle(
-        height: 1.35,
-        fontSize: _inPipMode ? 18.0 : ref.watch(appSettingsProviderV161.select((c) => c.subFontSize)),
-        letterSpacing: 0.15,
-        color: Color(ref.watch(appSettingsProviderV161.select((c) => c.subColorHex))),
-        fontWeight: FontWeight.w700,
-        backgroundColor: playerPrefs.subBackground
-            ? const Color(0xA6000000)
-            : Colors.transparent,
-        shadows: const [
-          // 8-direction crisp Yamby-style dark outline around every glyph
-          Shadow(offset: Offset(-1.5, 0), blurRadius: 0.9, color: Color(0xFF000000)),
-          Shadow(offset: Offset(1.5, 0), blurRadius: 0.9, color: Color(0xFF000000)),
-          Shadow(offset: Offset(0, -1.5), blurRadius: 0.9, color: Color(0xFF000000)),
-          Shadow(offset: Offset(0, 1.5), blurRadius: 0.9, color: Color(0xFF000000)),
-          Shadow(offset: Offset(-1.1, -1.1), blurRadius: 0.9, color: Color(0xFF000000)),
-          Shadow(offset: Offset(1.1, -1.1), blurRadius: 0.9, color: Color(0xFF000000)),
-          Shadow(offset: Offset(-1.1, 1.1), blurRadius: 0.9, color: Color(0xFF000000)),
-          Shadow(offset: Offset(1.1, 1.1), blurRadius: 0.9, color: Color(0xFF000000)),
-          // Soft drop shadow for extra readability over bright scenes
-          Shadow(offset: Offset(0, 2.2), blurRadius: 4.0, color: Color(0xCC000000)),
-        ],
-      ),
-      textAlign: TextAlign.center,
-      padding: EdgeInsets.fromLTRB(
-        28,
-        0,
-        28,
-        _inPipMode ? 8 : playerPrefs.subBottomPadding + 10,
-      ),
-    );
+    final appCfg = ref.watch(appSettingsProviderV170);
+    const subtitleConfig = SubtitleViewConfiguration(visible: false);
 
     return Focus(
       focusNode: _keyboardFocus,
@@ -1750,6 +1887,51 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
               ),
             ),
 
+            // Yamby-grade True Vector-Stroke Subtitle + Dual Subtitle Overlay
+            Positioned.fill(
+              child: YambySubtitleOverlayV170(
+                player: _player,
+                fontSize: appCfg.subFontSize,
+                color: Color(appCfg.subColorHex),
+                borderSize: appCfg.mpvSubBorderSize,
+                shadowOffset: appCfg.mpvSubShadowOffset,
+                bottomPadding: playerPrefs.subBottomPadding,
+                showBackground: playerPrefs.subBackground,
+                secondaryText: _secondarySubText,
+                inPipMode: _inPipMode,
+              ),
+            ),
+
+            // Optional Playback Nerd Stats Overlay
+            if (appCfg.showNerdStats && _nerdStatsLine.isNotEmpty && !_inPipMode)
+              Positioned(
+                top: 12,
+                left: 16,
+                child: IgnorePointer(
+                  child: SafeArea(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xB8000000),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.white24, width: 0.6),
+                      ),
+                      child: Text(
+                        _nerdStatsLine,
+                        style: const TextStyle(
+                          color: Color(0xFF93C5FD),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
             // Full-screen gesture layer (ALWAYS active for tap-to-toggle, double-tap seek, left brightness, right volume)
             if (!_inPipMode)
               Positioned.fill(
@@ -1760,9 +1942,9 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
                     if (_locked) return;
                     final width = MediaQuery.sizeOf(context).width;
                     if (details.localPosition.dx < width / 2) {
-                      _seekRelative(-ref.read(appSettingsProviderV161).rewindSeconds);
+                      _seekRelative(-ref.read(appSettingsProviderV170).rewindSeconds);
                     } else {
-                      _seekRelative(ref.read(appSettingsProviderV161).forwardSeconds);
+                      _seekRelative(ref.read(appSettingsProviderV170).forwardSeconds);
                     }
                   },
                   onVerticalDragStart: _onVerticalDragStart,
@@ -1929,13 +2111,13 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
                                             Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                if (_batteryLevel != null && ref.watch(appSettingsProviderV161.select((c) => c.showPlayerBattery))) ...[
+                                                if (_batteryLevel != null && ref.watch(appSettingsProviderV170.select((c) => c.showPlayerBattery))) ...[
                                                   _YambyBatteryBadgeV146(
                                                     level: _batteryLevel!,
                                                   ),
                                                   const SizedBox(width: 6),
                                                 ],
-                                                if (ref.watch(appSettingsProviderV161.select((c) => c.showPlayerClock)))
+                                                if (ref.watch(appSettingsProviderV170.select((c) => c.showPlayerClock)))
                                                   Text(
                                                     _clockText,
                                                   style: TextStyle(
@@ -2012,16 +2194,25 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
                                               size: 34,
                                             ),
                                           ),
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              vertical: 6,
-                                            ),
-                                            child: Text(
-                                              '${_playbackRate}x',
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w700,
+                                          GestureDetector(
+                                            onTap: () {
+                                              if (_playbackRate != 1.0) {
+                                                setState(() => _playbackRate = 1.0);
+                                                _player.setRate(1.0);
+                                                _flashGesture('1.0x');
+                                              }
+                                            },
+                                            child: Padding(
+                                              padding: const EdgeInsets.symmetric(
+                                                vertical: 6,
+                                              ),
+                                              child: Text(
+                                                '${_playbackRate}x',
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -2182,7 +2373,7 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         GestureDetector(
-                          onTap: () => _seekRelative(-ref.read(appSettingsProviderV161).rewindSeconds),
+                          onTap: () => _seekRelative(-ref.read(appSettingsProviderV170).rewindSeconds),
                           child: const _PlayerCircleBtn(
                             icon: Icons.fast_rewind_rounded,
                             size: 48,
@@ -2228,7 +2419,7 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
                         ),
                         const SizedBox(width: 24),
                         GestureDetector(
-                          onTap: () => _seekRelative(ref.read(appSettingsProviderV161).forwardSeconds),
+                          onTap: () => _seekRelative(ref.read(appSettingsProviderV170).forwardSeconds),
                           child: const _PlayerCircleBtn(
                             icon: Icons.fast_forward_rounded,
                             size: 48,
@@ -2239,7 +2430,7 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
                     ),
                         if ((_loading || _buffering) &&
                             _cacheSpeedLabel != null &&
-                            ref.watch(appSettingsProviderV161.select((c) => c.showBufferSpeed))) ...[
+                            ref.watch(appSettingsProviderV170.select((c) => c.showBufferSpeed))) ...[
                           const SizedBox(height: 10),
                           Text(
                             _cacheSpeedLabel!,
@@ -2290,7 +2481,7 @@ class _VideoPlayerScreenV166State extends ConsumerState<VideoPlayerScreenV166>
                           ),
                           const SizedBox(width: 5),
                           Text(
-                            '${ref.watch(appSettingsProviderV161.select((c) => c.holdSpeedRate)).toStringAsFixed(1)}x',
+                            '${ref.watch(appSettingsProviderV170.select((c) => c.holdSpeedRate)).toStringAsFixed(1)}x',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 13,

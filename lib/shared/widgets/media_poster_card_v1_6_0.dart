@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import '../../core/services/app_settings_v1_6_1.dart';
+import '../../core/services/app_settings_v1_7_0.dart';
 
 import '../../app/theme_v1_6_6.dart';
 import '../../core/models/media_item_v1_4_6.dart';
@@ -49,7 +49,7 @@ class MediaPosterCardV160 extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final showRatingPref = ref.watch(appSettingsProviderV161.select((s) => s.showRatingOnPoster));
+    final showRatingPref = ref.watch(appSettingsProviderV170.select((s) => s.showRatingOnPoster));
     final showRank = rank != null;
     final isTop3 = showRank && rank! <= 3;
     final showEpCount =

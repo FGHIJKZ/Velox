@@ -1,6 +1,6 @@
 {
-  "versionCode": 10606,
-  "versionName": "1.6.6",
-  "apkUrl": "https://raw.githubusercontent.com/FGHIJKZ/Velox/main/releases/velox_v1.6.6.apk",
-  "notes": "ปรับปรุง:\n• คืนค่าฟอนต์ทั้งแอปและซับไตเติล (MPV & ExoPlayer) เป็นฟอนต์ระบบมีหัวสไตล์ Yamby 100% (ถอดฟอนต์ไร้หัวออก)\n• ปรับเมนูเลือกซับไตเติลและเสียงฝั่งขวาเป็นกล่อง Auto-Height Popup ลอยเหนือปุ่มสไตล์ Yamby — หดขนาดกะทัดรัดพอดีจำนวนรายการและยังคงเห็น OSD ด้านหลังชัดเจน"
+  "versionCode": 10700,
+  "versionName": "1.7.0",
+  "apkUrl": "https://raw.githubusercontent.com/FGHIJKZ/Velox/main/releases/velox_v1.7.0.apk",
+  "notes": "เพิ่มใหม่ (Velox Yamby-Pro Engine):\n• ยกเครื่องเอนจินซับไตเติลใหม่หมดแบบ Dual-Layer Vector Stroke สไตล์ Yamby — ตัวอักษรไทยมีหัวคมกริบ ขอบดำเวกเตอร์จริงไม่ฟุ้ง สเกลใหญ่เต็มตา ปรับขนาด/ขอบ/ระยะล่างเห็นผลทันที\n• เพิ่มซับไตเติล 2 ภาษาพร้อมกัน (Dual Subtitles — ซับไทยด้านล่าง + ซับรองด้านบน)\n• เพิ่ม Real-Time AI Video Upscaler (AMD FSR สำหรับหนัง/ซีรีส์ & Anime4K CNN สำหรับอนิเมะ) เปิดสลับสดได้ในเครื่องเล่น\n• เพิ่ม Turbo MPV Startup (เปิดไฟล์ MKV ไวขึ้น + บัฟเฟอร์ย้อนหลัง 25% ใน RAM กรอย้อน 0ms) + โหมด GPU-Next HDR/DV, 120Hz Interpolation และแถบข้อมูลสตรีม (FPS/HWDec/Buffer)\n• เพิ่มหน้าจัดการเซิร์ฟเวอร์ & Multi-Line URL (ดูคนกำลังดูสด, สั่งสแกนคลังสื่อ, สลับ URL LAN/WAN ได้ในแตะเดียว)\n• แตะป้ายแนวหนัง (Genre) ในหน้า Detail เพื่อเปิดดูหนังแนวนั้นทั้งหมดทันที + บันทึกภาพแคปหน้าจอลงอัลบั้ม Pictures/Velox โดยตรง"
 }

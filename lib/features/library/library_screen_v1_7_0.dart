@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v1_6_6.dart';
-import '../../core/api/media_server_api_v1_6_2.dart';
+import '../../core/api/media_server_api_v1_7_0.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
@@ -18,7 +18,7 @@ enum _LibSubTab { all, resume, recent, genres, favorites }
 
 enum _LibViewStyle { poster, backdrop }
 
-final libraryViewsProviderV161 = FutureProvider<List<MediaItem>>((ref) async {
+final libraryViewsProviderV170 = FutureProvider<List<MediaItem>>((ref) async {
   final api = await ref.watch(activeApiProvider.future);
   if (api == null) return const [];
   final views = await api.getViews();
@@ -28,16 +28,17 @@ final libraryViewsProviderV161 = FutureProvider<List<MediaItem>>((ref) async {
   }).toList();
 });
 
-class LibraryScreenV161 extends ConsumerStatefulWidget {
-  const LibraryScreenV161({super.key, this.initialViewId});
+class LibraryScreenV170 extends ConsumerStatefulWidget {
+  const LibraryScreenV170({super.key, this.initialViewId, this.initialGenre});
 
   final String? initialViewId;
+  final String? initialGenre;
 
   @override
-  ConsumerState<LibraryScreenV161> createState() => _LibraryScreenV161State();
+  ConsumerState<LibraryScreenV170> createState() => _LibraryScreenV170State();
 }
 
-class _LibraryScreenV161State extends ConsumerState<LibraryScreenV161> {
+class _LibraryScreenV170State extends ConsumerState<LibraryScreenV170> {
   String? _selectedViewId;
   _LibSubTab _subTab = _LibSubTab.all;
   _LibViewStyle _viewStyle = _LibViewStyle.poster;
@@ -58,16 +59,25 @@ class _LibraryScreenV161State extends ConsumerState<LibraryScreenV161> {
   void initState() {
     super.initState();
     _selectedViewId = widget.initialViewId;
+    if (widget.initialGenre != null && widget.initialGenre!.trim().isNotEmpty) {
+      _selectedGenreName = widget.initialGenre!.trim();
+    }
   }
 
   @override
-  void didUpdateWidget(covariant LibraryScreenV161 oldWidget) {
+  void didUpdateWidget(covariant LibraryScreenV170 oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.initialViewId != null &&
         widget.initialViewId != oldWidget.initialViewId) {
       _selectedViewId = widget.initialViewId;
       _selectedGenreId = null;
       _selectedGenreName = null;
+    }
+    if (widget.initialGenre != null &&
+        widget.initialGenre != oldWidget.initialGenre &&
+        widget.initialGenre!.trim().isNotEmpty) {
+      _selectedGenreId = null;
+      _selectedGenreName = widget.initialGenre!.trim();
     }
   }
 
@@ -539,7 +549,7 @@ class _LibraryScreenV161State extends ConsumerState<LibraryScreenV161> {
   Widget build(BuildContext context) {
     final s = ref.watch(appStringsProviderV144);
     final apiAsync = ref.watch(activeApiProvider);
-    final viewsAsync = ref.watch(libraryViewsProviderV161);
+    final viewsAsync = ref.watch(libraryViewsProviderV170);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
