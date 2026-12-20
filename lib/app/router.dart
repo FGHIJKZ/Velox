@@ -1,7 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../features/detail/detail_screen_v1_4_8.dart';
+import '../features/detail/detail_screen_v1_4_9.dart';
 import '../features/downloads/downloads_screen_v5.dart';
 import '../features/favorites/favorites_screen_v1_4_1.dart';
 import '../features/home/home_screen_v1_4_8.dart';
@@ -9,117 +9,189 @@ import '../features/library/library_screen_v1_4_8.dart';
 import '../features/library/search_screen_v1_4_1.dart';
 import '../features/person/person_screen_v1_4_4.dart';
 import '../features/player/player_args.dart';
-import '../features/player/video_player_screen_v1_4_8.dart';
+import '../features/player/video_player_screen_v1_4_9.dart';
 import '../features/requests/requests_screen_v6.dart';
-import '../features/servers/servers_screen_v1_4_8.dart';
-import '../shared/widgets/adaptive_shell_v1_4_8.dart';
+import '../features/servers/servers_screen_v1_4_9.dart';
+import '../shared/widgets/adaptive_shell_v1_4_9.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
-/// Interactive Horizontal Parallax Slide with finger-tracking left-edge swipe-back.
-Page<void> _parallaxSlidePage({
-  required LocalKey key,
-  required Widget child,
-}) {
-  return CustomTransitionPage<void>(
-    key: key,
-    child: _EdgeSwipeBackWrapper(child: child),
-    transitionDuration: const Duration(milliseconds: 280),
-    reverseTransitionDuration: const Duration(milliseconds: 240),
-    transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final inCurve = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      );
-      final outCurve = CurvedAnimation(
-        parent: secondaryAnimation,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      );
-      return SlideTransition(
+/// Yamby/iOS-grade True Dual-Layer Interactive Parallax Slide Page:
+/// - Drives the actual route AnimationController during left-edge drag so BOTH
+///   the incoming and underlying pages slide smoothly together at 120FPS.
+/// - Wraps each layer in RepaintBoundary for zero-jank GPU texture compositing.
+/// - Uses Cubic(0.22, 1.0, 0.36, 1.0) deceleration curve + subtle left-edge drop shadow.
+class _InteractiveParallaxPage<T> extends Page<T> {
+  const _InteractiveParallaxPage({
+    required super.key,
+    required this.child,
+  });
+
+  final Widget child;
+
+  @override
+  Route<T> createRoute(BuildContext context) {
+    return _InteractiveParallaxRoute<T>(page: this);
+  }
+}
+
+class _InteractiveParallaxRoute<T> extends PageRoute<T> {
+  _InteractiveParallaxRoute({required _InteractiveParallaxPage<T> page})
+      : super(settings: page);
+
+  _InteractiveParallaxPage<T> get _page =>
+      settings as _InteractiveParallaxPage<T>;
+
+  bool _userDragging = false;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  bool get opaque => true;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 340);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 280);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    return RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _page.child,
+          // Left-edge 28px interactive drag handle driving the real route controller
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: 28,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onHorizontalDragStart: (_) {
+                if (navigator == null || !navigator!.canPop()) return;
+                _userDragging = true;
+              },
+              onHorizontalDragUpdate: (details) {
+                if (controller == null || !(navigator?.canPop() ?? false)) return;
+                final width = MediaQuery.sizeOf(context).width.clamp(300.0, 2000.0);
+                controller!.value =
+                    (controller!.value - details.delta.dx / width).clamp(0.0, 1.0);
+              },
+              onHorizontalDragEnd: (details) {
+                if (controller == null) return;
+                _userDragging = false;
+                final vel = details.primaryVelocity ?? 0;
+                final shouldPop = controller!.value < 0.72 || vel > 420;
+                if (shouldPop && (navigator?.canPop() ?? false)) {
+                  controller!.animateBack(
+                    0.0,
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                  ).whenComplete(() {
+                    if (isCurrent && (navigator?.canPop() ?? false)) {
+                      navigator!.pop();
+                    }
+                  });
+                } else {
+                  controller!.animateTo(
+                    1.0,
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                  );
+                }
+              },
+              onHorizontalDragCancel: () {
+                _userDragging = false;
+                controller?.animateTo(
+                  1.0,
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final inAnim = _userDragging
+        ? animation
+        : CurvedAnimation(
+            parent: animation,
+            curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+            reverseCurve: Curves.easeInCubic,
+          );
+    final outAnim = CurvedAnimation(
+      parent: secondaryAnimation,
+      curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+      reverseCurve: Curves.easeInCubic,
+    );
+
+    return SlideTransition(
+      position: Tween<Offset>(
+        begin: const Offset(1.0, 0.0),
+        end: Offset.zero,
+      ).animate(inAnim),
+      child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(1.0, 0.0),
-          end: Offset.zero,
-        ).animate(inCurve),
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: Offset.zero,
-            end: const Offset(-0.26, 0.0),
-          ).animate(outCurve),
+          begin: Offset.zero,
+          end: const Offset(-0.26, 0.0),
+        ).animate(outAnim),
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            boxShadow: [
+              BoxShadow(
+                color: Color(0x88000000),
+                blurRadius: 24,
+                offset: Offset(-6, 0),
+              ),
+            ],
+          ),
           child: Stack(
             fit: StackFit.expand,
             children: [
               child,
               IgnorePointer(
                 child: FadeTransition(
-                  opacity: Tween<double>(begin: 0.0, end: 0.32).animate(outCurve),
+                  opacity: Tween<double>(begin: 0.0, end: 0.36).animate(outAnim),
                   child: const ColoredBox(color: Colors.black),
                 ),
               ),
             ],
           ),
         ),
-      );
-    },
-  );
-}
-
-class _EdgeSwipeBackWrapper extends StatefulWidget {
-  const _EdgeSwipeBackWrapper({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_EdgeSwipeBackWrapper> createState() => _EdgeSwipeBackWrapperState();
-}
-
-class _EdgeSwipeBackWrapperState extends State<_EdgeSwipeBackWrapper> {
-  double _dragDx = 0.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        AnimatedContainer(
-          duration: _dragDx == 0
-              ? const Duration(milliseconds: 200)
-              : Duration.zero,
-          curve: Curves.easeOutCubic,
-          transform: Matrix4.translationValues(_dragDx, 0, 0),
-          child: widget.child,
-        ),
-        Positioned(
-          left: 0,
-          top: 0,
-          bottom: 0,
-          width: 26,
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onHorizontalDragUpdate: (d) {
-              if (!Navigator.of(context).canPop()) return;
-              final next = (_dragDx + d.delta.dx).clamp(0.0, 600.0);
-              setState(() => _dragDx = next);
-            },
-            onHorizontalDragEnd: (d) {
-              final width = MediaQuery.sizeOf(context).width;
-              final vel = d.primaryVelocity ?? 0;
-              if (_dragDx > width * 0.25 || vel > 450) {
-                setState(() => _dragDx = 0);
-                if (Navigator.of(context).canPop()) {
-                  Navigator.of(context).pop();
-                }
-              } else {
-                setState(() => _dragDx = 0);
-              }
-            },
-            onHorizontalDragCancel: () => setState(() => _dragDx = 0),
-          ),
-        ),
-      ],
+      ),
     );
   }
+}
+
+Page<void> _parallaxSlidePage({
+  required LocalKey key,
+  required Widget child,
+}) {
+  return _InteractiveParallaxPage<void>(key: key, child: child);
 }
 
 GoRouter createAppRouter() {
@@ -129,7 +201,7 @@ GoRouter createAppRouter() {
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return AdaptiveShellV148(navigationShell: navigationShell);
+          return AdaptiveShellV149(navigationShell: navigationShell);
         },
         branches: [
           StatefulShellBranch(
@@ -170,7 +242,7 @@ GoRouter createAppRouter() {
             routes: [
               GoRoute(
                 path: '/servers',
-                builder: (_, _) => const ServersScreenV148(),
+                builder: (_, _) => const ServersScreenV149(),
               ),
             ],
           ),
@@ -201,7 +273,7 @@ GoRouter createAppRouter() {
           final alts = extra is List<String> ? extra : const <String>[];
           return _parallaxSlidePage(
             key: state.pageKey,
-            child: DetailScreenV148(itemId: id, alternateItemIds: alts),
+            child: DetailScreenV149(itemId: id, alternateItemIds: alts),
           );
         },
       ),
@@ -222,7 +294,7 @@ GoRouter createAppRouter() {
         path: '/player',
         builder: (context, state) {
           final args = state.extra as PlayerArgs;
-          return VideoPlayerScreenV148(args: args);
+          return VideoPlayerScreenV149(args: args);
         },
       ),
     ],

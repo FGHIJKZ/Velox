@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_8.dart';
+import '../../core/api/media_server_api_v1_4_9.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
@@ -13,6 +13,7 @@ import '../../core/services/player_prefs_v1_4_8.dart';
 import '../../core/services/overview_translator_v6.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
+import '../../shared/widgets/media_poster_card_v1_4_8.dart';
 import '../../shared/widgets/poster_image.dart';
 import '../downloads/download_controller_v4.dart';
 import '../favorites/favorites_screen_v1_4_1.dart';
@@ -41,8 +42,32 @@ class _VersionEntry {
   }
 }
 
-class DetailScreenV148 extends ConsumerStatefulWidget {
-  const DetailScreenV148({
+class _DetailCacheEntryV149 {
+  const _DetailCacheEntryV149({
+    required this.item,
+    required this.versions,
+    required this.seasons,
+    required this.episodes,
+    required this.similar,
+    this.selectedSeasonId,
+    this.parentSeriesLogoId,
+    this.parentSeriesLogoTag,
+  });
+
+  final MediaItem item;
+  final List<_VersionEntry> versions;
+  final List<MediaItem> seasons;
+  final List<MediaItem> episodes;
+  final List<MediaItem> similar;
+  final String? selectedSeasonId;
+  final String? parentSeriesLogoId;
+  final String? parentSeriesLogoTag;
+}
+
+final Map<String, _DetailCacheEntryV149> _detailRamCacheV149 = {};
+
+class DetailScreenV149 extends ConsumerStatefulWidget {
+  const DetailScreenV149({
     super.key,
     required this.itemId,
     this.alternateItemIds = const [],
@@ -52,10 +77,10 @@ class DetailScreenV148 extends ConsumerStatefulWidget {
   final List<String> alternateItemIds;
 
   @override
-  ConsumerState<DetailScreenV148> createState() => _DetailScreenV148State();
+  ConsumerState<DetailScreenV149> createState() => _DetailScreenV149State();
 }
 
-class _DetailScreenV148State extends ConsumerState<DetailScreenV148> {
+class _DetailScreenV149State extends ConsumerState<DetailScreenV149> {
   MediaItem? _item;
   List<_VersionEntry> _versions = const [];
   int _selectedVersionIdx = 0;
@@ -64,6 +89,7 @@ class _DetailScreenV148State extends ConsumerState<DetailScreenV148> {
 
   List<MediaItem> _seasons = const [];
   List<MediaItem> _episodes = const [];
+  List<MediaItem> _similar = const [];
   String? _selectedSeasonId;
   String? _parentSeriesLogoId;
   String? _parentSeriesLogoTag;
@@ -80,26 +106,49 @@ class _DetailScreenV148State extends ConsumerState<DetailScreenV148> {
   @override
   void initState() {
     super.initState();
-    _loadDetail();
+    final cached = _detailRamCacheV149[widget.itemId];
+    if (cached != null) {
+      _item = cached.item;
+      _versions = cached.versions;
+      _seasons = cached.seasons;
+      _episodes = cached.episodes;
+      _similar = cached.similar;
+      _selectedSeasonId = cached.selectedSeasonId;
+      _parentSeriesLogoId = cached.parentSeriesLogoId;
+      _parentSeriesLogoTag = cached.parentSeriesLogoTag;
+      _loading = false;
+      _syncDefaultTracks();
+    }
+    _loadDetail(silent: cached != null);
   }
 
-  Future<void> _loadDetail() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-      _translatedOverview = null;
-      _showOriginal = false;
-    });
+  Future<void> _loadDetail({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+        _translatedOverview = null;
+        _showOriginal = false;
+      });
+    }
     try {
       final api = await ref.read(activeApiProvider.future);
       if (api == null) throw Exception('No active server');
       final item = await api.getItemDetail(widget.itemId);
 
-      // Load duplicate versions in parallel if merged from lists
-      final extraIds = widget.alternateItemIds
-          .where((id) => id.isNotEmpty && id != item.id)
-          .take(6)
-          .toList();
+      // Auto-discover ALL duplicate/alternate versions on server via TMDB/IMDb + fetch Similar items in parallel
+      final parallelRes = await Future.wait<dynamic>([
+        api.findAlternateVersions(item),
+        api.getSimilarItems(item.id, limit: 14),
+      ]);
+      final discoveredIds = parallelRes[0] as List<String>;
+      final similarItems = parallelRes[1] as List<MediaItem>;
+
+      final mergedAltIds = <String>{
+        ...widget.alternateItemIds,
+        ...discoveredIds,
+      }.where((id) => id.isNotEmpty && id != item.id).take(8).toList();
+      final extraIds = mergedAltIds;
       final extraItems = extraIds.isEmpty
           ? const <MediaItem>[]
           : (await Future.wait(
@@ -165,6 +214,20 @@ class _DetailScreenV148State extends ConsumerState<DetailScreenV148> {
         }
       }
 
+      if (_detailRamCacheV149.length >= 40) {
+        _detailRamCacheV149.remove(_detailRamCacheV149.keys.first);
+      }
+      _detailRamCacheV149[widget.itemId] = _DetailCacheEntryV149(
+        item: item,
+        versions: versions,
+        seasons: seasons,
+        episodes: episodes,
+        similar: similarItems,
+        selectedSeasonId: seasonId,
+        parentSeriesLogoId: _parentSeriesLogoId,
+        parentSeriesLogoTag: _parentSeriesLogoTag,
+      );
+
       if (mounted) {
         setState(() {
           _item = item;
@@ -173,6 +236,7 @@ class _DetailScreenV148State extends ConsumerState<DetailScreenV148> {
           _syncDefaultTracks();
           _seasons = seasons;
           _episodes = episodes;
+          _similar = similarItems;
           _selectedSeasonId = seasonId;
           _loading = false;
         });
@@ -1106,6 +1170,9 @@ class _DetailScreenV148State extends ConsumerState<DetailScreenV148> {
                   // External Links (IMDb / TMDB / TheTVDB / Trakt)
                   _buildExternalLinksSection(item, s),
 
+                  // Similar / Recommended items carousel
+                  _buildSimilarSection(api, s),
+
                   // Media Info (Yamby horizontal stream spec cards)
                   _buildMediaInfoSection(item, source, s),
                 ],
@@ -1486,6 +1553,51 @@ class _DetailScreenV148State extends ConsumerState<DetailScreenV148> {
                 ),
               ),
           ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSimilarSection(MediaServerApi api, AppStrings s) {
+    if (_similar.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 24),
+        Text(
+          s.isThai ? 'แนะนำ' : 'Recommended',
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 210,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _similar.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, i) {
+              final sim = _similar[i];
+              final imgUrl = api.buildImageUrl(
+                sim.id,
+                type: 'Primary',
+                tag: sim.primaryImageTag,
+                maxWidth: 320,
+              );
+              return MediaPosterCardV148(
+                width: 112,
+                posterHeight: 162,
+                item: sim,
+                imageUrl: imgUrl,
+                headers: api.authHeaders,
+                onTap: () => context.push(
+                  '/item/${sim.id}',
+                  extra: sim.alternateItemIds,
+                ),
+              );
+            },
+          ),
         ),
       ],
     );

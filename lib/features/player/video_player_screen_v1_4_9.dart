@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/services.dart';
@@ -6,10 +8,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_8.dart';
+import '../../core/api/media_server_api_v1_4_9.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/download_task_v4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
@@ -64,17 +67,18 @@ enum AspectFitMode {
   }
 }
 
-class VideoPlayerScreenV148 extends ConsumerStatefulWidget {
-  const VideoPlayerScreenV148({super.key, required this.args});
+class VideoPlayerScreenV149 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV149({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreenV148> createState() =>
-      _VideoPlayerScreenV148State();
+  ConsumerState<VideoPlayerScreenV149> createState() =>
+      _VideoPlayerScreenV149State();
 }
 
-class _VideoPlayerScreenV148State extends ConsumerState<VideoPlayerScreenV148> {
+class _VideoPlayerScreenV149State extends ConsumerState<VideoPlayerScreenV149>
+    with SingleTickerProviderStateMixin {
   static const _speedSteps = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
   late final Player _player;
@@ -107,6 +111,9 @@ class _VideoPlayerScreenV148State extends ConsumerState<VideoPlayerScreenV148> {
   bool _buffering = false;
   double _playbackRate = 1.0;
   bool _holding2x = false;
+  late final AnimationController _playPauseCtrl;
+  String? _cacheSpeedLabel;
+  Timer? _speedPollTimer;
   double _preHoldRate = 1.0;
   bool _stickyTracksApplied = false;
   double _subDelaySec = 0.0;
@@ -156,6 +163,10 @@ class _VideoPlayerScreenV148State extends ConsumerState<VideoPlayerScreenV148> {
     _preloadBrightnessAndVolume();
     _bindPlayerStreams();
     _initPlayback();
+    _playPauseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
     _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       _refreshBattery();
       if (mounted) setState(() {});
@@ -224,11 +235,23 @@ class _VideoPlayerScreenV148State extends ConsumerState<VideoPlayerScreenV148> {
       }
     }));
     _subs.add(_player.stream.playing.listen((p) {
-      if (mounted) setState(() => _playing = p);
+      if (mounted) {
+        setState(() => _playing = p);
+        if (p) {
+          _playPauseCtrl.forward();
+        } else {
+          _playPauseCtrl.reverse();
+        }
+      }
       _reportOnlineProgress();
     }));
     _subs.add(_player.stream.buffering.listen((b) {
       if (mounted) setState(() => _buffering = b);
+      if (b) {
+        _startSpeedPolling();
+      } else {
+        _stopSpeedPolling();
+      }
     }));
     _subs.add(_player.stream.tracks.listen((tracks) {
       if (!_stickyTracksApplied &&
@@ -694,6 +717,8 @@ class _VideoPlayerScreenV148State extends ConsumerState<VideoPlayerScreenV148> {
     _gestureTimer?.cancel();
     _hudHideTimer?.cancel();
     _seekHudTimer?.cancel();
+    _speedPollTimer?.cancel();
+    _playPauseCtrl.dispose();
     if (mounted) setState(() => _gestureFeedback = text);
     _gestureTimer = Timer(const Duration(milliseconds: 900), () {
       if (mounted) setState(() => _gestureFeedback = null);
@@ -792,6 +817,62 @@ class _VideoPlayerScreenV148State extends ConsumerState<VideoPlayerScreenV148> {
           break;
         }
       }
+    }
+  }
+
+  void _startSpeedPolling() {
+    _speedPollTimer?.cancel();
+    _pollCacheSpeed();
+    _speedPollTimer = Timer.periodic(
+      const Duration(milliseconds: 550),
+      (_) => _pollCacheSpeed(),
+    );
+  }
+
+  void _stopSpeedPolling() {
+    _speedPollTimer?.cancel();
+    _speedPollTimer = null;
+    if (_cacheSpeedLabel != null && mounted) {
+      setState(() => _cacheSpeedLabel = null);
+    }
+  }
+
+  Future<void> _pollCacheSpeed() async {
+    final platform = _player.platform;
+    if (platform is! NativePlayer) return;
+    try {
+      final raw = await platform.getProperty('cache-speed');
+      final bytesPerSec = double.tryParse(raw) ?? 0;
+      if (!mounted) return;
+      if (bytesPerSec > 1024) {
+        final label = bytesPerSec >= 1024 * 1024
+            ? '${(bytesPerSec / (1024 * 1024)).toStringAsFixed(2)} MB/s'
+            : '${(bytesPerSec / 1024).round()} KB/s';
+        if (label != _cacheSpeedLabel) {
+          setState(() => _cacheSpeedLabel = label);
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _takeScreenshot(AppStrings s) async {
+    HapticFeedback.mediumImpact();
+    try {
+      final bytes = await _player.screenshot(format: 'image/png');
+      if (bytes == null || bytes.isEmpty) {
+        _flashGesture(s.isThai ? 'ไม่สามารถบันทึกภาพได้' : 'Screenshot failed');
+        return;
+      }
+      final baseDir = (await getExternalStorageDirectory()) ??
+          await getApplicationDocumentsDirectory();
+      final shotDir = Directory('${baseDir.path}/screenshots');
+      if (!shotDir.existsSync()) shotDir.createSync(recursive: true);
+      final ts = DateTime.now().millisecondsSinceEpoch;
+      final file = File('${shotDir.path}/velox_$ts.png');
+      await file.writeAsBytes(bytes);
+      _flashGesture(s.isThai ? 'บันทึกภาพหน้าจอแล้ว' : 'Screenshot saved');
+    } catch (_) {
+      _flashGesture(s.isThai ? 'ไม่สามารถบันทึกภาพได้' : 'Screenshot failed');
     }
   }
 
@@ -1709,7 +1790,13 @@ class _VideoPlayerScreenV148State extends ConsumerState<VideoPlayerScreenV148> {
                                     top: 8,
                                     left: 16,
                                     right: 16,
-                                    child: Row(
+                                    child: AnimatedSlide(
+                                      offset: _osdVisible
+                                          ? Offset.zero
+                                          : const Offset(0, -0.35),
+                                      duration: const Duration(milliseconds: 220),
+                                      curve: Curves.easeOutCubic,
+                                      child: Row(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
@@ -1821,29 +1908,55 @@ class _VideoPlayerScreenV148State extends ConsumerState<VideoPlayerScreenV148> {
                                         ),
                                       ],
                                     ),
+                                    ),
                                   ),
 
-                                  // LEFT EDGE: Lock button
+                                  // LEFT EDGE: Screenshot + Lock (slides from left)
                                   Align(
                                     alignment: Alignment.centerLeft,
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(left: 16),
-                                      child: GestureDetector(
-                                        onTap: () =>
-                                            setState(() => _locked = true),
-                                        child: const _PlayerCircleBtn(
-                                          icon: Icons.lock_open_rounded,
+                                    child: AnimatedSlide(
+                                      offset: _osdVisible
+                                          ? Offset.zero
+                                          : const Offset(-0.45, 0),
+                                      duration: const Duration(milliseconds: 220),
+                                      curve: Curves.easeOutCubic,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(left: 16),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            GestureDetector(
+                                              onTap: () => _takeScreenshot(s),
+                                              child: const _PlayerCircleBtn(
+                                                icon: Icons.camera_alt_outlined,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 12),
+                                            GestureDetector(
+                                              onTap: () =>
+                                                  setState(() => _locked = true),
+                                              child: const _PlayerCircleBtn(
+                                                icon: Icons.lock_open_rounded,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ),
                                   ),
 
-                                  // RIGHT EDGE: Speed control (- 1.0x +)
+                                  // RIGHT EDGE: Speed control (- 1.0x +, slides from right)
                                   Align(
                                     alignment: Alignment.centerRight,
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(right: 16),
-                                      child: Column(
+                                    child: AnimatedSlide(
+                                      offset: _osdVisible
+                                          ? Offset.zero
+                                          : const Offset(0.45, 0),
+                                      duration: const Duration(milliseconds: 220),
+                                      curve: Curves.easeOutCubic,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(right: 16),
+                                        child: Column(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           GestureDetector(
@@ -1874,16 +1987,23 @@ class _VideoPlayerScreenV148State extends ConsumerState<VideoPlayerScreenV148> {
                                             ),
                                           ),
                                         ],
+                                        ),
                                       ),
                                     ),
                                   ),
 
-                                  // BOTTOM BAR: Prev/Next + Episode + Seekbar + Audio/Sub Floating Popups
+                                  // BOTTOM BAR: Prev/Next + Episode + Wavy Seekbar + Audio/Sub Floating Popups
                                   Positioned(
                                     left: 16,
                                     right: 16,
                                     bottom: 10,
-                                    child: Column(
+                                    child: AnimatedSlide(
+                                      offset: _osdVisible
+                                          ? Offset.zero
+                                          : const Offset(0, 0.35),
+                                      duration: const Duration(milliseconds: 220),
+                                      curve: Curves.easeOutCubic,
+                                      child: Column(
                                       mainAxisSize: MainAxisSize.min,
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
@@ -1956,19 +2076,31 @@ class _VideoPlayerScreenV148State extends ConsumerState<VideoPlayerScreenV148> {
                                               ),
                                             ),
                                             Expanded(
-                                              child: Slider(
-                                                value: posMs,
-                                                max: durationMs,
-                                                activeColor: VeloxColors.accent,
-                                                inactiveColor: Colors.white24,
-                                                onChanged: (v) {
-                                                  _player.seek(
-                                                    Duration(
-                                                      milliseconds: v.round(),
-                                                    ),
-                                                  );
-                                                  _showOsd();
-                                                },
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 12,
+                                                ),
+                                                child: _WavySeekbarV149(
+                                                  value: durationMs > 0
+                                                      ? (posMs / durationMs)
+                                                          .clamp(0.0, 1.0)
+                                                      : 0.0,
+                                                  playing: _playing &&
+                                                      !_buffering &&
+                                                      !_loading,
+                                                  onChanged: (ratio) {
+                                                    final ms =
+                                                        (ratio * durationMs)
+                                                            .round();
+                                                    _player.seek(
+                                                      Duration(
+                                                        milliseconds: ms,
+                                                      ),
+                                                    );
+                                                    _showOsd();
+                                                  },
+                                                ),
                                               ),
                                             ),
                                             _buildAudioPopup(s),
@@ -1977,6 +2109,7 @@ class _VideoPlayerScreenV148State extends ConsumerState<VideoPlayerScreenV148> {
                                           ],
                                         ),
                                       ],
+                                    ),
                                     ),
                                   ),
                                 ],
@@ -1996,7 +2129,10 @@ class _VideoPlayerScreenV148State extends ConsumerState<VideoPlayerScreenV148> {
                   duration: const Duration(milliseconds: 190),
                   child: Align(
                     alignment: Alignment.center,
-                    child: Row(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         GestureDetector(
@@ -2034,12 +2170,13 @@ class _VideoPlayerScreenV148State extends ConsumerState<VideoPlayerScreenV148> {
                                       ),
                                     ),
                                   )
-                                : Icon(
-                                    _playing
-                                        ? Icons.pause_rounded
-                                        : Icons.play_arrow_rounded,
-                                    color: Colors.white,
-                                    size: 36,
+                                : Center(
+                                    child: AnimatedIcon(
+                                      icon: AnimatedIcons.play_pause,
+                                      progress: _playPauseCtrl,
+                                      color: Colors.white,
+                                      size: 34,
+                                    ),
                                   ),
                           ),
                         ),
@@ -2052,6 +2189,24 @@ class _VideoPlayerScreenV148State extends ConsumerState<VideoPlayerScreenV148> {
                             iconSize: 26,
                           ),
                         ),
+                      ],
+                    ),
+                        if ((_loading || _buffering) &&
+                            _cacheSpeedLabel != null) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            _cacheSpeedLabel!,
+                            style: const TextStyle(
+                              color: Color(0xFF93C5FD),
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                              shadows: [
+                                Shadow(color: Colors.black87, blurRadius: 6),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -2621,5 +2776,187 @@ class _YambySeekHudV146 extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+
+/// Material 3 Expressive / Yamby-style Wavy Animated Seekbar:
+/// - Continuously flowing sine wave on the played portion while playing
+/// - Smoothly flattens into a straight horizontal line when paused
+/// - Crisp vertical pill thumb + full tap/drag scrub support
+class _WavySeekbarV149 extends StatefulWidget {
+  const _WavySeekbarV149({
+    required this.value,
+    required this.playing,
+    required this.onChanged,
+  });
+
+  final double value;
+  final bool playing;
+  final ValueChanged<double> onChanged;
+
+  @override
+  State<_WavySeekbarV149> createState() => _WavySeekbarV149State();
+}
+
+class _WavySeekbarV149State extends State<_WavySeekbarV149>
+    with TickerProviderStateMixin {
+  late final AnimationController _phaseCtrl;
+  late final AnimationController _ampCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _phaseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    );
+    _ampCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+      value: widget.playing ? 1.0 : 0.0,
+    );
+    if (widget.playing) _phaseCtrl.repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant _WavySeekbarV149 oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.playing != oldWidget.playing) {
+      if (widget.playing) {
+        _phaseCtrl.repeat();
+        _ampCtrl.forward();
+      } else {
+        _ampCtrl.reverse().whenComplete(() {
+          if (!widget.playing && mounted) _phaseCtrl.stop();
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _phaseCtrl.dispose();
+    _ampCtrl.dispose();
+    super.dispose();
+  }
+
+  void _scrub(double localX, double width) {
+    if (width <= 0) return;
+    widget.onChanged((localX / width).clamp(0.0, 1.0));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) => _scrub(d.localPosition.dx, width),
+          onHorizontalDragStart: (d) => _scrub(d.localPosition.dx, width),
+          onHorizontalDragUpdate: (d) => _scrub(d.localPosition.dx, width),
+          child: SizedBox(
+            height: 32,
+            width: double.infinity,
+            child: AnimatedBuilder(
+              animation: Listenable.merge([_phaseCtrl, _ampCtrl]),
+              builder: (_, _) => CustomPaint(
+                painter: _WavySeekbarPainterV149(
+                  progress: widget.value.clamp(0.0, 1.0),
+                  phase: _phaseCtrl.value * 2 * math.pi,
+                  amplitude: 2.8 * _ampCtrl.value,
+                  activeColor: const Color(0xFF93C5FD),
+                  inactiveColor: Colors.white.withValues(alpha: 0.28),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _WavySeekbarPainterV149 extends CustomPainter {
+  const _WavySeekbarPainterV149({
+    required this.progress,
+    required this.phase,
+    required this.amplitude,
+    required this.activeColor,
+    required this.inactiveColor,
+  });
+
+  final double progress;
+  final double phase;
+  final double amplitude;
+  final Color activeColor;
+  final Color inactiveColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cy = size.height / 2;
+    final thumbX = (progress * size.width).clamp(4.0, size.width - 4.0);
+
+    // Inactive straight track (right of thumb)
+    final inactivePaint = Paint()
+      ..color = inactiveColor
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    if (thumbX + 6 < size.width) {
+      canvas.drawLine(
+        Offset(thumbX + 6, cy),
+        Offset(size.width, cy),
+        inactivePaint,
+      );
+    }
+
+    // Active wavy (or flattened when paused) track (left of thumb)
+    final activeEnd = (thumbX - 6).clamp(0.0, size.width);
+    if (activeEnd > 1.0) {
+      final activePaint = Paint()
+        ..color = activeColor
+        ..strokeWidth = 3.4
+        ..strokeCap = StrokeCap.round
+        ..style = PaintingStyle.stroke;
+
+      if (amplitude < 0.08) {
+        canvas.drawLine(Offset(0, cy), Offset(activeEnd, cy), activePaint);
+      } else {
+        const wavelength = 22.0;
+        final path = Path();
+        for (double x = 0; x <= activeEnd; x += 2.0) {
+          final fadeEdge = ((activeEnd - x) / 10.0).clamp(0.0, 1.0);
+          final y = cy +
+              math.sin((x / wavelength) * 2 * math.pi - phase) *
+                  amplitude *
+                  fadeEdge;
+          if (x == 0) {
+            path.moveTo(x, y);
+          } else {
+            path.lineTo(x, y);
+          }
+        }
+        canvas.drawPath(path, activePaint);
+      }
+    }
+
+    // Crisp vertical pill thumb (Yamby/M3 Expressive style)
+    final thumbPaint = Paint()
+      ..color = activeColor
+      ..style = PaintingStyle.fill;
+    final rrect = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: Offset(thumbX, cy), width: 4.5, height: 17.0),
+      const Radius.circular(3.0),
+    );
+    canvas.drawRRect(rrect, thumbPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _WavySeekbarPainterV149 old) {
+    return old.progress != progress ||
+        old.phase != phase ||
+        old.amplitude != amplitude;
   }
 }

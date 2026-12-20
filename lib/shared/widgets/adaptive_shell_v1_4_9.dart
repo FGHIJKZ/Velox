@@ -7,15 +7,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme_v7.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v1_4_8.dart';
+import '../../core/services/update_checker_v1_4_9.dart';
 import '../../features/downloads/download_controller_v4.dart';
 import 'glass_components_v3.dart';
 import 'tactile_press_v1_4_8.dart';
-import 'update_dialog_v1_4_8.dart';
+import 'update_dialog_v1_4_9.dart';
 import 'velox_logo_v1_4_7.dart';
 
-class AdaptiveShellV148 extends ConsumerStatefulWidget {
-  const AdaptiveShellV148({
+class AdaptiveShellV149 extends ConsumerStatefulWidget {
+  const AdaptiveShellV149({
     super.key,
     required this.navigationShell,
   });
@@ -23,11 +23,11 @@ class AdaptiveShellV148 extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
   @override
-  ConsumerState<AdaptiveShellV148> createState() =>
-      _AdaptiveShellV148State();
+  ConsumerState<AdaptiveShellV149> createState() =>
+      _AdaptiveShellV149State();
 }
 
-class _AdaptiveShellV148State extends ConsumerState<AdaptiveShellV148>
+class _AdaptiveShellV149State extends ConsumerState<AdaptiveShellV149>
     with WidgetsBindingObserver {
   bool _startupRan = false;
   bool _updateDialogOpen = false;
@@ -66,7 +66,7 @@ class _AdaptiveShellV148State extends ConsumerState<AdaptiveShellV148>
 
   Future<void> _checkUpdateAndPrompt({required bool onlyIfStale}) async {
     if (_updateDialogOpen) return;
-    final notifier = ref.read(appUpdateProviderV148.notifier);
+    final notifier = ref.read(appUpdateProviderV149.notifier);
     final info = onlyIfStale
         ? await notifier.checkForUpdateIfStale()
         : await notifier.checkForUpdate();
@@ -75,7 +75,7 @@ class _AdaptiveShellV148State extends ConsumerState<AdaptiveShellV148>
       await showDialog<void>(
         context: context,
         barrierDismissible: true,
-        builder: (_) => UpdateDialogV148(update: info),
+        builder: (_) => UpdateDialogV149(update: info),
       );
       _updateDialogOpen = false;
     }

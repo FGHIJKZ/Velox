@@ -539,6 +539,63 @@ class MediaServerApi {
     return deduplicateMediaItems(_parseItemsList(res.data));
   }
 
+
+  Future<List<MediaItem>> getSimilarItems(String itemId, {int limit = 16}) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '$_apiBase/Items/$itemId/Similar',
+        queryParameters: {
+          'UserId': server.userId,
+          'Limit': limit,
+          'Fields': _listFields,
+        },
+        options: _opts,
+      );
+      return deduplicateMediaItems(_parseItemsList(res.data));
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Auto-discovers every duplicate/alternate version of the same movie on the
+  /// server using TMDB/IMDb ProviderIds so version switching works from ANY screen.
+  Future<List<String>> findAlternateVersions(MediaItem item) async {
+    if (!item.isPlayable || item.isEpisode) return [item.id];
+    String? providerQuery;
+    for (final e in item.providerIds.entries) {
+      final k = e.key.toLowerCase();
+      final v = e.value.trim();
+      if (v.isEmpty) continue;
+      if (k == 'tmdb') {
+        providerQuery = 'tmdb.$v';
+        break;
+      } else if (k == 'imdb' && providerQuery == null) {
+        providerQuery = 'imdb.$v';
+      }
+    }
+    if (providerQuery == null) return [item.id];
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '$_apiBase/Users/${server.userId}/Items',
+        queryParameters: {
+          'Recursive': true,
+          'IncludeItemTypes': item.type,
+          'AnyProviderIdEquals': providerQuery,
+          'Limit': 12,
+        },
+        options: _opts,
+      );
+      final found = _parseItemsList(res.data)
+          .map((e) => e.id)
+          .where((id) => id.isNotEmpty)
+          .toList();
+      if (!found.contains(item.id)) found.insert(0, item.id);
+      return found;
+    } catch (_) {
+      return [item.id];
+    }
+  }
+
   Future<MediaItem> getItemDetail(String itemId) async {
     final res = await _dio.get<Map<String, dynamic>>(
       '$_apiBase/Users/${server.userId}/Items/$itemId',
