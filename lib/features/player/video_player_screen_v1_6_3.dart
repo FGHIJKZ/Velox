@@ -69,17 +69,17 @@ enum AspectFitMode {
   }
 }
 
-class VideoPlayerScreenV161 extends ConsumerStatefulWidget {
-  const VideoPlayerScreenV161({super.key, required this.args});
+class VideoPlayerScreenV163 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV163({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreenV161> createState() =>
-      _VideoPlayerScreenV161State();
+  ConsumerState<VideoPlayerScreenV163> createState() =>
+      _VideoPlayerScreenV163State();
 }
 
-class _VideoPlayerScreenV161State extends ConsumerState<VideoPlayerScreenV161>
+class _VideoPlayerScreenV163State extends ConsumerState<VideoPlayerScreenV163>
     with SingleTickerProviderStateMixin {
   static const _speedSteps = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
@@ -323,10 +323,11 @@ class _VideoPlayerScreenV161State extends ConsumerState<VideoPlayerScreenV161>
       final cfg = ref.read(appSettingsProviderV161);
       final dynamicScale = (cfg.subFontSize / 30.0).clamp(0.85, 2.4);
       await platform.setProperty('sub-ass-override', 'scale');
+      await platform.setProperty('sub-bold', 'yes');
       await platform.setProperty('sub-scale', dynamicScale.toStringAsFixed(2));
       await platform.setProperty(
         'sub-margin-y',
-        prefs.subBottomPadding.round().toString(),
+        (prefs.subBottomPadding + 10).round().toString(),
       );
       await platform.setProperty(
         'sub-back-color',
@@ -1742,26 +1743,22 @@ class _VideoPlayerScreenV161State extends ConsumerState<VideoPlayerScreenV161>
         fontSize: _inPipMode ? 18.0 : ref.watch(appSettingsProviderV161.select((c) => c.subFontSize)),
         letterSpacing: 0.15,
         color: Color(ref.watch(appSettingsProviderV161.select((c) => c.subColorHex))),
-        fontWeight: FontWeight.w500,
+        fontWeight: FontWeight.w700,
         backgroundColor: playerPrefs.subBackground
             ? const Color(0xA6000000)
             : Colors.transparent,
         shadows: const [
-          Shadow(
-            offset: Offset(0, 1.5),
-            blurRadius: 4.0,
-            color: Color(0xF0000000),
-          ),
-          Shadow(
-            offset: Offset(0, 0),
-            blurRadius: 8.0,
-            color: Color(0xCC000000),
-          ),
-          Shadow(
-            offset: Offset(1, 1),
-            blurRadius: 2.0,
-            color: Color(0xFF000000),
-          ),
+          // 8-direction crisp Yamby-style dark outline around every glyph
+          Shadow(offset: Offset(-1.5, 0), blurRadius: 0.9, color: Color(0xFF000000)),
+          Shadow(offset: Offset(1.5, 0), blurRadius: 0.9, color: Color(0xFF000000)),
+          Shadow(offset: Offset(0, -1.5), blurRadius: 0.9, color: Color(0xFF000000)),
+          Shadow(offset: Offset(0, 1.5), blurRadius: 0.9, color: Color(0xFF000000)),
+          Shadow(offset: Offset(-1.1, -1.1), blurRadius: 0.9, color: Color(0xFF000000)),
+          Shadow(offset: Offset(1.1, -1.1), blurRadius: 0.9, color: Color(0xFF000000)),
+          Shadow(offset: Offset(-1.1, 1.1), blurRadius: 0.9, color: Color(0xFF000000)),
+          Shadow(offset: Offset(1.1, 1.1), blurRadius: 0.9, color: Color(0xFF000000)),
+          // Soft drop shadow for extra readability over bright scenes
+          Shadow(offset: Offset(0, 2.2), blurRadius: 4.0, color: Color(0xCC000000)),
         ],
       ),
       textAlign: TextAlign.center,
@@ -1769,7 +1766,7 @@ class _VideoPlayerScreenV161State extends ConsumerState<VideoPlayerScreenV161>
         28,
         0,
         28,
-        _inPipMode ? 8 : playerPrefs.subBottomPadding,
+        _inPipMode ? 8 : playerPrefs.subBottomPadding + 10,
       ),
     );
 

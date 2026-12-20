@@ -2,6 +2,7 @@ package com.velox.player
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -50,7 +51,8 @@ class ExoPlayerPlatformView(
         subtitleView?.apply {
             setApplyEmbeddedStyles(true)
             setApplyEmbeddedFontSizes(false)
-            setFractionalTextSize(0.056f)
+            setFractionalTextSize(0.058f)
+            setBottomPaddingFraction(0.095f)
             setStyle(
                 CaptionStyleCompat(
                     Color.WHITE,
@@ -58,7 +60,7 @@ class ExoPlayerPlatformView(
                     Color.TRANSPARENT,
                     CaptionStyleCompat.EDGE_TYPE_OUTLINE,
                     Color.BLACK,
-                    null
+                    Typeface.DEFAULT_BOLD
                 )
             )
         }
