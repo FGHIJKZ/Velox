@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,8 +31,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,30 +67,39 @@ import com.velox.player.R
 import com.velox.player.data.api.MediaServerApi
 import com.velox.player.data.model.AppSettings
 import com.velox.player.data.model.MediaItem
+import com.velox.player.data.model.ServerProfile
 import com.velox.player.data.model.ServerType
 import com.velox.player.ui.components.VeloxContinueCard
 import com.velox.player.ui.components.VeloxExpressiveLoader
 import com.velox.player.ui.components.VeloxPosterCard
 import com.velox.player.ui.components.bounceClickable
 import com.velox.player.ui.i18n.VeloxStrings
+import com.velox.player.ui.theme.LocalVeloxAccent
 import com.velox.player.ui.theme.VeloxColors
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     api: MediaServerApi,
+    servers: List<ServerProfile>,
     settings: AppSettings,
     strings: VeloxStrings,
+    onSwitchServer: (String) -> Unit,
     onOpenServers: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenLibrary: (viewId: String, title: String) -> Unit,
     onOpenItem: (itemId: String) -> Unit,
+    onScrollDownChanged: (Boolean) -> Unit = {},
     onReady: () -> Unit = {},
 ) {
+    val accent = LocalVeloxAccent.current
+    val listState = rememberLazyListState()
     var loading by remember(api.server.id) { mutableStateOf(true) }
     var heroItems by remember(api.server.id) { mutableStateOf<List<MediaItem>>(emptyList()) }
     var resumeItems by remember(api.server.id) { mutableStateOf<List<MediaItem>>(emptyList()) }
@@ -88,6 +108,29 @@ fun HomeScreen(
     var libraryRows by remember(api.server.id) { mutableStateOf<List<Pair<MediaItem, List<MediaItem>>>>(emptyList()) }
     var topMovies by remember(api.server.id) { mutableStateOf<List<MediaItem>>(emptyList()) }
     var topSeries by remember(api.server.id) { mutableStateOf<List<MediaItem>>(emptyList()) }
+
+    var showAccountSheet by remember { mutableStateOf(false) }
+    var serverPopupOpen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(listState) {
+        var prevIndex = 0
+        var prevOffset = 0
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .collect { (idx, off) ->
+                val scrollingDown = when {
+                    idx > prevIndex -> true
+                    idx < prevIndex -> false
+                    off > prevOffset + 24 -> true
+                    off < prevOffset - 24 -> false
+                    else -> return@collect
+                }
+                if (idx == 0 && off < 40) onScrollDownChanged(false)
+                else onScrollDownChanged(scrollingDown)
+                prevIndex = idx
+                prevOffset = off
+            }
+    }
 
     LaunchedEffect(api.server.id) {
         loading = true
@@ -135,7 +178,7 @@ fun HomeScreen(
             .background(VeloxColors.Background)
             .statusBarsPadding(),
     ) {
-        // Exact Yamby Top Bar: symmetric 16dp edges, thin Account + Settings icons, official Emby/Jellyfin vector logo
+        // Exact Yamby 3-button Top Bar: Account Sheet (left) | Server Name (center) | Settings + Quick Server Popup (right)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -144,12 +187,12 @@ fun HomeScreen(
         ) {
             Icon(
                 imageVector = Icons.Outlined.AccountCircle,
-                contentDescription = strings.servers,
+                contentDescription = if (strings.isThai) "บัญชีผู้ใช้" else "Account",
                 tint = Color(0xFFE2E8F0),
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .size(26.dp)
-                    .bounceClickable(scaleDown = 0.88f, onClick = onOpenServers),
+                    .bounceClickable(scaleDown = 0.88f) { showAccountSheet = true },
             )
 
             Text(
@@ -178,20 +221,100 @@ fun HomeScreen(
                         .size(24.dp)
                         .bounceClickable(scaleDown = 0.88f, onClick = onOpenSettings),
                 )
-                Image(
-                    painter = painterResource(
-                        if (api.server.serverType == ServerType.JELLYFIN) R.drawable.ic_jellyfin_logo
-                        else R.drawable.ic_emby_logo,
-                    ),
-                    contentDescription = api.server.serverType.label,
-                    modifier = Modifier
-                        .size(26.dp)
-                        .bounceClickable(scaleDown = 0.88f, onClick = onOpenServers),
-                )
+                Box {
+                    Image(
+                        painter = painterResource(
+                            if (api.server.serverType == ServerType.JELLYFIN) R.drawable.ic_jellyfin_logo
+                            else R.drawable.ic_emby_logo,
+                        ),
+                        contentDescription = api.server.serverType.label,
+                        modifier = Modifier
+                            .size(26.dp)
+                            .bounceClickable(scaleDown = 0.88f) { serverPopupOpen = true },
+                    )
+                    DropdownMenu(
+                        expanded = serverPopupOpen,
+                        onDismissRequest = { serverPopupOpen = false },
+                        containerColor = VeloxColors.Elevated,
+                    ) {
+                        servers.forEach { srv ->
+                            val isActive = srv.id == api.server.id
+                            DropdownMenuItem(
+                                text = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        if (isActive) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = accent,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        } else {
+                                            Spacer(Modifier.width(18.dp))
+                                        }
+                                        Image(
+                                            painter = painterResource(
+                                                if (srv.serverType == ServerType.JELLYFIN) R.drawable.ic_jellyfin_logo
+                                                else R.drawable.ic_emby_logo,
+                                            ),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Column(modifier = Modifier.widthIn(max = 200.dp)) {
+                                            Text(
+                                                text = srv.name,
+                                                color = if (isActive) accent else Color.White,
+                                                fontSize = 14.sp,
+                                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = srv.username,
+                                                color = VeloxColors.Muted,
+                                                fontSize = 11.5.sp,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    serverPopupOpen = false
+                                    if (!isActive) onSwitchServer(srv.id)
+                                },
+                            )
+                        }
+                        HorizontalDivider(color = VeloxColors.CardBorder)
+                        DropdownMenuItem(
+                            text = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                                    Text(
+                                        text = if (strings.isThai) "จัดการ / เพิ่มเซิร์ฟเวอร์" else "Manage / Add Server",
+                                        color = accent,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            },
+                            onClick = {
+                                serverPopupOpen = false
+                                onOpenServers()
+                            },
+                        )
+                    }
+                }
             }
         }
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 6.dp, bottom = 104.dp),
         ) {
@@ -209,8 +332,8 @@ fun HomeScreen(
                 return@LazyColumn
             }
 
-            // 1. Yamby Rounded Hero Banner Carousel with Next-Card Peek
-            if (heroItems.isNotEmpty()) {
+            // 1. Yamby Rounded Hero Banner Carousel (controlled by showDailyRecommend)
+            if (settings.showDailyRecommend && heroItems.isNotEmpty()) {
                 item {
                     val pagerState = rememberPagerState(pageCount = { heroItems.size })
                     LaunchedEffect(heroItems.size) {
@@ -398,14 +521,19 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(resumeItems, key = { it.id }) { item ->
-                            VeloxContinueCard(item = item, api = api, strings = strings) { onOpenItem(item.id) }
+                            VeloxContinueCard(
+                                item = item,
+                                api = api,
+                                strings = strings,
+                                useEpThumb = settings.useEpThumb,
+                            ) { onOpenItem(item.id) }
                         }
                     }
                     Spacer(Modifier.height(18.dp))
                 }
             }
 
-            // 4. Per-Library Latest Rows with "เพิ่มเติม" Action (matches screenshot!)
+            // 4. Per-Library Latest Rows with "เพิ่มเติม" Action
             if (libraryRows.isNotEmpty()) {
                 libraryRows.forEach { (lib, libItems) ->
                     item(key = "lib_${lib.id}") {
@@ -419,9 +547,13 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             items(libItems, key = { "${lib.id}_${it.id}" }) { item ->
-                                VeloxPosterCard(item = item, api = api, showRating = settings.showRatingOnPoster) {
-                                    onOpenItem(item.id)
-                                }
+                                VeloxPosterCard(
+                                    item = item,
+                                    api = api,
+                                    showRating = settings.showRatingOnPoster,
+                                    blurRating = settings.blurRating,
+                                    blurRadius = settings.blurRadius,
+                                ) { onOpenItem(item.id) }
                             }
                         }
                         Spacer(Modifier.height(18.dp))
@@ -435,9 +567,13 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(latest, key = { it.id }) { item ->
-                            VeloxPosterCard(item = item, api = api, showRating = settings.showRatingOnPoster) {
-                                onOpenItem(item.id)
-                            }
+                            VeloxPosterCard(
+                                item = item,
+                                api = api,
+                                showRating = settings.showRatingOnPoster,
+                                blurRating = settings.blurRating,
+                                blurRadius = settings.blurRadius,
+                            ) { onOpenItem(item.id) }
                         }
                     }
                     Spacer(Modifier.height(18.dp))
@@ -447,16 +583,144 @@ fun HomeScreen(
             // 5. Auto-Updating Top 10 Movies & Series
             if (topMovies.isNotEmpty()) {
                 item {
-                    Top10Row(strings.topMovies, topMovies, api, settings.showRatingOnPoster, onOpenItem)
+                    Top10Row(strings.topMovies, topMovies, api, settings, onOpenItem)
                     Spacer(Modifier.height(18.dp))
                 }
             }
 
             if (topSeries.isNotEmpty()) {
                 item {
-                    Top10Row(strings.topSeries, topSeries, api, settings.showRatingOnPoster, onOpenItem)
+                    Top10Row(strings.topSeries, topSeries, api, settings, onOpenItem)
                 }
             }
+        }
+    }
+
+    // Yamby-style Account Modal Sheet (left top-bar icon)
+    if (showAccountSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showAccountSheet = false },
+            containerColor = VeloxColors.Surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(VeloxColors.Elevated)
+                        .border(0.8.dp, VeloxColors.CardBorder, RoundedCornerShape(16.dp))
+                        .padding(14.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = api.server.username.firstOrNull()?.uppercase() ?: "U",
+                            color = accent,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = api.server.username,
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = api.server.name,
+                                color = VeloxColors.Foreground.copy(alpha = 0.85f),
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (api.server.serverType == ServerType.EMBY) Color(0x3352B54B)
+                                        else Color(0x33AA5CC3),
+                                    )
+                                    .padding(horizontal = 7.dp, vertical = 1.dp),
+                            ) {
+                                Text(
+                                    text = api.server.serverType.label,
+                                    color = if (api.server.serverType == ServerType.EMBY) Color(0xFF7BE074) else Color(0xFFD69BFF),
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                        Text(
+                            text = api.server.baseUrl,
+                            color = VeloxColors.Muted,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                AccountSheetRow(
+                    icon = Icons.Rounded.Dns,
+                    title = if (strings.isThai) "จัดการเซิร์ฟเวอร์" else "Manage Servers",
+                    subtitle = if (strings.isThai) "${servers.size} เซิร์ฟเวอร์ที่บันทึกไว้" else "${servers.size} saved servers",
+                ) {
+                    showAccountSheet = false
+                    onOpenServers()
+                }
+                AccountSheetRow(
+                    icon = Icons.Rounded.Settings,
+                    title = strings.settings,
+                    subtitle = if (strings.isThai) "รูปลักษณ์ เครื่องเล่น และซับไตเติล" else "Appearance, player & subtitles",
+                ) {
+                    showAccountSheet = false
+                    onOpenSettings()
+                }
+                Spacer(Modifier.height(22.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountSheetRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    val accent = LocalVeloxAccent.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .bounceClickable(scaleDown = 0.97f, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = VeloxColors.Muted, fontSize = 12.sp)
         }
     }
 }
@@ -467,6 +731,7 @@ private fun SectionHeader(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
+    val accent = LocalVeloxAccent.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -485,7 +750,7 @@ private fun SectionHeader(
         if (actionLabel != null && onAction != null) {
             Text(
                 text = actionLabel,
-                color = VeloxColors.SkyAccent,
+                color = accent,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
@@ -502,9 +767,10 @@ private fun Top10Row(
     title: String,
     items: List<MediaItem>,
     api: MediaServerApi,
-    showRating: Boolean,
+    settings: AppSettings,
     onOpenItem: (String) -> Unit,
 ) {
+    val accent = LocalVeloxAccent.current
     SectionHeader(title = title)
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -514,14 +780,19 @@ private fun Top10Row(
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = "${idx + 1}",
-                    color = VeloxColors.SkyAccent.copy(alpha = 0.85f),
+                    color = accent.copy(alpha = 0.85f),
                     fontSize = 46.sp,
                     fontWeight = FontWeight.Black,
                     modifier = Modifier.padding(end = 2.dp, bottom = 22.dp),
                 )
-                VeloxPosterCard(item = item, api = api, showRating = showRating, width = 108.dp) {
-                    onOpenItem(item.id)
-                }
+                VeloxPosterCard(
+                    item = item,
+                    api = api,
+                    showRating = settings.showRatingOnPoster,
+                    width = 108.dp,
+                    blurRating = settings.blurRating,
+                    blurRadius = settings.blurRadius,
+                ) { onOpenItem(item.id) }
             }
         }
     }

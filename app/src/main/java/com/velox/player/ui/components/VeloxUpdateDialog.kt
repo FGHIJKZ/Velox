@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Downloading
+import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -54,6 +55,7 @@ import com.velox.player.R
 import com.velox.player.data.api.buildVeloxOkHttpClient
 import com.velox.player.data.model.UpdateInfo
 import com.velox.player.ui.i18n.VeloxStrings
+import com.velox.player.ui.theme.LocalVeloxAccent
 import com.velox.player.ui.theme.VeloxColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -108,8 +110,18 @@ private fun sectionBadgeColor(title: String): Color = when (title) {
     else -> VeloxColors.Indigo
 }
 
+private fun cleanOldCachedApks(cacheDir: File, keepName: String) {
+    cacheDir.listFiles()?.forEach { f ->
+        val name = f.name
+        if ((name.startsWith("velox_v") && name.endsWith(".apk") && name != keepName) || name.endsWith(".apk.part")) {
+            runCatching { f.delete() }
+        }
+    }
+}
+
 /**
- * Classic Velox v1.7.0 Glass Update Dialog with Indigo-Violet top accent bar,
+ * Classic Velox v1.7.0 Update Dialog: opaque card (no background text bleed-through),
+ * smooth inner gradient header wash, atomic .part->.apk download with cached APK reuse,
  * categorized note badges, live download progress bar, and optional/forced update control.
  */
 @Composable
@@ -120,12 +132,29 @@ fun VeloxUpdateDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val accent = LocalVeloxAccent.current
     val isForced = update.forceUpdate || (update.minVersionCode > 0 && BuildConfig.VERSION_CODE < update.minVersionCode)
+
+    val targetApk = remember(update.versionName) {
+        File(context.cacheDir, "velox_v${update.versionName}.apk")
+    }
+    var cachedReady by remember(update.versionName) {
+        mutableStateOf(targetApk.exists() && targetApk.length() > 1_000_000L)
+    }
     var downloading by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val sections = remember(update.notes, strings.isThai) { parseUpdateNotes(update.notes, strings.isThai) }
     val pct = (progress.coerceIn(0f, 1f) * 100f).roundToInt()
+
+    fun installApk(file: File) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
 
     Dialog(
         onDismissRequest = { if (!isForced && !downloading) onDismiss() },
@@ -135,24 +164,27 @@ fun VeloxUpdateDialog(
             usePlatformDefaultWidth = false,
         ),
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xEC11131C))
-                .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(24.dp)),
+                .background(Color(0xFF12151F))
+                .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(24.dp)),
         ) {
+            // Smooth inner header gradient wash (never clipped sharply at corners)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(4.dp)
+                    .height(86.dp)
                     .background(
-                        Brush.horizontalGradient(
-                            listOf(VeloxColors.Indigo, Color(0xFF8B5CF6), VeloxColors.SkyAccent),
+                        Brush.verticalGradient(
+                            0f to VeloxColors.Indigo.copy(alpha = 0.24f),
+                            1f to Color.Transparent,
                         ),
                     ),
             )
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -181,7 +213,7 @@ fun VeloxUpdateDialog(
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(VeloxColors.Indigo.copy(alpha = 0.22f))
+                                    .background(VeloxColors.Indigo.copy(alpha = 0.24f))
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             ) {
                                 Text(
@@ -217,7 +249,7 @@ fun VeloxUpdateDialog(
                         .fillMaxWidth()
                         .heightIn(max = 260.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0x661A1E2B))
+                        .background(Color(0xFF1A1E2B))
                         .verticalScroll(rememberScrollState())
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -268,7 +300,7 @@ fun VeloxUpdateDialog(
                     ) {
                         Text(
                             text = if (strings.isThai) "กำลังดาวน์โหลดไฟล์ติดตั้ง..." else "Downloading update...",
-                            color = VeloxColors.SkyAccent,
+                            color = accent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -317,23 +349,31 @@ fun VeloxUpdateDialog(
                 Button(
                     enabled = !downloading,
                     onClick = {
+                        if (cachedReady && targetApk.exists() && targetApk.length() > 1_000_000L) {
+                            runCatching { installApk(targetApk) }
+                                .onFailure { e ->
+                                    errorMsg = if (strings.isThai) "เปิดหน้าติดตั้งไม่สำเร็จ: ${e.message}" else "Install failed: ${e.message}"
+                                }
+                            return@Button
+                        }
                         scope.launch {
                             downloading = true
                             progress = 0f
                             errorMsg = null
-                            val file = withContext(Dispatchers.IO) {
+                            val partFile = File(context.cacheDir, "velox_v${update.versionName}.apk.part")
+                            val downloadedFile = withContext(Dispatchers.IO) {
                                 runCatching {
+                                    if (partFile.exists()) partFile.delete()
                                     val client = buildVeloxOkHttpClient(false)
                                     val req = Request.Builder().url(update.apkUrl).get().build()
-                                    val out = File(context.cacheDir, "velox_v${update.versionName}.apk")
                                     client.newCall(req).execute().use { resp ->
                                         if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
                                         val body = resp.body ?: throw IllegalStateException("Empty body")
                                         val total = body.contentLength()
+                                        var readTotal = 0L
                                         body.byteStream().use { input ->
-                                            out.outputStream().use { output ->
+                                            partFile.outputStream().use { output ->
                                                 val buf = ByteArray(16 * 1024)
-                                                var readTotal = 0L
                                                 while (true) {
                                                     val n = input.read(buf)
                                                     if (n <= 0) break
@@ -345,21 +385,32 @@ fun VeloxUpdateDialog(
                                                 }
                                             }
                                         }
-                                        out
+                                        if (total > 0L && readTotal != total) {
+                                            throw IllegalStateException("Incomplete download")
+                                        }
+                                        if (partFile.length() <= 1_000_000L) {
+                                            throw IllegalStateException("Invalid APK file")
+                                        }
+                                        if (targetApk.exists()) targetApk.delete()
+                                        if (!partFile.renameTo(targetApk)) {
+                                            partFile.copyTo(targetApk, overwrite = true)
+                                            partFile.delete()
+                                        }
+                                        cleanOldCachedApks(context.cacheDir, targetApk.name)
+                                        targetApk
                                     }
                                 }.onFailure { e ->
+                                    runCatching { if (partFile.exists()) partFile.delete() }
                                     errorMsg = if (strings.isThai) "ดาวน์โหลดไม่สำเร็จ: ${e.message}" else "Download failed: ${e.message}"
                                 }.getOrNull()
                             }
                             downloading = false
-                            if (file != null && file.exists()) {
-                                if (!isForced) onDismiss()
-                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                val intent = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(uri, "application/vnd.android.package-archive")
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                context.startActivity(intent)
+                            if (downloadedFile != null && downloadedFile.exists()) {
+                                cachedReady = true
+                                runCatching { installApk(downloadedFile) }
+                                    .onFailure { e ->
+                                        errorMsg = if (strings.isThai) "เปิดหน้าติดตั้งไม่สำเร็จ: ${e.message}" else "Install failed: ${e.message}"
+                                    }
                             }
                         }
                     },
@@ -373,7 +424,11 @@ fun VeloxUpdateDialog(
                         .height(46.dp),
                 ) {
                     Icon(
-                        imageVector = if (downloading) Icons.Rounded.Downloading else Icons.Rounded.Download,
+                        imageVector = when {
+                            downloading -> Icons.Rounded.Downloading
+                            cachedReady -> Icons.Rounded.InstallMobile
+                            else -> Icons.Rounded.Download
+                        },
                         contentDescription = null,
                         modifier = Modifier.size(19.dp),
                     )
@@ -381,6 +436,7 @@ fun VeloxUpdateDialog(
                     Text(
                         text = when {
                             downloading -> if (strings.isThai) "กำลังดาวน์โหลด $pct%" else "Downloading $pct%"
+                            cachedReady -> if (strings.isThai) "ติดตั้งเลย (ดาวน์โหลดไว้แล้ว)" else "Install Now (Downloaded)"
                             errorMsg != null -> if (strings.isThai) "ลองดาวน์โหลดอีกครั้ง" else "Retry Download"
                             else -> if (strings.isThai) "ดาวน์โหลดและติดตั้ง" else "Download & Install"
                         },

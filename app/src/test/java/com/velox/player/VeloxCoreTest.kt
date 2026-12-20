@@ -1,10 +1,19 @@
 package com.velox.player
 
 import com.velox.player.data.api.deduplicateItems
+import com.velox.player.data.model.AppSettings
 import com.velox.player.data.model.MediaItem
+import com.velox.player.data.model.PlayerEngine
+import com.velox.player.data.model.ServerProfile
+import com.velox.player.data.model.ServerType
+import com.velox.player.data.model.VeloxBackupPayload
 import com.velox.player.data.model.normalizeServerUrl
 import com.velox.player.ui.i18n.formatYambyTrackLabels
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VeloxCoreTest {
@@ -28,5 +37,63 @@ class VeloxCoreTest {
         val (pri, sec) = formatYambyTrackLabels("tha", "Thai", "application/x-subrip", true)
         assertEquals("ไทย (subrip)", pri)
         assertEquals("Thai", sec)
+    }
+
+    @Test
+    fun appSettingsAndBackupPayloadRoundTripAndEmptyDecode() {
+        val json = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+        val emptySettings = json.decodeFromString<AppSettings>("{}")
+        assertEquals("sky", emptySettings.themeId)
+        assertEquals(400, emptySettings.imageCacheLimitMb)
+        assertEquals(PlayerEngine.MPV, emptySettings.defaultEngine)
+        assertTrue(emptySettings.homeFloat)
+        assertFalse(emptySettings.mpvDebugStats)
+
+        val customSettings = emptySettings.copy(
+            themeId = "emerald",
+            themeModeNight = "system",
+            imageCacheLimitMb = 1000,
+            blurRating = "R,NC-17",
+            blurRadius = 24f,
+            gestureLeft = "volume",
+            doucliRight = "pause",
+            rewindSeconds = 15,
+            forwardSeconds = 20,
+            behaviorGoHome = "pip",
+            preferredAudioLang = "eng",
+            defaultEngine = PlayerEngine.EXO,
+            mpvHwdec = "mediacodec-copy",
+            mpvDeband = true,
+            screenshotPause = true,
+            screenshotShare = true,
+            screenshotCut = false,
+            subColorHex = 0xFFFFE066L,
+        )
+        val payload = VeloxBackupPayload(
+            version = 1,
+            settings = customSettings,
+            servers = listOf(
+                ServerProfile(
+                    id = "srv-1",
+                    name = "Home Emby",
+                    baseUrl = "https://emby.example.com",
+                    serverType = ServerType.EMBY,
+                    userId = "u1",
+                    username = "tester",
+                    accessToken = "tok123",
+                ),
+            ),
+        )
+        val encoded = json.encodeToString(payload)
+        val decoded = json.decodeFromString<VeloxBackupPayload>(encoded)
+        assertEquals(payload, decoded)
+
+        val emptyPayload = json.decodeFromString<VeloxBackupPayload>("{}")
+        assertEquals(1, emptyPayload.version)
+        assertEquals(emptySettings, emptyPayload.settings)
+        assertTrue(emptyPayload.servers.isEmpty())
     }
 }

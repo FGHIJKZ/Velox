@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.velox.player.data.model.AppSettings
 import com.velox.player.data.model.ServerProfile
+import com.velox.player.data.model.VeloxBackupPayload
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -18,10 +19,12 @@ class VeloxPrefs(private val context: Context) {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
+        prettyPrint = true
     }
 
     private val keyServers = stringPreferencesKey("servers_json")
     private val keySettings = stringPreferencesKey("settings_json")
+    private val bootPrefs = context.getSharedPreferences("velox_boot", Context.MODE_PRIVATE)
 
     val serversFlow: Flow<List<ServerProfile>> = context.veloxDataStore.data.map { prefs ->
         val raw = prefs[keyServers] ?: return@map emptyList()
@@ -73,6 +76,36 @@ class VeloxPrefs(private val context: Context) {
 
     suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
         val next = transform(getSettings())
+        syncBootPrefs(next)
         context.veloxDataStore.edit { it[keySettings] = json.encodeToString(next) }
+    }
+
+    private fun syncBootPrefs(settings: AppSettings) {
+        bootPrefs.edit()
+            .putInt("image_cache_limit_mb", settings.imageCacheLimitMb)
+            .putBoolean("ignore_ssl_errors", settings.ignoreSslErrors)
+            .apply()
+    }
+
+    suspend fun exportBackupJson(): String {
+        val payload = VeloxBackupPayload(
+            version = 1,
+            settings = getSettings(),
+            servers = getServers(),
+        )
+        return json.encodeToString(payload)
+    }
+
+    suspend fun importBackupJson(raw: String): Result<Unit> = runCatching {
+        val trimmed = raw.trim()
+        require(trimmed.startsWith("{")) { "Invalid JSON backup" }
+        val payload = json.decodeFromString<VeloxBackupPayload>(trimmed)
+        syncBootPrefs(payload.settings)
+        context.veloxDataStore.edit {
+            it[keySettings] = json.encodeToString(payload.settings)
+            if (payload.servers.isNotEmpty()) {
+                it[keyServers] = json.encodeToString(payload.servers)
+            }
+        }
     }
 }

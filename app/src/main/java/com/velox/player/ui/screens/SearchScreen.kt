@@ -104,7 +104,14 @@ fun SearchScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 items(results, key = { it.id }) { item ->
-                    VeloxPosterCard(item = item, api = api, showRating = settings.showRatingOnPoster, width = 120.dp) {
+                    VeloxPosterCard(
+                        item = item,
+                        api = api,
+                        showRating = settings.showRatingOnPoster,
+                        width = 120.dp,
+                        blurRating = settings.blurRating,
+                        blurRadius = settings.blurRadius,
+                    ) {
                         if (item.type.equals("Person", true)) onOpenPerson(item.id, item.name)
                         else onOpenItem(item.id)
                     }

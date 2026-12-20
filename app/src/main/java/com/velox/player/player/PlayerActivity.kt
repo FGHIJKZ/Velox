@@ -2,6 +2,8 @@ package com.velox.player.player
 
 import android.app.PictureInPictureParams
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.graphics.Typeface
@@ -93,11 +95,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -109,6 +113,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -127,6 +132,7 @@ import com.velox.player.ui.components.YambyTrackRow
 import com.velox.player.ui.components.bounceClickable
 import com.velox.player.ui.i18n.VeloxStrings
 import com.velox.player.ui.i18n.formatYambyTrackLabels
+import com.velox.player.ui.theme.LocalVeloxAccent
 import com.velox.player.ui.theme.VeloxColors
 import com.velox.player.ui.theme.VeloxTheme
 import dev.jdtech.mpv.MPVLib
@@ -171,6 +177,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private var inPipState = mutableStateOf(false)
+    internal val latestSettingsRef = AtomicReference(AppSettings())
+    internal var onPauseForLeave: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -214,6 +222,50 @@ class PlayerActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPipState.value = isInPictureInPictureMode
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        val st = latestSettingsRef.get()
+        if (st.behaviorGoHome == "pip" && st.pipEnabled) {
+            enterPipIfSupported()
+        } else if (st.behaviorGoHome == "pause") {
+            onPauseForLeave?.invoke()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val st = latestSettingsRef.get()
+        val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode
+        if (!inPip && st.behaviorGoHome == "pause") {
+            onPauseForLeave?.invoke()
+        }
+    }
+
+    internal fun applyPlayerDisplayPrefs(st: AppSettings) {
+        requestedOrientation = when (st.playerOrient) {
+            "landscape" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            "portrait" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            "sensor" -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        if (st.forceHighRefreshRate) {
+            runCatching {
+                val disp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
+                val best = disp?.supportedModes?.maxByOrNull { it.refreshRate }
+                if (best != null) {
+                    val lp = window.attributes
+                    lp.preferredDisplayModeId = best.modeId
+                    window.attributes = lp
+                }
+            }
+        }
+        if (st.resumeBrightness && st.savedBrightness in 0.05f..1f) {
+            val lp = window.attributes
+            lp.screenBrightness = st.savedBrightness
+            window.attributes = lp
+        }
     }
 
     private fun enterPipIfSupported() {
@@ -270,6 +322,7 @@ private fun DualEnginePlayerScreen(
     var positionMs by remember { mutableLongStateOf(initialStartMs) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var cacheSpeedText by remember { mutableStateOf("") }
+    var nerdStatsText by remember { mutableStateOf("") }
     var speed by remember { mutableFloatStateOf(1.0f) }
     var holding2x by remember { mutableStateOf(false) }
     var preHoldSpeed by remember { mutableFloatStateOf(1.0f) }
@@ -298,6 +351,7 @@ private fun DualEnginePlayerScreen(
     val mpvObserverRef = remember { AtomicReference<MPVLib.EventObserver?>(null) }
 
     val strings = remember(settings.language) { VeloxStrings(settings.language == "th") }
+    val accent = LocalVeloxAccent.current
     val audioMgr = remember { activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val batteryMgr = remember { activity.getSystemService(Context.BATTERY_SERVICE) as BatteryManager }
     val speedSteps = remember { listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f) }
@@ -326,12 +380,15 @@ private fun DualEnginePlayerScreen(
         loadError = null
         val st = prefs.getSettings()
         settings = st
+        activity.latestSettingsRef.set(st)
+        activity.applyPlayerDisplayPrefs(st)
+        if (st.mpvForce169 && aspectMode == 0) aspectMode = 2
         val srv = prefs.getActiveServer()
         if (srv == null) {
             loadError = "ไม่พบเซิร์ฟเวอร์ที่เชื่อมต่อ"
             return@LaunchedEffect
         }
-        val a = MediaServerApi(srv)
+        val a = MediaServerApi(srv.copy(allowInsecureSsl = st.ignoreSslErrors))
         api = a
         if (siblingEpisodes.isEmpty() && !seriesId.isNullOrBlank()) {
             siblingEpisodes = runCatching { a.getEpisodes(seriesId, seasonId) }.getOrDefault(emptyList())
@@ -416,12 +473,32 @@ private fun DualEnginePlayerScreen(
             flashToast(if (strings.isThai) "แคปภาพรองรับบน MPV" else "Screenshot supported on MPV")
             return
         }
+        if (settings.screenshotPause) {
+            runCatching { MPVLib.setPropertyBoolean("pause", true) }
+        }
         runCatching {
             val pubDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Velox")
             val dir = if (pubDir.exists() || pubDir.mkdirs()) pubDir else File(activity.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "Velox").apply { mkdirs() }
             val out = File(dir, "velox_${System.currentTimeMillis()}.png")
-            MPVLib.command(arrayOf("screenshot-to-file", out.absolutePath))
+            val mode = if (settings.screenshotCut) "subtitles" else "window"
+            MPVLib.command(arrayOf("screenshot-to-file", out.absolutePath, mode))
             flashToast(if (strings.isThai) "บันทึกภาพหน้าจอแล้ว" else "Screenshot saved")
+            if (settings.screenshotShare) {
+                scope.launch {
+                    delay(300)
+                    if (out.exists()) {
+                        runCatching {
+                            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", out)
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "image/png"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            activity.startActivity(Intent.createChooser(share, if (strings.isThai) "แชร์ภาพหน้าจอ" else "Share Screenshot"))
+                        }
+                    }
+                }
+            }
         }.onFailure {
             flashToast(if (strings.isThai) "บันทึกภาพไม่สำเร็จ" else "Screenshot failed")
         }
@@ -508,6 +585,19 @@ private fun DualEnginePlayerScreen(
                     "${(bps / 1024).roundToInt()} KB/s"
                 }
             }
+            if (settings.mpvDebugStats && tickCount % 2 == 0) {
+                val vc = runCatching { MPVLib.getPropertyString("video-codec") }.getOrNull().orEmpty()
+                val vw = runCatching { MPVLib.getPropertyInt("width") }.getOrNull() ?: 0
+                val vh = runCatching { MPVLib.getPropertyInt("height") }.getOrNull() ?: 0
+                val fps = runCatching { MPVLib.getPropertyDouble("estimated-vf-fps") }.getOrNull() ?: 0.0
+                val hw = runCatching { MPVLib.getPropertyString("hwdec-current") }.getOrNull().orEmpty().ifBlank { "sw" }
+                val ac = runCatching { MPVLib.getPropertyString("audio-codec-name") }.getOrNull().orEmpty()
+                nerdStatsText = buildString {
+                    append("MPV • $hw • ${vw}×${vh} @ ${String.format(Locale.US, "%.1f", fps)}fps\n")
+                    append("V: $vc | A: $ac")
+                    if (cacheSpeedText.isNotEmpty()) append(" | $cacheSpeedText")
+                }
+            }
             if (tickCount % 4 == 0) refreshMpvTracks()
             tickCount++
             delay(400)
@@ -527,7 +617,15 @@ private fun DualEnginePlayerScreen(
     }
 
     DisposableEffect(Unit) {
+        activity.onPauseForLeave = {
+            if (initialEngine == PlayerEngine.EXO) {
+                exoPlayer?.pause()
+            } else if (mpvReady) {
+                runCatching { MPVLib.setPropertyBoolean("pause", true) }
+            }
+        }
         onDispose {
+            activity.onPauseForLeave = null
             val res = resolved
             val a = api
             if (res != null && a != null && positionMs > 0) {
@@ -563,7 +661,16 @@ private fun DualEnginePlayerScreen(
                             .setUserAgent("Velox/2.0")
                             .setDefaultRequestProperties(activeApi.authHeaders)
                             .setAllowCrossProtocolRedirects(true)
+                        val loadControl = DefaultLoadControl.Builder()
+                            .setBufferDurationsMs(
+                                15_000,
+                                (settings.videoCacheTime * 1000).coerceIn(30_000, 180_000),
+                                1500,
+                                3000,
+                            )
+                            .build()
                         val player = ExoPlayer.Builder(ctx)
+                            .setLoadControl(loadControl)
                             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
                             .build().apply {
                                 val prefAudio = expandLangList(preselectedAudioLang ?: settings.preferredAudioLang)
@@ -601,8 +708,8 @@ private fun DualEnginePlayerScreen(
                                 setBottomPaddingFraction((settings.subBottomMargin / 260f).coerceIn(0.04f, 0.25f))
                                 setStyle(
                                     CaptionStyleCompat(
-                                        AndroidColor.WHITE,
-                                        AndroidColor.TRANSPARENT,
+                                        settings.subColorHex.toInt(),
+                                        if (settings.subBackground) 0x99000000.toInt() else AndroidColor.TRANSPARENT,
                                         AndroidColor.TRANSPARENT,
                                         CaptionStyleCompat.EDGE_TYPE_OUTLINE,
                                         AndroidColor.BLACK,
@@ -643,6 +750,7 @@ private fun DualEnginePlayerScreen(
                                                 val maxBytes = settings.mpvCacheMb * 1048576
                                                 MPVLib.setOptionString("cache", "yes")
                                                 MPVLib.setOptionString("cache-pause", "yes")
+                                                MPVLib.setOptionString("cache-secs", "${settings.videoCacheTime}")
                                                 MPVLib.setOptionString("demuxer-max-bytes", "$maxBytes")
                                                 MPVLib.setOptionString("demuxer-max-back-bytes", "${maxBytes / 4}")
                                             }
@@ -652,24 +760,34 @@ private fun DualEnginePlayerScreen(
                                             MPVLib.setOptionString("hwdec", settings.mpvHwdec)
                                             MPVLib.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
                                             MPVLib.setOptionString("ao", "audiotrack,opensles")
-                                            MPVLib.setOptionString("tls-verify", "no")
+                                            MPVLib.setOptionString("tls-verify", if (settings.ignoreSslErrors) "no" else "yes")
+                                            MPVLib.setOptionString("volume-max", "200")
+                                            MPVLib.setOptionString("volume", "${(100 + settings.volumeBoost).coerceIn(100, 200)}")
                                             if (settings.mpvForceStereo) {
                                                 MPVLib.setOptionString("audio-channels", "stereo")
+                                            }
+                                            if (settings.mpvDeband) {
+                                                MPVLib.setOptionString("deband", "yes")
+                                            }
+                                            if (settings.mpvForce169) {
+                                                MPVLib.setOptionString("video-aspect-override", "16:9")
                                             }
                                             MPVLib.setOptionString("sub-fonts-dir", "/system/fonts")
                                             MPVLib.setOptionString("sub-visibility", "yes")
                                             MPVLib.setOptionString("sub-auto", "fuzzy")
                                             MPVLib.setOptionString("sub-codepage", "utf8")
                                             MPVLib.setOptionString("sub-ass", "yes")
-                                            MPVLib.setOptionString("sub-ass-force-margins", "yes")
+                                            MPVLib.setOptionString("sub-ass-force-margins", if (settings.mpvAssForceMargin) "yes" else "no")
                                             MPVLib.setOptionString("sub-scale-with-window", "no")
                                             MPVLib.setOptionString("sub-scale-by-window", "yes")
                                             MPVLib.setOptionString("sub-font-size", settings.subFontSize.toInt().toString())
+                                            MPVLib.setOptionString("sub-color", String.format(Locale.US, "#%06X", settings.subColorHex and 0xFFFFFF))
+                                            MPVLib.setOptionString("sub-back-color", if (settings.subBackground) "#99000000" else "#00000000")
                                             MPVLib.setOptionString("sub-border-size", String.format(Locale.US, "%.1f", settings.subBorderSize))
                                             MPVLib.setOptionString("sub-shadow-offset", String.format(Locale.US, "%.1f", settings.subShadowOffset))
                                             MPVLib.setOptionString("sub-shadow-color", "#000000")
                                             MPVLib.setOptionString("sub-margin-y", settings.subBottomMargin.toInt().toString())
-                                            MPVLib.setOptionString("stretch-image-subs-to-screen", "yes")
+                                            MPVLib.setOptionString("stretch-image-subs-to-screen", if (settings.mpvStretchImageSubs) "yes" else "no")
                                             MPVLib.setOptionString("alang", expandLangCodes(preselectedAudioLang ?: settings.preferredAudioLang))
                                             if (preselectedSubLang == "off") {
                                                 MPVLib.setOptionString("sid", "no")
@@ -747,7 +865,7 @@ private fun DualEnginePlayerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(locked, durationMs, positionMs) {
+                    .pointerInput(locked, durationMs, positionMs, settings) {
                         detectTapGestures(
                             onTap = {
                                 if (openPopup != null) openPopup = null
@@ -758,12 +876,25 @@ private fun DualEnginePlayerScreen(
                             },
                             onDoubleTap = { offset ->
                                 if (locked) return@detectTapGestures
-                                val delta = if (offset.x < size.width / 2f) -settings.seekStepSeconds * 1000L else settings.seekStepSeconds * 1000L
-                                seekToMs(positionMs + delta)
-                                flashToast(if (delta > 0) "+${settings.seekStepSeconds}s" else "-${settings.seekStepSeconds}s")
+                                val action = when {
+                                    offset.x < size.width / 3f -> settings.doucliLeft
+                                    offset.x > (size.width * 2f) / 3f -> settings.doucliRight
+                                    else -> settings.doucliCenter
+                                }
+                                when (action) {
+                                    "rewind" -> {
+                                        seekToMs(positionMs - settings.rewindSeconds * 1000L)
+                                        flashToast("-${settings.rewindSeconds}s")
+                                    }
+                                    "forward" -> {
+                                        seekToMs(positionMs + settings.forwardSeconds * 1000L)
+                                        flashToast("+${settings.forwardSeconds}s")
+                                    }
+                                    "pause" -> togglePlayPause()
+                                }
                             },
                             onLongPress = {
-                                if (locked) return@detectTapGestures
+                                if (locked || !settings.longPressSpeedup) return@detectTapGestures
                                 preHoldSpeed = speed
                                 holding2x = true
                                 setPlaybackRate(settings.longPressSpeed)
@@ -777,28 +908,29 @@ private fun DualEnginePlayerScreen(
                             },
                         )
                     }
-                    .pointerInput(locked) {
-                        var isLeft = true
+                    .pointerInput(locked, settings.gestureLeft, settings.gestureRight, settings.resumeBrightness) {
+                        var activeMode = "off"
                         var curVal = 0.5f
                         detectVerticalDragGestures(
                             onDragStart = { start ->
                                 if (locked) return@detectVerticalDragGestures
-                                isLeft = start.x < size.width / 2f
-                                curVal = if (isLeft) {
+                                activeMode = if (start.x < size.width / 2f) settings.gestureLeft else settings.gestureRight
+                                if (activeMode == "off") return@detectVerticalDragGestures
+                                curVal = if (activeMode == "brightness") {
                                     activity.window.attributes.screenBrightness.let { if (it < 0f) 0.5f else it }
                                 } else {
                                     val max = audioMgr.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                                     audioMgr.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
                                 }
-                                hudType = if (isLeft) "brightness" else "volume"
+                                hudType = activeMode
                                 hudValue = curVal
                             },
                             onVerticalDrag = { change, dragAmount ->
-                                if (locked) return@detectVerticalDragGestures
+                                if (locked || activeMode == "off") return@detectVerticalDragGestures
                                 change.consume()
                                 curVal = (curVal - dragAmount / 520f).coerceIn(0.01f, 1f)
                                 hudValue = curVal
-                                if (isLeft) {
+                                if (activeMode == "brightness") {
                                     val lp = activity.window.attributes
                                     lp.screenBrightness = curVal
                                     activity.window.attributes = lp
@@ -807,21 +939,27 @@ private fun DualEnginePlayerScreen(
                                     audioMgr.setStreamVolume(AudioManager.STREAM_MUSIC, (curVal * max).toInt(), 0)
                                 }
                             },
-                            onDragEnd = { hudType = null },
+                            onDragEnd = {
+                                if (activeMode == "brightness" && settings.resumeBrightness) {
+                                    val saved = curVal.coerceIn(0.05f, 1f)
+                                    scope.launch { prefs.updateSettings { it.copy(savedBrightness = saved) } }
+                                }
+                                hudType = null
+                            },
                             onDragCancel = { hudType = null },
                         )
                     }
-                    .pointerInput(locked, durationMs) {
+                    .pointerInput(locked, durationMs, settings.gestureProgress) {
                         var seekTarget = 0L
                         detectHorizontalDragGestures(
                             onDragStart = {
-                                if (locked || durationMs <= 0L) return@detectHorizontalDragGestures
+                                if (locked || !settings.gestureProgress || durationMs <= 0L) return@detectHorizontalDragGestures
                                 seekTarget = positionMs
                                 hudType = "seek"
                                 hudText = "${formatMs(seekTarget)} / ${formatMs(durationMs)}"
                             },
                             onHorizontalDrag = { change, dragAmount ->
-                                if (locked || durationMs <= 0L) return@detectHorizontalDragGestures
+                                if (locked || !settings.gestureProgress || durationMs <= 0L) return@detectHorizontalDragGestures
                                 change.consume()
                                 seekTarget = (seekTarget + (dragAmount * 140).toLong()).coerceIn(0L, durationMs)
                                 hudText = "${formatMs(seekTarget)} / ${formatMs(durationMs)}"
@@ -990,14 +1128,16 @@ private fun DualEnginePlayerScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(initialEngine.label, color = VeloxColors.SkyAccent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                        if (cacheSpeedText.isNotEmpty()) {
+                        Text(initialEngine.label, color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        if (settings.showBufferSpeed && cacheSpeedText.isNotEmpty()) {
                             Text(cacheSpeedText, color = Color.White.copy(alpha = 0.78f), fontSize = 11.5.sp)
                         }
                     }
                 }
-                PlayerCircleIcon(icon = Icons.Rounded.PictureInPictureAlt, onClick = onEnterPip)
-                Spacer(Modifier.width(8.dp))
+                if (settings.pipEnabled) {
+                    PlayerCircleIcon(icon = Icons.Rounded.PictureInPictureAlt, onClick = onEnterPip)
+                    Spacer(Modifier.width(8.dp))
+                }
                 PlayerCircleIcon(
                     icon = Icons.Rounded.AspectRatio,
                     onClick = { aspectMode = (aspectMode + 1) % 3; bumpOsd() },
@@ -1008,7 +1148,7 @@ private fun DualEnginePlayerScreen(
                     onClick = { showSubStyleSheet = true },
                 )
                 Spacer(Modifier.width(10.dp))
-                if (batteryPct in 0..100) {
+                if (settings.showBattery && batteryPct in 0..100) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
@@ -1019,7 +1159,9 @@ private fun DualEnginePlayerScreen(
                     }
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(clockText, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                if (settings.showTime) {
+                    Text(clockText, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
 
@@ -1092,7 +1234,7 @@ private fun DualEnginePlayerScreen(
                 PlayerCircleIcon(
                     icon = Icons.Rounded.FastRewind,
                     size = 48.dp,
-                    onClick = { seekToMs(positionMs - settings.seekStepSeconds * 1000L); bumpOsd() },
+                    onClick = { seekToMs(positionMs - settings.rewindSeconds * 1000L); bumpOsd() },
                 )
                 PlayerCircleIcon(
                     icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -1102,8 +1244,94 @@ private fun DualEnginePlayerScreen(
                 PlayerCircleIcon(
                     icon = Icons.Rounded.FastForward,
                     size = 48.dp,
-                    onClick = { seekToMs(positionMs + settings.seekStepSeconds * 1000L); bumpOsd() },
+                    onClick = { seekToMs(positionMs + settings.forwardSeconds * 1000L); bumpOsd() },
                 )
+            }
+        }
+
+        // Nerd Stats HUD overlay when mpvDebugStats is enabled
+        if (settings.mpvDebugStats && initialEngine == PlayerEngine.MPV && nerdStatsText.isNotEmpty() && !inPipMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 18.dp, top = if (showUnlockedOsd) 68.dp else 18.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xB8000000))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = nerdStatsText,
+                    color = Color(0xFF86EFAC),
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    lineHeight = 14.sp,
+                )
+            }
+        }
+
+        // Skip Intro Floating Pill
+        val showSkipIntroPill = !inPipMode && !locked && loadError == null &&
+            settings.showSkipIntro && settings.skipIntroSec > 0 &&
+            positionMs in 2_000L..(settings.skipIntroSec * 1000L)
+        AnimatedVisibility(
+            visible = showSkipIntroPill,
+            enter = slideInHorizontally { it } + fadeIn(),
+            exit = slideOutHorizontally { it } + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 22.dp, bottom = if (showUnlockedOsd) 84.dp else 28.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xCC161B26))
+                    .border(0.9.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                    .bounceClickable {
+                        seekToMs(settings.skipIntroSec * 1000L)
+                        flashToast(if (strings.isThai) "ข้ามช่วงแนะนำแล้ว" else "Skipped intro")
+                    }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = if (strings.isThai) "ข้ามช่วงแนะนำ" else "Skip Intro",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+            }
+        }
+
+        // Next Episode Floating Pill
+        val showNextEpPill = !inPipMode && !locked && loadError == null &&
+            hasNextEp && settings.nextUpSec > 0 && durationMs > 30_000L &&
+            (durationMs - positionMs) in 1_000L..(settings.nextUpSec * 1000L)
+        AnimatedVisibility(
+            visible = showNextEpPill && !showSkipIntroPill,
+            enter = slideInHorizontally { it } + fadeIn(),
+            exit = slideOutHorizontally { it } + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 22.dp, bottom = if (showUnlockedOsd) 84.dp else 28.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accent)
+                    .bounceClickable { switchEpisode(siblingEpisodes[currentEpIndex + 1]) }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = if (strings.isThai) "ตอนต่อไป" else "Next Episode",
+                    color = VeloxColors.OnSkyAccent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = VeloxColors.OnSkyAccent, modifier = Modifier.size(18.dp))
             }
         }
 

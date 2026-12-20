@@ -144,7 +144,16 @@ fun DetailScreen(
                     if (!seriesTargetId.isNullOrBlank()) runCatching { api.getSeasons(seriesTargetId) }.getOrDefault(emptyList())
                     else emptyList()
                 }
-                versions = verDef.await()
+                val loadedVersions = verDef.await()
+                versions = loadedVersions
+                if (loadedVersions.size > 1 && settings.preferMediaSource.isNotBlank()) {
+                    val keywords = settings.preferMediaSource.split(",").map { it.trim().lowercase(Locale.US) }.filter { it.isNotEmpty() }
+                    val matchIdx = loadedVersions.indexOfFirst { v ->
+                        val hay = "${v.name} ${v.mediaSources.firstOrNull()?.shortBadge.orEmpty()}".lowercase(Locale.US)
+                        keywords.any { kw -> hay.contains(kw) }
+                    }
+                    if (matchIdx >= 0) selectedVersionIdx = matchIdx
+                }
                 similar = simDef.await()
                 val loadedSeasons = seaDef.await()
                 seasons = loadedSeasons
@@ -191,13 +200,18 @@ fun DetailScreen(
             val chosenAudio = audioStreams.getOrNull(selectedAudioIdx) ?: audioStreams.firstOrNull()
             val chosenSub = if (selectedSubIdx == -1) null else (subStreams.getOrNull(selectedSubIdx) ?: subStreams.firstOrNull())
 
+            val useEpBg = settings.detailUseEpThumb && activeItem.isEpisode && activeItem.primaryImageTag != null
             val backdropId = when {
+                useEpBg -> activeItem.id
                 activeItem.backdropImageTag != null -> activeItem.id
                 activeItem.parentBackdropItemId != null -> activeItem.parentBackdropItemId
                 else -> activeItem.id
             }
-            val backdropType = if (activeItem.backdropImageTag != null || activeItem.parentBackdropImageTag != null) "Backdrop" else "Primary"
-            val backdropTag = activeItem.backdropImageTag ?: activeItem.parentBackdropImageTag ?: activeItem.primaryImageTag
+            val backdropType = if (useEpBg) "Primary"
+            else if (activeItem.backdropImageTag != null || activeItem.parentBackdropImageTag != null) "Backdrop"
+            else "Primary"
+            val backdropTag = if (useEpBg) activeItem.primaryImageTag
+            else activeItem.backdropImageTag ?: activeItem.parentBackdropImageTag ?: activeItem.primaryImageTag
             val backdropUrl = remember(backdropId, backdropType, backdropTag) {
                 api.buildImageUrl(backdropId, backdropType, backdropTag, 1080)
             }
@@ -207,7 +221,7 @@ fun DetailScreen(
                 if (!logoId.isNullOrBlank() && !logoTag.isNullOrBlank()) api.buildImageUrl(logoId, "Logo", logoTag, 540) else null
             }
 
-            // Layer 1: Yamby Full-Bleed Parallax Backdrop
+            // Layer 1: Yamby Full-Bleed Parallax Backdrop (respects showFanart)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -217,12 +231,14 @@ fun DetailScreen(
                         alpha = (1f - scroll.value / 850f).coerceIn(0.15f, 1f)
                     },
             ) {
-                AsyncImage(
-                    model = backdropUrl,
-                    contentDescription = activeItem.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                if (settings.showFanart) {
+                    AsyncImage(
+                        model = backdropUrl,
+                        contentDescription = activeItem.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -446,7 +462,21 @@ fun DetailScreen(
                                     .height(48.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(if (hasResume) Color(0xFF3A3F4B) else VeloxColors.SkyAccent)
-                                    .bounceClickable {
+                                    .bounceClickable(
+                                        onLongClick = if (settings.holdPlayAltEngine) {
+                                            {
+                                                val altEngine = if (settings.defaultEngine == PlayerEngine.MPV) PlayerEngine.EXO else PlayerEngine.MPV
+                                                onPlay(
+                                                    playableTarget,
+                                                    playableTarget.mediaSources.firstOrNull()?.id,
+                                                    altEngine,
+                                                    if (hasResume) playableTarget.playbackPositionTicks / 10_000L else 0L,
+                                                    chosenAudioLang,
+                                                    chosenSubLang,
+                                                )
+                                            }
+                                        } else null,
+                                    ) {
                                         onPlay(
                                             playableTarget,
                                             playableTarget.mediaSources.firstOrNull()?.id,
@@ -845,7 +875,13 @@ fun DetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(similar, key = { it.id }) { sim ->
-                            VeloxPosterCard(item = sim, api = api, showRating = settings.showRatingOnPoster) {
+                            VeloxPosterCard(
+                                item = sim,
+                                api = api,
+                                showRating = settings.showRatingOnPoster,
+                                blurRating = settings.blurRating,
+                                blurRadius = settings.blurRadius,
+                            ) {
                                 onOpenItem(sim.id)
                             }
                         }

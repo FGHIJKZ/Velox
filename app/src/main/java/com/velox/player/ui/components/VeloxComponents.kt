@@ -1,5 +1,6 @@
 package com.velox.player.ui.components
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -15,10 +16,12 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -52,6 +55,7 @@ import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -66,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -89,6 +94,9 @@ import com.velox.player.R
 import com.velox.player.data.api.MediaServerApi
 import com.velox.player.data.model.MediaItem
 import com.velox.player.ui.i18n.VeloxStrings
+import com.velox.player.ui.theme.LocalVeloxAccent
+import com.velox.player.ui.theme.LocalVeloxListAnim
+import com.velox.player.ui.theme.LocalVeloxLoadingStyle
 import com.velox.player.ui.theme.VeloxColors
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -99,25 +107,29 @@ import kotlin.math.sin
  * True 0ms Yamby-grade Spring Bounce modifier: triggers on initial finger-down
  * even inside LazyRow/LazyColumn scroll containers and springs back smoothly.
  */
+@OptIn(ExperimentalFoundationApi::class)
 fun Modifier.bounceClickable(
     scaleDown: Float = 0.93f,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ): Modifier = composed {
+    val animEnabled = LocalVeloxListAnim.current
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (pressed) scaleDown else 1f,
+        targetValue = if (pressed && animEnabled) scaleDown else 1f,
         animationSpec = spring(
             dampingRatio = 0.48f,
             stiffness = 440f,
         ),
         label = "yambyBounce",
     )
-    this
+    val base = this
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
         }
-        .pointerInput(Unit) {
+        .pointerInput(animEnabled) {
+            if (!animEnabled) return@pointerInput
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false)
                 pressed = true
@@ -125,19 +137,40 @@ fun Modifier.bounceClickable(
                 pressed = false
             }
         }
-        .clickable(
+    if (onLongClick != null) {
+        base.combinedClickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onLongClick = onLongClick,
+            onClick = onClick,
+        )
+    } else {
+        base.clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
             onClick = onClick,
         )
+    }
 }
 
-/** 120FPS Yamby Expressive 4-Dot Bouncing Loader replacing plain spinners everywhere. */
+/** 120FPS customizable Expressive Loader ("dots" / "ring" / "wave") honoring theme accent. */
 @Composable
 fun VeloxExpressiveLoader(
     modifier: Modifier = Modifier,
     dotSize: Dp = 9.dp,
 ) {
+    val style = LocalVeloxLoadingStyle.current
+    val accent = LocalVeloxAccent.current
+
+    if (style == "ring") {
+        CircularProgressIndicator(
+            color = accent,
+            strokeWidth = 3.dp,
+            modifier = modifier.size(dotSize * 3.5f),
+        )
+        return
+    }
+
     val infinite = rememberInfiniteTransition(label = "veloxLoader")
     val phase by infinite.animateFloat(
         initialValue = 0f,
@@ -149,11 +182,32 @@ fun VeloxExpressiveLoader(
         label = "loaderPhase",
     )
     val colors = listOf(
-        VeloxColors.SkyAccent,
-        Color(0xFF7CB4FF),
+        accent,
+        accent.copy(alpha = 0.8f),
         VeloxColors.Indigo,
-        VeloxColors.SkyAccent,
+        accent,
     )
+    if (style == "wave") {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            colors.forEachIndexed { idx, color ->
+                val wave = (sin(phase - idx * 0.82f) + 1f) / 2f
+                val barH = (dotSize * (1.2f + wave * 2.0f))
+                Box(
+                    modifier = Modifier
+                        .width((dotSize * 0.52f).coerceAtLeast(3.dp))
+                        .height(barH)
+                        .clip(CircleShape)
+                        .background(color.copy(alpha = 0.65f + wave * 0.35f)),
+                )
+            }
+        }
+        return
+    }
+
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -378,10 +432,23 @@ fun VeloxPosterCard(
     api: MediaServerApi,
     showRating: Boolean = true,
     width: Dp = 114.dp,
+    blurRating: String = "",
+    blurRadius: Float = 16f,
     onClick: () -> Unit,
 ) {
+    val accent = LocalVeloxAccent.current
     val imgUrl = remember(item.id, item.primaryImageTag) {
         api.buildImageUrl(item.id, "Primary", item.primaryImageTag, 360)
+    }
+    val shouldBlur = remember(item.officialRating, blurRating) {
+        if (blurRating.isBlank() || item.officialRating.isNullOrBlank()) false
+        else {
+            val rating = item.officialRating.trim().lowercase(Locale.US)
+            blurRating.split(",")
+                .map { it.trim().lowercase(Locale.US) }
+                .filter { it.isNotEmpty() }
+                .any { rating == it || rating.contains(it) }
+        }
     }
     Column(
         modifier = Modifier
@@ -400,8 +467,39 @@ fun VeloxPosterCard(
                 model = imgUrl,
                 contentDescription = item.name,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (shouldBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            Modifier.blur(blurRadius.dp)
+                        } else Modifier,
+                    ),
             )
+            if (shouldBlur) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Color(0x33000000)
+                            else Color(0xDD11131C),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0x99000000))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = item.officialRating?.uppercase(Locale.US) ?: "18+",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
             val epCount = if (item.isSeries) (item.unplayedItemCount ?: item.episodeCount) else null
             if (epCount != null && epCount > 0) {
                 Box(
@@ -409,12 +507,12 @@ fun VeloxPosterCard(
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
                         .clip(CircleShape)
-                        .background(Color(0xDD2A5082))
+                        .background(accent.copy(alpha = 0.85f))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
                     Text(
                         text = "$epCount",
-                        color = Color.White,
+                        color = Color(0xFF071B36),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -430,7 +528,7 @@ fun VeloxPosterCard(
                 ) {
                     Text(
                         text = String.format(Locale.US, "%.1f", item.communityRating),
-                        color = VeloxColors.SkyAccent,
+                        color = accent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.ExtraBold,
                     )
@@ -462,15 +560,22 @@ fun VeloxContinueCard(
     item: MediaItem,
     api: MediaServerApi,
     strings: VeloxStrings,
+    useEpThumb: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val accent = LocalVeloxAccent.current
+    val usePrimaryEp = useEpThumb && item.isEpisode && item.primaryImageTag != null
     val thumbId = when {
+        usePrimaryEp -> item.id
         item.backdropImageTag != null -> item.id
         item.parentBackdropItemId != null -> item.parentBackdropItemId
         else -> item.id
     }
-    val thumbType = if (item.backdropImageTag != null || item.parentBackdropImageTag != null) "Backdrop" else "Primary"
-    val thumbTag = item.backdropImageTag ?: item.parentBackdropImageTag ?: item.primaryImageTag
+    val thumbType = if (usePrimaryEp) "Primary"
+    else if (item.backdropImageTag != null || item.parentBackdropImageTag != null) "Backdrop"
+    else "Primary"
+    val thumbTag = if (usePrimaryEp) item.primaryImageTag
+    else item.backdropImageTag ?: item.parentBackdropImageTag ?: item.primaryImageTag
     val url = remember(thumbId, thumbType, thumbTag) {
         api.buildImageUrl(thumbId, thumbType, thumbTag, 540)
     }
@@ -520,7 +625,8 @@ fun VeloxContinueCard(
                         .align(Alignment.BottomStart)
                         .padding(start = 8.dp, bottom = 10.dp)
                         .clip(RoundedCornerShape(7.dp))
-                        .background(Color(0xCC24476E))
+                        .background(accent.copy(alpha = 0.30f))
+                        .border(0.5.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(7.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
@@ -543,7 +649,7 @@ fun VeloxContinueCard(
                         modifier = Modifier
                             .fillMaxWidth(item.progressFraction.coerceIn(0f, 1f))
                             .height(3.dp)
-                            .background(VeloxColors.SkyAccent),
+                            .background(accent),
                     )
                 }
             }
@@ -578,18 +684,64 @@ fun VeloxContinueCard(
     }
 }
 
-/** Exact Yamby Floating Pill Bottom Navigation with spring-sliding active circular indicator. */
+/** Exact Yamby Floating Pill or Docked Bottom Navigation supporting auto-hide on scroll. */
 @Composable
 fun VeloxFloatingNavBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    floating: Boolean = true,
+    hidden: Boolean = false,
 ) {
+    val accent = LocalVeloxAccent.current
     val items = listOf(
         Triple(Icons.Rounded.Home, Icons.Outlined.Home, "Home"),
         Triple(Icons.AutoMirrored.Rounded.ManageSearch, Icons.AutoMirrored.Outlined.ManageSearch, "Search"),
         Triple(Icons.Rounded.Star, Icons.Outlined.StarOutline, "Favorites"),
     )
+
+    if (!floating) {
+        Surface(
+            color = VeloxColors.Surface,
+            modifier = modifier
+                .fillMaxWidth()
+                .border(0.6.dp, VeloxColors.CardBorder),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .height(60.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items.forEachIndexed { idx, (activeIcon, idleIcon, desc) ->
+                    val selected = idx == selectedIndex
+                    val tint by animateColorAsState(
+                        targetValue = if (selected) accent else Color(0xFFB4BCD0),
+                        label = "dockNavTint",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (selected) accent.copy(alpha = 0.18f) else Color.Transparent)
+                            .bounceClickable(scaleDown = 0.88f) { onSelect(idx) }
+                            .padding(horizontal = 24.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (selected) activeIcon else idleIcon,
+                            contentDescription = desc,
+                            tint = tint,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
     val slotSize = 48.dp
     val slotGap = 8.dp
     val indicatorOffset by animateDpAsState(
@@ -600,12 +752,21 @@ fun VeloxFloatingNavBar(
         ),
         label = "pillSlide",
     )
+    val slideY by animateDpAsState(
+        targetValue = if (hidden) 110.dp else 0.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "pillHideY",
+    )
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(bottom = 12.dp),
+            .padding(bottom = 12.dp)
+            .offset(y = slideY),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
@@ -621,7 +782,7 @@ fun VeloxFloatingNavBar(
                         .offset(x = indicatorOffset)
                         .size(slotSize)
                         .clip(CircleShape)
-                        .background(VeloxColors.SkyAccentSoft),
+                        .background(accent.copy(alpha = 0.24f)),
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(slotGap),
@@ -630,7 +791,7 @@ fun VeloxFloatingNavBar(
                     items.forEachIndexed { idx, (activeIcon, idleIcon, desc) ->
                         val selected = idx == selectedIndex
                         val tint by animateColorAsState(
-                            targetValue = if (selected) VeloxColors.SkyAccent else Color(0xFFB4BCD0),
+                            targetValue = if (selected) accent else Color(0xFFB4BCD0),
                             label = "navTint",
                         )
                         Box(

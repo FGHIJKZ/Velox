@@ -24,7 +24,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
@@ -65,9 +67,11 @@ class MainActivity : ComponentActivity() {
 
         val prefs = (application as VeloxApp).prefs
         setContent {
-            VeloxTheme {
+            val settings by prefs.settingsFlow.collectAsState(initial = AppSettings())
+            VeloxTheme(settings = settings) {
                 VeloxRootApp(
                     prefs = prefs,
+                    settings = settings,
                     onLaunchPlayer = { item, sourceId, engine, startMs, audioLang, subLang ->
                         val intent = Intent(this, PlayerActivity::class.java).apply {
                             putExtra(PlayerActivity.EXTRA_ITEM_ID, item.id)
@@ -108,18 +112,26 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun VeloxRootApp(
     prefs: VeloxPrefs,
+    settings: AppSettings,
     onLaunchPlayer: (MediaItem, String?, PlayerEngine, Long, String?, String?) -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
     val servers by prefs.serversFlow.collectAsState(initial = null)
-    val settings by prefs.settingsFlow.collectAsState(initial = AppSettings())
     val strings = remember(settings.language) { VeloxStrings(settings.language == "th") }
-    var showSplash by remember { mutableStateOf(true) }
+    var splashDismissed by remember { mutableStateOf(false) }
     var homeReady by remember { mutableStateOf(false) }
+    var hideNavOnScroll by remember { mutableStateOf(false) }
     var pendingUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
 
     LaunchedEffect(Unit) {
-        pendingUpdate = MediaServerApi.checkGitHubUpdate(BuildConfig.VERSION_CODE)
+        val loadedSettings = prefs.getSettings()
+        if (loadedSettings.skipLaunchScreen) splashDismissed = true
+        if (loadedSettings.autoCheckUpdate) {
+            pendingUpdate = MediaServerApi.checkGitHubUpdate(BuildConfig.VERSION_CODE)
+        }
     }
+
+    val showSplash = !splashDismissed && !settings.skipLaunchScreen
 
     Box(
         modifier = Modifier
@@ -129,8 +141,14 @@ private fun VeloxRootApp(
         val loadedServers = servers
         if (loadedServers != null) {
             val activeServer = loadedServers.firstOrNull { it.isActive } ?: loadedServers.firstOrNull()
-            val api = remember(activeServer?.id, activeServer?.baseUrl, activeServer?.accessToken, activeServer?.serverType) {
-                activeServer?.let { MediaServerApi(it) }
+            val api = remember(
+                activeServer?.id,
+                activeServer?.baseUrl,
+                activeServer?.accessToken,
+                activeServer?.serverType,
+                settings.ignoreSslErrors,
+            ) {
+                activeServer?.let { MediaServerApi(it.copy(allowInsecureSsl = settings.ignoreSslErrors)) }
             }
 
             // Auto-correct previously misclassified Emby/Jellyfin serverType on startup without re-login
@@ -158,20 +176,22 @@ private fun VeloxRootApp(
                 var mainTab by remember { mutableIntStateOf(0) }
                 val yambyEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
 
+                val animDur = if (settings.listAnimation) 340 else 0
+                val popDur = if (settings.listAnimation) 280 else 0
                 NavHost(
                     navController = nav,
                     startDestination = "main",
                     enterTransition = {
-                        slideInHorizontally(tween(340, easing = yambyEasing)) { it }
+                        slideInHorizontally(tween(animDur, easing = yambyEasing)) { it }
                     },
                     exitTransition = {
-                        slideOutHorizontally(tween(340, easing = yambyEasing)) { -it / 4 } + fadeOut(tween(320), targetAlpha = 0.72f)
+                        slideOutHorizontally(tween(animDur, easing = yambyEasing)) { -it / 4 } + fadeOut(tween(animDur), targetAlpha = 0.72f)
                     },
                     popEnterTransition = {
-                        slideInHorizontally(tween(280, easing = yambyEasing)) { -it / 4 } + fadeIn(tween(260), initialAlpha = 0.72f)
+                        slideInHorizontally(tween(popDur, easing = yambyEasing)) { -it / 4 } + fadeIn(tween(popDur), initialAlpha = 0.72f)
                     },
                     popExitTransition = {
-                        slideOutHorizontally(tween(280, easing = yambyEasing)) { it }
+                        slideOutHorizontally(tween(popDur, easing = yambyEasing)) { it }
                     },
                 ) {
                     composable("main") {
@@ -179,14 +199,19 @@ private fun VeloxRootApp(
                             when (mainTab) {
                                 0 -> HomeScreen(
                                     api = api,
+                                    servers = loadedServers,
                                     settings = settings,
                                     strings = strings,
+                                    onSwitchServer = { id ->
+                                        scope.launch { prefs.setActiveServer(id) }
+                                    },
                                     onOpenServers = { nav.navigate("servers") },
                                     onOpenSettings = { nav.navigate("settings") },
                                     onOpenLibrary = { viewId, title ->
                                         nav.navigate("library?viewId=${Uri.encode(viewId)}&title=${Uri.encode(title)}&genre=")
                                     },
                                     onOpenItem = { id -> nav.navigate("detail/${Uri.encode(id)}") },
+                                    onScrollDownChanged = { hideNavOnScroll = it },
                                     onReady = { homeReady = true },
                                 )
                                 1 -> SearchScreen(
@@ -206,7 +231,12 @@ private fun VeloxRootApp(
                             }
                             VeloxFloatingNavBar(
                                 selectedIndex = mainTab,
-                                onSelect = { mainTab = it },
+                                onSelect = {
+                                    hideNavOnScroll = false
+                                    mainTab = it
+                                },
+                                floating = settings.homeFloat,
+                                hidden = settings.homeFloatHide && hideNavOnScroll && mainTab == 0,
                                 modifier = Modifier.align(Alignment.BottomCenter),
                             )
                         }
@@ -302,7 +332,7 @@ private fun VeloxRootApp(
         VeloxSplashOverlay(
             visible = showSplash,
             isReady = homeReady,
-            onFinished = { showSplash = false },
+            onFinished = { splashDismissed = true },
         )
 
         val updateToShow = pendingUpdate
