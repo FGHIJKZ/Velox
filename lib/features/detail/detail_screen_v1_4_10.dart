@@ -42,8 +42,8 @@ class _VersionEntry {
   }
 }
 
-class _DetailCacheEntryV149 {
-  const _DetailCacheEntryV149({
+class _DetailCacheEntryV1410 {
+  const _DetailCacheEntryV1410({
     required this.item,
     required this.versions,
     required this.seasons,
@@ -64,10 +64,10 @@ class _DetailCacheEntryV149 {
   final String? parentSeriesLogoTag;
 }
 
-final Map<String, _DetailCacheEntryV149> _detailRamCacheV149 = {};
+final Map<String, _DetailCacheEntryV1410> _detailRamCacheV1410 = {};
 
-class DetailScreenV149 extends ConsumerStatefulWidget {
-  const DetailScreenV149({
+class DetailScreenV1410 extends ConsumerStatefulWidget {
+  const DetailScreenV1410({
     super.key,
     required this.itemId,
     this.alternateItemIds = const [],
@@ -77,10 +77,10 @@ class DetailScreenV149 extends ConsumerStatefulWidget {
   final List<String> alternateItemIds;
 
   @override
-  ConsumerState<DetailScreenV149> createState() => _DetailScreenV149State();
+  ConsumerState<DetailScreenV1410> createState() => _DetailScreenV1410State();
 }
 
-class _DetailScreenV149State extends ConsumerState<DetailScreenV149> {
+class _DetailScreenV1410State extends ConsumerState<DetailScreenV1410> {
   MediaItem? _item;
   List<_VersionEntry> _versions = const [];
   int _selectedVersionIdx = 0;
@@ -99,6 +99,9 @@ class _DetailScreenV149State extends ConsumerState<DetailScreenV149> {
   bool _expandOverview = false;
   String? _error;
 
+  final ScrollController _scrollCtrl = ScrollController();
+  final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0.0);
+
   String? _translatedOverview;
   bool _translating = false;
   bool _showOriginal = false;
@@ -106,7 +109,12 @@ class _DetailScreenV149State extends ConsumerState<DetailScreenV149> {
   @override
   void initState() {
     super.initState();
-    final cached = _detailRamCacheV149[widget.itemId];
+    _scrollCtrl.addListener(() {
+      if (_scrollCtrl.hasClients) {
+        _scrollOffset.value = _scrollCtrl.offset.clamp(0.0, 420.0);
+      }
+    });
+    final cached = _detailRamCacheV1410[widget.itemId];
     if (cached != null) {
       _item = cached.item;
       _versions = cached.versions;
@@ -120,6 +128,13 @@ class _DetailScreenV149State extends ConsumerState<DetailScreenV149> {
       _syncDefaultTracks();
     }
     _loadDetail(silent: cached != null);
+  }
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    _scrollOffset.dispose();
+    super.dispose();
   }
 
   Future<void> _loadDetail({bool silent = false}) async {
@@ -214,10 +229,10 @@ class _DetailScreenV149State extends ConsumerState<DetailScreenV149> {
         }
       }
 
-      if (_detailRamCacheV149.length >= 40) {
-        _detailRamCacheV149.remove(_detailRamCacheV149.keys.first);
+      if (_detailRamCacheV1410.length >= 40) {
+        _detailRamCacheV1410.remove(_detailRamCacheV1410.keys.first);
       }
-      _detailRamCacheV149[widget.itemId] = _DetailCacheEntryV149(
+      _detailRamCacheV1410[widget.itemId] = _DetailCacheEntryV1410(
         item: item,
         versions: versions,
         seasons: seasons,
@@ -484,55 +499,25 @@ class _DetailScreenV149State extends ConsumerState<DetailScreenV149> {
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            expandedHeight: 290,
-            pinned: true,
-            backgroundColor: VeloxColors.background,
-            leading: IconButton(
-              icon: const Icon(Icons.arrow_back_rounded),
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
-            actions: [
-              IconButton(
-                tooltip: item.played ? s.watched : s.markWatched,
-                icon: Icon(
-                  item.played
-                      ? Icons.check_circle_rounded
-                      : Icons.check_circle_outline_rounded,
-                  color: item.played
-                      ? VeloxColors.emerald
-                      : VeloxColors.foreground,
-                ),
-                onPressed: () => _togglePlayed(api, s),
-              ),
-              IconButton(
-                tooltip: s.favorite,
-                icon: Icon(
-                  item.isFavorite
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  color: item.isFavorite
-                      ? VeloxColors.accent
-                      : VeloxColors.foreground,
-                ),
-                onPressed: () => _toggleFavorite(api, s),
-              ),
-              if (item.isPlayable)
-                IconButton(
-                  tooltip: s.download,
-                  icon: const Icon(Icons.download_rounded),
-                  onPressed: () => _triggerDownload(
-                    api,
-                    activeVer?.item ?? item,
-                    s,
-                    source: source,
-                  ),
-                ),
-            ],
-            flexibleSpace: FlexibleSpaceBar(
-              background: Stack(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Layer 1: Full-bleed Parallax Backdrop (shifts slowly and fades gently on scroll)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 390,
+            child: ValueListenableBuilder<double>(
+              valueListenable: _scrollOffset,
+              builder: (_, offset, child) {
+                final fade = (1.0 - (offset / 280.0)).clamp(0.18, 1.0);
+                return Transform.translate(
+                  offset: Offset(0, -offset * 0.32),
+                  child: Opacity(opacity: fade, child: child),
+                );
+              },
+              child: Stack(
                 fit: StackFit.expand,
                 children: [
                   PosterImage(imageUrl: backdropUrl, headers: api.authHeaders),
@@ -541,78 +526,75 @@ class _DetailScreenV149State extends ConsumerState<DetailScreenV149> {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        stops: [0.0, 0.45, 1.0],
+                        stops: [0.0, 0.42, 0.78, 1.0],
                         colors: [
                           Color(0x99000000),
-                          Color(0x33000000),
+                          Color(0x28000000),
+                          Color(0xD8000000),
                           VeloxColors.background,
                         ],
                       ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 18,
-                    right: 18,
-                    bottom: 12,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (logoUrl != null)
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              maxHeight: 74,
-                              maxWidth: 260,
-                            ),
-                            child: CachedNetworkImage(
-                              imageUrl: logoUrl,
-                              httpHeaders: api.authHeaders,
-                              fit: BoxFit.contain,
-                              alignment: Alignment.bottomLeft,
-                              errorWidget: (_, _, _) => _TitleText(
-                                item.isEpisode && item.seriesName != null
-                                    ? item.seriesName!
-                                    : item.name,
-                              ),
-                            ),
-                          )
-                        else
-                          _TitleText(
-                            item.isEpisode && item.seriesName != null
-                                ? item.seriesName!
-                                : item.name,
-                          ),
-                        if (item.isEpisode) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            item.episodeCode.isNotEmpty
-                                ? '${item.episodeCode} : ${item.name}'
-                                : item.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                              shadows: [
-                                Shadow(color: Colors.black87, blurRadius: 8),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
                     ),
                   ),
                 ],
               ),
             ),
           ),
-          SliverToBoxAdapter(
+
+          // Layer 2: Scrollable Content (Logo scrolls WITH content — NEVER sliced in half!)
+          SingleChildScrollView(
+            controller: _scrollCtrl,
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 4, 18, 40),
+              padding: const EdgeInsets.fromLTRB(18, 210, 18, 44),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (logoUrl != null)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxHeight: 78,
+                        maxWidth: 268,
+                      ),
+                      child: CachedNetworkImage(
+                        imageUrl: logoUrl,
+                        httpHeaders: api.authHeaders,
+                        fit: BoxFit.contain,
+                        alignment: Alignment.bottomLeft,
+                        errorWidget: (_, _, _) => _TitleText(
+                          item.isEpisode && item.seriesName != null
+                              ? item.seriesName!
+                              : item.name,
+                        ),
+                      ),
+                    )
+                  else
+                    _TitleText(
+                      item.isEpisode && item.seriesName != null
+                          ? item.seriesName!
+                          : item.name,
+                    ),
+                  if (item.isEpisode) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      item.episodeCode.isNotEmpty
+                          ? '${item.episodeCode} : ${item.name}'
+                          : item.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        shadows: [
+                          Shadow(color: Colors.black87, blurRadius: 8),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
                   // Metadata row (Rating, OfficialRating, Year, Runtime/Seasons)
                   Wrap(
                     spacing: 8,
@@ -1177,6 +1159,89 @@ class _DetailScreenV149State extends ConsumerState<DetailScreenV149> {
                   _buildMediaInfoSection(item, source, s),
                 ],
               ),
+            ),
+          ),
+
+          // Layer 3: Pinned Transparent-to-Dark Top Bar
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: ValueListenableBuilder<double>(
+              valueListenable: _scrollOffset,
+              builder: (_, offset, _) {
+                final barAlpha = ((offset - 120.0) / 100.0).clamp(0.0, 0.92);
+                final titleAlpha = ((offset - 190.0) / 70.0).clamp(0.0, 1.0);
+                return Container(
+                  color: VeloxColors.background.withValues(alpha: barAlpha),
+                  child: SafeArea(
+                    bottom: false,
+                    child: SizedBox(
+                      height: 54,
+                      child: Row(
+                        children: [
+                          const SizedBox(width: 4),
+                          IconButton(
+                            icon: const Icon(Icons.arrow_back_rounded),
+                            onPressed: () => Navigator.of(context).maybePop(),
+                          ),
+                          Expanded(
+                            child: Opacity(
+                              opacity: titleAlpha,
+                              child: Text(
+                                item.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: item.played ? s.watched : s.markWatched,
+                            icon: Icon(
+                              item.played
+                                  ? Icons.check_circle_rounded
+                                  : Icons.check_circle_outline_rounded,
+                              color: item.played
+                                  ? VeloxColors.emerald
+                                  : VeloxColors.foreground,
+                            ),
+                            onPressed: () => _togglePlayed(api, s),
+                          ),
+                          IconButton(
+                            tooltip: s.favorite,
+                            icon: Icon(
+                              item.isFavorite
+                                  ? Icons.favorite_rounded
+                                  : Icons.favorite_border_rounded,
+                              color: item.isFavorite
+                                  ? VeloxColors.accent
+                                  : VeloxColors.foreground,
+                            ),
+                            onPressed: () => _toggleFavorite(api, s),
+                          ),
+                          if (item.isPlayable)
+                            IconButton(
+                              tooltip: s.download,
+                              icon: const Icon(Icons.download_rounded),
+                              onPressed: () => _triggerDownload(
+                                api,
+                                activeVer?.item ?? item,
+                                s,
+                                source: source,
+                              ),
+                            ),
+                          const SizedBox(width: 4),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ],

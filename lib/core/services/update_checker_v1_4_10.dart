@@ -5,8 +5,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class AppUpdateInfoV149 {
-  const AppUpdateInfoV149({
+class AppUpdateInfoV1410 {
+  const AppUpdateInfoV1410({
     required this.versionCode,
     required this.versionName,
     required this.apkUrl,
@@ -19,18 +19,18 @@ class AppUpdateInfoV149 {
   final String notes;
 }
 
-class UpdateCheckerV149 {
-  UpdateCheckerV149({Future<String?> Function(String url)? fetcher})
+class UpdateCheckerV1410 {
+  UpdateCheckerV1410({Future<String?> Function(String url)? fetcher})
       : _fetcher = fetcher ?? _defaultHttpGet;
 
-  static const int currentVersionCode = 149;
-  static const String currentVersionName = '1.4.9';
+  static const int currentVersionCode = 150;
+  static const String currentVersionName = '1.4.10';
   static const String defaultManifestUrl =
       'https://raw.githubusercontent.com/FGHIJKZ/Velox/main/update.json';
 
   final Future<String?> Function(String url) _fetcher;
 
-  Future<AppUpdateInfoV149?> checkForUpdate({
+  Future<AppUpdateInfoV1410?> checkForUpdate({
     String url = defaultManifestUrl,
   }) async {
     try {
@@ -45,9 +45,9 @@ class UpdateCheckerV149 {
     }
   }
 
-  static AppUpdateInfoV149? parseIfNewer(
+  static AppUpdateInfoV1410? parseIfNewer(
     String rawJson, {
-    int currentVersionCode = UpdateCheckerV149.currentVersionCode,
+    int currentVersionCode = UpdateCheckerV1410.currentVersionCode,
   }) {
     try {
       final decoded = jsonDecode(rawJson);
@@ -63,7 +63,7 @@ class UpdateCheckerV149 {
         return null;
       }
       if (remoteCode <= currentVersionCode) return null;
-      return AppUpdateInfoV149(
+      return AppUpdateInfoV1410(
         versionCode: remoteCode,
         versionName: remoteName,
         apkUrl: apkUrl,
@@ -90,8 +90,8 @@ class UpdateCheckerV149 {
   }
 }
 
-class AppUpdateStateV149 {
-  const AppUpdateStateV149({
+class AppUpdateStateV1410 {
+  const AppUpdateStateV1410({
     this.availableUpdate,
     this.checking = false,
     this.downloading = false,
@@ -100,15 +100,15 @@ class AppUpdateStateV149 {
     this.statusMessage,
   });
 
-  final AppUpdateInfoV149? availableUpdate;
+  final AppUpdateInfoV1410? availableUpdate;
   final bool checking;
   final bool downloading;
   final double progress;
   final String? error;
   final String? statusMessage;
 
-  AppUpdateStateV149 copyWith({
-    AppUpdateInfoV149? availableUpdate,
+  AppUpdateStateV1410 copyWith({
+    AppUpdateInfoV1410? availableUpdate,
     bool clearUpdate = false,
     bool? checking,
     bool? downloading,
@@ -117,7 +117,7 @@ class AppUpdateStateV149 {
     bool clearError = false,
     String? statusMessage,
   }) {
-    return AppUpdateStateV149(
+    return AppUpdateStateV1410(
       availableUpdate:
           clearUpdate ? null : (availableUpdate ?? this.availableUpdate),
       checking: checking ?? this.checking,
@@ -129,7 +129,7 @@ class AppUpdateStateV149 {
   }
 }
 
-class AppUpdateControllerV149 extends Notifier<AppUpdateStateV149> {
+class AppUpdateControllerV1410 extends Notifier<AppUpdateStateV1410> {
   static const _methodChannel = MethodChannel('velox/updater');
   static const _progressChannel = EventChannel('velox/updater_progress');
 
@@ -137,12 +137,12 @@ class AppUpdateControllerV149 extends Notifier<AppUpdateStateV149> {
   DateTime? _lastCheckedAt;
 
   @override
-  AppUpdateStateV149 build() {
+  AppUpdateStateV1410 build() {
     ref.onDispose(() => _progressSub?.cancel());
-    return const AppUpdateStateV149();
+    return const AppUpdateStateV1410();
   }
 
-  Future<AppUpdateInfoV149?> checkForUpdateIfStale({
+  Future<AppUpdateInfoV1410?> checkForUpdateIfStale({
     Duration minInterval = const Duration(minutes: 30),
   }) async {
     final last = _lastCheckedAt;
@@ -152,11 +152,11 @@ class AppUpdateControllerV149 extends Notifier<AppUpdateStateV149> {
     return checkForUpdate();
   }
 
-  Future<AppUpdateInfoV149?> checkForUpdate() async {
+  Future<AppUpdateInfoV1410?> checkForUpdate() async {
     if (state.checking) return state.availableUpdate;
     state = state.copyWith(checking: true, clearError: true);
     _lastCheckedAt = DateTime.now();
-    final info = await UpdateCheckerV149().checkForUpdate();
+    final info = await UpdateCheckerV1410().checkForUpdate();
     state = state.copyWith(
       checking: false,
       availableUpdate: info,
@@ -221,7 +221,7 @@ class AppUpdateControllerV149 extends Notifier<AppUpdateStateV149> {
   }
 }
 
-final appUpdateProviderV149 =
-    NotifierProvider<AppUpdateControllerV149, AppUpdateStateV149>(
-  AppUpdateControllerV149.new,
+final appUpdateProviderV1410 =
+    NotifierProvider<AppUpdateControllerV1410, AppUpdateStateV1410>(
+  AppUpdateControllerV1410.new,
 );

@@ -23,13 +23,13 @@ import '../downloads/download_controller_v4.dart';
 import 'player_args.dart';
 
 enum SubtitleSizePreset {
-  small(22.0),
-  medium(28.0),
-  large(34.0);
+  small(20.0, 1.0),
+  medium(26.0, 1.35),
+  large(32.0, 1.65);
 
-  const SubtitleSizePreset(this.fontSize);
-
+  const SubtitleSizePreset(this.fontSize, this.mpvScale);
   final double fontSize;
+  final double mpvScale;
 
   String label(AppStrings s) {
     switch (this) {
@@ -67,17 +67,17 @@ enum AspectFitMode {
   }
 }
 
-class VideoPlayerScreenV149 extends ConsumerStatefulWidget {
-  const VideoPlayerScreenV149({super.key, required this.args});
+class VideoPlayerScreenV1410 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV1410({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreenV149> createState() =>
-      _VideoPlayerScreenV149State();
+  ConsumerState<VideoPlayerScreenV1410> createState() =>
+      _VideoPlayerScreenV1410State();
 }
 
-class _VideoPlayerScreenV149State extends ConsumerState<VideoPlayerScreenV149>
+class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
     with SingleTickerProviderStateMixin {
   static const _speedSteps = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
@@ -283,14 +283,31 @@ class _VideoPlayerScreenV149State extends ConsumerState<VideoPlayerScreenV149>
     if (platform is NativePlayer) {
       await platform.setProperty('hwdec', 'auto-safe');
       await platform.setProperty('sub-ass', 'yes');
-      await platform.setProperty('sub-back-color', '0/0/0/0');
-      await platform.setProperty('sub-border-size', '2.2');
+      await platform.setProperty('sub-border-size', '2.4');
       await platform.setProperty('sub-shadow-offset', '1.2');
+      await _applyMpvSubtitleProps();
       await platform.setProperty('tls-verify', 'no');
       await platform.setProperty('ytdl', 'no');
       await platform.setProperty('network-timeout', '30');
       await platform.setProperty('user-agent', 'Velox/1.4');
     }
+  }
+
+  Future<void> _applyMpvSubtitleProps() async {
+    final platform = _player.platform;
+    if (platform is! NativePlayer) return;
+    final prefs = ref.read(playerPrefsProviderV148);
+    try {
+      await platform.setProperty('sub-scale', _subSize.mpvScale.toStringAsFixed(2));
+      await platform.setProperty(
+        'sub-margin-y',
+        prefs.subBottomPadding.round().toString(),
+      );
+      await platform.setProperty(
+        'sub-back-color',
+        prefs.subBackground ? '0/0/0/0.65' : '0/0/0/0',
+      );
+    } catch (_) {}
   }
 
   Future<void> _applySubDelay(double sec) async {
@@ -1067,7 +1084,10 @@ class _VideoPlayerScreenV149State extends ConsumerState<VideoPlayerScreenV149>
                   max: 120,
                   divisions: 27,
                   activeColor: VeloxColors.accent,
-                  onChanged: (v) => notifier.setSubBottomPadding(v),
+                  onChanged: (v) {
+                    notifier.setSubBottomPadding(v);
+                    unawaited(_applyMpvSubtitleProps());
+                  },
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -1076,7 +1096,10 @@ class _VideoPlayerScreenV149State extends ConsumerState<VideoPlayerScreenV149>
                   ),
                   value: prefs.subBackground,
                   activeThumbColor: VeloxColors.accent,
-                  onChanged: (v) => notifier.setSubBackground(v),
+                  onChanged: (v) {
+                    notifier.setSubBackground(v);
+                    unawaited(_applyMpvSubtitleProps());
+                  },
                 ),
               ],
             ),
@@ -1524,6 +1547,7 @@ class _VideoPlayerScreenV149State extends ConsumerState<VideoPlayerScreenV149>
           final next = SubtitleSizePreset
               .values[(_subSize.index + 1) % SubtitleSizePreset.values.length];
           setState(() => _subSize = next);
+          unawaited(_applyMpvSubtitleProps());
           _flashGesture(next.label(s));
         } else if (action == 'sub_delay') {
           _showSubDelayDialog(s);
