@@ -1,6 +1,6 @@
 {
-  "versionCode": 151,
-  "versionName": "1.4.11",
-  "apkUrl": "https://raw.githubusercontent.com/FGHIJKZ/Velox/main/releases/velox_v1.4.11.apk",
-  "notes": "เพิ่มใหม่:\n• ฝังเครื่องเล่น AndroidX Media3 ExoPlayer คู่กับ MPV รองรับ Hardware Decode ประหยัดแบต, Dolby Vision / HDR10+ Native, เลือกแทร็กเสียงและซับไตเติลในไฟล์ MKV พร้อมท่าทางปัดปรับแสง/เสียง/กรอเวลาและกดค้าง 2.0x ครบชุด\n• ปุ่ม 'เล่นต่อ' แบบแถบความคืบหน้าในตัว (Split-Progress Button) สไตล์ Yamby แสดงเปอร์เซ็นต์ที่ดูไปแล้วในปุ่มทันที\n• ปุ่มลูกศร (▾) ข้างปุ่มเล่น เปิดเมนูเลือก 'เล่นตั้งแต่เริ่มต้น', 'เล่นด้วย ExoPlayer', 'เล่นด้วย MPV' หรือ 'เล่นด้วยแอปภายนอก'\n\nปรับปรุง:\n• เปิด R8 Shrinker (isMinifyEnabled + isShrinkResources) และ build ด้วย --split-debug-info เพื่อรีดขนาดไฟล์ APK ให้เล็กลงแม้ฝังเครื่องเล่น ExoPlayer เพิ่มเข้ามาแล้ว"
+  "versionCode": 10500,
+  "versionName": "1.5.0",
+  "apkUrl": "https://raw.githubusercontent.com/FGHIJKZ/Velox/main/releases/velox_v1.5.0.apk",
+  "notes": "ปรับปรุง:\n• แตะการ์ดตอนในแถบ 'ตอนจากซีซั่น' เพื่อเปิดหน้ารายละเอียดของตอนนั้นก่อน (ดูเรื่องย่อ คะแนน เลือกเสียง/ซับ และเลือกเครื่องเล่น MPV/ExoPlayer ได้เหมือน Yamby)\n• แถบด้านบนของหน้า Detail เปลี่ยนเป็นสีดำทึบ 100% เมื่อไถลง ไม่เห็นโลโก้ซ้อนด้านหลังแถบ\n• ปรับระบบเลขเวอร์ชันเป็นมาตรฐานสากล SemVer (1.5.0 / 10500)"
 }

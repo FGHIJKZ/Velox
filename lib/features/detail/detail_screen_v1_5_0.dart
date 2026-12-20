@@ -42,8 +42,8 @@ class _VersionEntry {
   }
 }
 
-class _DetailCacheEntryV1411 {
-  const _DetailCacheEntryV1411({
+class _DetailCacheEntryV150 {
+  const _DetailCacheEntryV150({
     required this.item,
     required this.versions,
     required this.seasons,
@@ -64,10 +64,10 @@ class _DetailCacheEntryV1411 {
   final String? parentSeriesLogoTag;
 }
 
-final Map<String, _DetailCacheEntryV1411> _detailRamCacheV1411 = {};
+final Map<String, _DetailCacheEntryV150> _detailRamCacheV150 = {};
 
-class DetailScreenV1411 extends ConsumerStatefulWidget {
-  const DetailScreenV1411({
+class DetailScreenV150 extends ConsumerStatefulWidget {
+  const DetailScreenV150({
     super.key,
     required this.itemId,
     this.alternateItemIds = const [],
@@ -77,10 +77,10 @@ class DetailScreenV1411 extends ConsumerStatefulWidget {
   final List<String> alternateItemIds;
 
   @override
-  ConsumerState<DetailScreenV1411> createState() => _DetailScreenV1411State();
+  ConsumerState<DetailScreenV150> createState() => _DetailScreenV150State();
 }
 
-class _DetailScreenV1411State extends ConsumerState<DetailScreenV1411> {
+class _DetailScreenV150State extends ConsumerState<DetailScreenV150> {
   MediaItem? _item;
   List<_VersionEntry> _versions = const [];
   int _selectedVersionIdx = 0;
@@ -114,7 +114,7 @@ class _DetailScreenV1411State extends ConsumerState<DetailScreenV1411> {
         _scrollOffset.value = _scrollCtrl.offset.clamp(0.0, 420.0);
       }
     });
-    final cached = _detailRamCacheV1411[widget.itemId];
+    final cached = _detailRamCacheV150[widget.itemId];
     if (cached != null) {
       _item = cached.item;
       _versions = cached.versions;
@@ -229,10 +229,10 @@ class _DetailScreenV1411State extends ConsumerState<DetailScreenV1411> {
         }
       }
 
-      if (_detailRamCacheV1411.length >= 40) {
-        _detailRamCacheV1411.remove(_detailRamCacheV1411.keys.first);
+      if (_detailRamCacheV150.length >= 40) {
+        _detailRamCacheV150.remove(_detailRamCacheV150.keys.first);
       }
-      _detailRamCacheV1411[widget.itemId] = _DetailCacheEntryV1411(
+      _detailRamCacheV150[widget.itemId] = _DetailCacheEntryV150(
         item: item,
         versions: versions,
         seasons: seasons,
@@ -1285,7 +1285,7 @@ class _DetailScreenV1411State extends ConsumerState<DetailScreenV1411> {
             child: ValueListenableBuilder<double>(
               valueListenable: _scrollOffset,
               builder: (_, offset, _) {
-                final barAlpha = ((offset - 120.0) / 100.0).clamp(0.0, 0.92);
+                final barAlpha = ((offset - 110.0) / 90.0).clamp(0.0, 1.0);
                 final titleAlpha = ((offset - 190.0) / 70.0).clamp(0.0, 1.0);
                 return Container(
                   color: VeloxColors.background.withValues(alpha: barAlpha),
@@ -1521,13 +1521,10 @@ class _DetailScreenV1411State extends ConsumerState<DetailScreenV1411> {
                     children: [
                       FocusableCard(
                         borderRadius: 12,
-                        onTap: () => context.push(
-                          '/player',
-                          extra: PlayerArgs.online(
-                            item: ep,
-                            episodeQueue: _episodes,
-                          ),
-                        ),
+                        onTap: () {
+                          if (ep.id == _item?.id) return;
+                          context.push('/item/${ep.id}');
+                        },
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(12),
                           child: SizedBox(

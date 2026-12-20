@@ -1,7 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../features/detail/detail_screen_v1_4_11.dart';
+import '../features/detail/detail_screen_v1_5_0.dart';
 import '../features/downloads/downloads_screen_v5.dart';
 import '../features/favorites/favorites_screen_v1_4_1.dart';
 import '../features/home/home_screen_v1_4_8.dart';
@@ -12,8 +12,8 @@ import '../features/player/exo_player_screen_v1_4_11.dart';
 import '../features/player/player_args.dart';
 import '../features/player/video_player_screen_v1_4_10.dart';
 import '../features/requests/requests_screen_v6.dart';
-import '../features/servers/servers_screen_v1_4_11.dart';
-import '../shared/widgets/adaptive_shell_v1_4_11.dart';
+import '../features/servers/servers_screen_v1_5_0.dart';
+import '../shared/widgets/adaptive_shell_v1_5_0.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -202,7 +202,7 @@ GoRouter createAppRouter() {
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return AdaptiveShellV1411(navigationShell: navigationShell);
+          return AdaptiveShellV150(navigationShell: navigationShell);
         },
         branches: [
           StatefulShellBranch(
@@ -243,7 +243,7 @@ GoRouter createAppRouter() {
             routes: [
               GoRoute(
                 path: '/servers',
-                builder: (_, _) => const ServersScreenV1411(),
+                builder: (_, _) => const ServersScreenV150(),
               ),
             ],
           ),
@@ -274,7 +274,7 @@ GoRouter createAppRouter() {
           final alts = extra is List<String> ? extra : const <String>[];
           return _parallaxSlidePage(
             key: state.pageKey,
-            child: DetailScreenV1411(itemId: id, alternateItemIds: alts),
+            child: DetailScreenV150(itemId: id, alternateItemIds: alts),
           );
         },
       ),
