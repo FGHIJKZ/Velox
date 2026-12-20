@@ -69,6 +69,7 @@ import com.velox.player.data.model.PlayerEngine
 import com.velox.player.data.model.UpdateInfo
 import com.velox.player.data.storage.VeloxPrefs
 import com.velox.player.ui.components.VeloxExpressiveLoader
+import com.velox.player.ui.components.VeloxUpdateDialog
 import com.velox.player.ui.i18n.VeloxStrings
 import com.velox.player.ui.theme.VeloxColors
 import com.velox.player.ui.theme.yambySwitchColors
@@ -95,7 +96,6 @@ fun SettingsScreen(
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     var updateMsg by remember { mutableStateOf<String?>(null) }
-    var downloadingApk by remember { mutableStateOf(false) }
 
     val pageTitle = when (page) {
         SettingsPage.HUB -> strings.settings
@@ -348,65 +348,10 @@ fun SettingsScreen(
 
     val pendingUpdate = updateInfo
     if (pendingUpdate != null) {
-        AlertDialog(
-            onDismissRequest = { if (!downloadingApk) updateInfo = null },
-            containerColor = VeloxColors.Surface,
-            title = { Text("อัปเดตใหม่ v${pendingUpdate.versionName}", color = Color.White, fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    Text(pendingUpdate.notes, color = Color.White.copy(alpha = 0.88f), fontSize = 13.5.sp)
-                    if (downloadingApk) {
-                        Spacer(Modifier.height(14.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            VeloxExpressiveLoader(dotSize = 6.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Text(if (strings.isThai) "กำลังดาวน์โหลดไฟล์ติดตั้ง..." else "Downloading APK...", color = VeloxColors.SkyAccent, fontSize = 13.sp)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = !downloadingApk,
-                    onClick = {
-                        scope.launch {
-                            downloadingApk = true
-                            val file = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val client = buildVeloxOkHttpClient(false)
-                                    val req = Request.Builder().url(pendingUpdate.apkUrl).get().build()
-                                    val out = File(context.cacheDir, "velox_v${pendingUpdate.versionName}.apk")
-                                    client.newCall(req).execute().use { resp ->
-                                        if (!resp.isSuccessful) return@use null
-                                        resp.body?.byteStream()?.use { input ->
-                                            out.outputStream().use { output -> input.copyTo(output) }
-                                        }
-                                        out
-                                    }
-                                }.getOrNull()
-                            }
-                            downloadingApk = false
-                            if (file != null && file.exists()) {
-                                updateInfo = null
-                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                val intent = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(uri, "application/vnd.android.package-archive")
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                context.startActivity(intent)
-                            }
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = VeloxColors.SkyAccent, contentColor = VeloxColors.OnSkyAccent),
-                ) {
-                    Text(if (strings.isThai) "ดาวน์โหลดและติดตั้ง" else "Download & Install", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(enabled = !downloadingApk, onClick = { updateInfo = null }) {
-                    Text(strings.cancel, color = VeloxColors.Muted)
-                }
-            },
+        VeloxUpdateDialog(
+            update = pendingUpdate,
+            strings = strings,
+            onDismiss = { updateInfo = null },
         )
     }
 }

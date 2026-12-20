@@ -1,5 +1,6 @@
 package com.velox.player.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -12,10 +13,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -27,10 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,17 +44,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.velox.player.R
 import com.velox.player.data.api.MediaServerApi
 import com.velox.player.data.model.AppSettings
 import com.velox.player.data.model.MediaItem
+import com.velox.player.data.model.ServerType
 import com.velox.player.ui.components.VeloxContinueCard
 import com.velox.player.ui.components.VeloxExpressiveLoader
 import com.velox.player.ui.components.VeloxPosterCard
@@ -75,6 +78,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenLibrary: (viewId: String, title: String) -> Unit,
     onOpenItem: (itemId: String) -> Unit,
+    onReady: () -> Unit = {},
 ) {
     var loading by remember(api.server.id) { mutableStateOf(true) }
     var resumeItems by remember(api.server.id) { mutableStateOf<List<MediaItem>>(emptyList()) }
@@ -88,29 +92,34 @@ fun HomeScreen(
         loading = true
         runCatching {
             coroutineScope {
+                // Stage 1: fast above-the-fold data (Hero + My Media + Continue Watching)
                 val r = async { runCatching { api.getResumeItems() }.getOrDefault(emptyList()) }
                 val v = async { runCatching { api.getViews() }.getOrDefault(emptyList()) }
                 val l = async { runCatching { api.getLatestItems() }.getOrDefault(emptyList()) }
-                val tm = async { runCatching { api.getTopRated("Movie", 10) }.getOrDefault(emptyList()) }
-                val ts = async { runCatching { api.getTopRated("Series", 10) }.getOrDefault(emptyList()) }
                 val fetchedViews = v.await()
                 views = fetchedViews
                 resumeItems = r.await()
                 latest = l.await()
-                topMovies = tm.await()
-                topSeries = ts.await()
+                loading = false
+                onReady()
 
-                val perLib = fetchedViews.take(6).map { lib ->
+                // Stage 2: below-the-fold rows stream in cleanly without blocking Splash/Home
+                val tm = async { runCatching { api.getTopRated("Movie", 10) }.getOrDefault(emptyList()) }
+                val ts = async { runCatching { api.getTopRated("Series", 10) }.getOrDefault(emptyList()) }
+                val perLibDef = fetchedViews.take(6).map { lib ->
                     async {
                         val libItems = runCatching { api.getLatestItems(parentId = lib.id, limit = 15) }
                             .getOrDefault(emptyList())
                         lib to libItems
                     }
-                }.awaitAll().filter { it.second.isNotEmpty() }
-                libraryRows = perLib
+                }
+                topMovies = tm.await()
+                topSeries = ts.await()
+                libraryRows = perLibDef.awaitAll().filter { it.second.isNotEmpty() }
             }
         }
         loading = false
+        onReady()
     }
 
     val heroItems = remember(latest, topMovies) {
@@ -126,69 +135,59 @@ fun HomeScreen(
             .background(VeloxColors.Background)
             .statusBarsPadding(),
     ) {
-        // Yamby Clean Top Bar: Account (left) | Centered Server Name | Settings + Server Badge (right)
+        // Exact Yamby Top Bar: symmetric 16dp edges, thin Account + Settings icons, official Emby/Jellyfin vector logo
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
-                .padding(horizontal = 10.dp),
+                .height(52.dp)
+                .padding(horizontal = 16.dp),
         ) {
-            IconButton(
-                onClick = onOpenServers,
-                modifier = Modifier.align(Alignment.CenterStart),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.AccountCircle,
-                    contentDescription = strings.servers,
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp),
-                )
-            }
+            Icon(
+                imageVector = Icons.Outlined.AccountCircle,
+                contentDescription = strings.servers,
+                tint = Color(0xFFE2E8F0),
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(26.dp)
+                    .bounceClickable(scaleDown = 0.88f, onClick = onOpenServers),
+            )
 
             Text(
                 text = api.server.name,
-                color = Color.White,
-                fontSize = 17.5.sp,
-                fontWeight = FontWeight.Bold,
+                color = Color(0xFFF1F5F9),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(horizontal = 88.dp),
+                    .padding(horizontal = 76.dp),
             )
 
             Row(
                 modifier = Modifier.align(Alignment.CenterEnd),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                IconButton(onClick = onOpenSettings) {
-                    Icon(
-                        imageVector = Icons.Outlined.Settings,
-                        contentDescription = strings.settings,
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-                Box(
+                Icon(
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = strings.settings,
+                    tint = Color(0xFFE2E8F0),
                     modifier = Modifier
-                        .size(30.dp)
-                        .graphicsLayer { rotationZ = 45f }
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF52B54B))
+                        .size(24.dp)
+                        .bounceClickable(scaleDown = 0.88f, onClick = onOpenSettings),
+                )
+                Image(
+                    painter = painterResource(
+                        if (api.server.serverType == ServerType.JELLYFIN) R.drawable.ic_jellyfin_logo
+                        else R.drawable.ic_emby_logo,
+                    ),
+                    contentDescription = api.server.serverType.label,
+                    modifier = Modifier
+                        .size(26.dp)
                         .bounceClickable(scaleDown = 0.88f, onClick = onOpenServers),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = strings.servers,
-                        tint = Color.Black,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .graphicsLayer { rotationZ = -45f },
-                    )
-                }
-                Spacer(Modifier.width(6.dp))
+                )
             }
         }
 
@@ -223,17 +222,20 @@ fun HomeScreen(
                     }
                     HorizontalPager(
                         state = pagerState,
-                        contentPadding = PaddingValues(start = 16.dp, end = 42.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 40.dp),
                         pageSpacing = 12.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(206.dp),
+                            .height(186.dp),
                     ) { page ->
                         val hero = heroItems[page]
                         val bgType = if (hero.backdropImageTag != null) "Backdrop" else "Primary"
                         val bgTag = hero.backdropImageTag ?: hero.primaryImageTag
                         val bgUrl = remember(hero.id, bgType, bgTag) {
                             api.buildImageUrl(hero.id, bgType, bgTag, 1080)
+                        }
+                        val logoUrl = remember(hero.id, hero.logoImageTag) {
+                            hero.logoImageTag?.let { api.buildImageUrl(hero.id, "Logo", it, 500) }
                         }
                         Box(
                             modifier = Modifier
@@ -254,22 +256,37 @@ fun HomeScreen(
                                     .background(
                                         Brush.verticalGradient(
                                             0f to Color.Transparent,
-                                            0.50f to Color(0x18000000),
-                                            1f to Color(0xC0000000),
+                                            0.48f to Color(0x18000000),
+                                            1f to Color(0xC2000000),
                                         ),
                                     ),
                             )
-                            Text(
-                                text = hero.name,
-                                color = Color.White,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(start = 18.dp, end = 16.dp, bottom = 46.dp),
-                            )
+                            if (logoUrl != null) {
+                                AsyncImage(
+                                    model = logoUrl,
+                                    contentDescription = hero.name,
+                                    contentScale = ContentScale.Fit,
+                                    alignment = Alignment.BottomEnd,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(end = 16.dp, bottom = 44.dp)
+                                        .widthIn(max = 190.dp)
+                                        .heightIn(max = 64.dp),
+                                )
+                            } else {
+                                Text(
+                                    text = hero.name,
+                                    color = Color.White,
+                                    fontSize = 21.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(start = 24.dp, end = 16.dp, bottom = 44.dp),
+                                )
+                            }
                             val metaParts = buildList {
                                 if (hero.genres.isNotEmpty()) add(hero.genres.take(2).joinToString("·"))
                                 if (hero.effectiveYear != null) add("${hero.effectiveYear}")

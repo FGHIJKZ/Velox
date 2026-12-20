@@ -61,6 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -186,15 +187,22 @@ fun VeloxExpressiveLoader(
 @Composable
 fun VeloxSplashOverlay(
     visible: Boolean,
+    isReady: Boolean = true,
     onFinished: () -> Unit,
 ) {
     if (!visible) return
 
+    val readyState = rememberUpdatedState(isReady)
     val introProgress = remember { Animatable(0f) }
     val exitProgress = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
         introProgress.animateTo(1f, animationSpec = tween(durationMillis = 1450, easing = LinearEasing))
+        var waitedMs = 0
+        while (!readyState.value && waitedMs < 1750) {
+            delay(50)
+            waitedMs += 50
+        }
         exitProgress.animateTo(1f, animationSpec = tween(durationMillis = 360, easing = LinearEasing))
         onFinished()
     }

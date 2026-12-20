@@ -74,6 +74,8 @@ data class UpdateInfo(
     val versionName: String = "",
     val apkUrl: String = "",
     val notes: String = "",
+    val forceUpdate: Boolean = false,
+    val minVersionCode: Int = 0,
 )
 
 @Serializable

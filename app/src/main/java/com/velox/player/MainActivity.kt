@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,10 +36,12 @@ import com.velox.player.data.api.MediaServerApi
 import com.velox.player.data.model.AppSettings
 import com.velox.player.data.model.MediaItem
 import com.velox.player.data.model.PlayerEngine
+import com.velox.player.data.model.UpdateInfo
 import com.velox.player.data.storage.VeloxPrefs
 import com.velox.player.player.PlayerActivity
 import com.velox.player.ui.components.VeloxFloatingNavBar
 import com.velox.player.ui.components.VeloxSplashOverlay
+import com.velox.player.ui.components.VeloxUpdateDialog
 import com.velox.player.ui.i18n.VeloxStrings
 import com.velox.player.ui.screens.DetailScreen
 import com.velox.player.ui.screens.FavoritesScreen
@@ -111,6 +114,12 @@ private fun VeloxRootApp(
     val settings by prefs.settingsFlow.collectAsState(initial = AppSettings())
     val strings = remember(settings.language) { VeloxStrings(settings.language == "th") }
     var showSplash by remember { mutableStateOf(true) }
+    var homeReady by remember { mutableStateOf(false) }
+    var pendingUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+
+    LaunchedEffect(Unit) {
+        pendingUpdate = MediaServerApi.checkGitHubUpdate(BuildConfig.VERSION_CODE)
+    }
 
     Box(
         modifier = Modifier
@@ -125,6 +134,7 @@ private fun VeloxRootApp(
             }
 
             if (api == null) {
+                LaunchedEffect(Unit) { homeReady = true }
                 ServersScreen(
                     servers = loadedServers,
                     prefs = prefs,
@@ -167,6 +177,7 @@ private fun VeloxRootApp(
                                         nav.navigate("library?viewId=${Uri.encode(viewId)}&title=${Uri.encode(title)}&genre=")
                                     },
                                     onOpenItem = { id -> nav.navigate("detail/${Uri.encode(id)}") },
+                                    onReady = { homeReady = true },
                                 )
                                 1 -> SearchScreen(
                                     api = api,
@@ -277,10 +288,20 @@ private fun VeloxRootApp(
             }
         }
 
-        // Animated Yamby-style Launch Splash
+        // Classic v1.7.0 Splash waiting smoothly for Home data before zoom-fading out
         VeloxSplashOverlay(
             visible = showSplash,
+            isReady = homeReady,
             onFinished = { showSplash = false },
         )
+
+        val updateToShow = pendingUpdate
+        if (updateToShow != null && !showSplash) {
+            VeloxUpdateDialog(
+                update = updateToShow,
+                strings = strings,
+                onDismiss = { pendingUpdate = null },
+            )
+        }
     }
 }
