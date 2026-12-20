@@ -11,9 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,9 +25,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +52,7 @@ import coil3.compose.AsyncImage
 import com.velox.player.data.api.MediaServerApi
 import com.velox.player.data.model.AppSettings
 import com.velox.player.data.model.MediaItem
+import com.velox.player.ui.components.VeloxExpressiveLoader
 import com.velox.player.ui.components.VeloxPosterCard
 import com.velox.player.ui.i18n.VeloxStrings
 import com.velox.player.ui.theme.VeloxColors
@@ -54,6 +60,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PersonScreen(
     personId: String,
@@ -72,6 +79,7 @@ fun PersonScreen(
     var episodes by remember(personId) { mutableStateOf<List<MediaItem>>(emptyList()) }
     var isFav by remember(personId) { mutableStateOf(false) }
     var expandBio by remember(personId) { mutableStateOf(false) }
+    var sheetData by remember { mutableStateOf<Pair<String, List<MediaItem>>?>(null) }
 
     LaunchedEffect(personId) {
         loading = true
@@ -104,7 +112,7 @@ fun PersonScreen(
     ) {
         if (loading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = VeloxColors.SkyAccent)
+                VeloxExpressiveLoader(dotSize = 10.dp)
             }
         } else {
             val p = person
@@ -134,7 +142,7 @@ fun PersonScreen(
                             Brush.verticalGradient(
                                 0f to Color(0x38000000),
                                 0.52f to Color.Transparent,
-                                0.82f to Color(0xCC000000),
+                                0.82f to Color(0xCC0A0D12),
                                 1f to VeloxColors.Background,
                             ),
                         ),
@@ -181,13 +189,19 @@ fun PersonScreen(
 
                 Spacer(Modifier.height(22.dp))
                 if (movies.isNotEmpty()) {
-                    WorksRow(strings.movies, movies, api, settings.showRatingOnPoster, onOpenItem)
+                    WorksRow(strings.movies, strings.more, movies, api, settings.showRatingOnPoster, onOpenItem) {
+                        sheetData = strings.movies to movies
+                    }
                 }
                 if (series.isNotEmpty()) {
-                    WorksRow(strings.series, series, api, settings.showRatingOnPoster, onOpenItem)
+                    WorksRow(strings.series, strings.more, series, api, settings.showRatingOnPoster, onOpenItem) {
+                        sheetData = strings.series to series
+                    }
                 }
                 if (episodes.isNotEmpty()) {
-                    WorksRow(strings.episodes, episodes, api, settings.showRatingOnPoster, onOpenItem)
+                    WorksRow(strings.episodes, strings.more, episodes, api, settings.showRatingOnPoster, onOpenItem) {
+                        sheetData = strings.episodes to episodes
+                    }
                 }
             }
         }
@@ -229,23 +243,77 @@ fun PersonScreen(
             }
         }
     }
+
+    val openSheet = sheetData
+    if (openSheet != null) {
+        ModalBottomSheet(
+            onDismissRequest = { sheetData = null },
+            containerColor = VeloxColors.Surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 580.dp)
+                    .padding(horizontal = 16.dp),
+            ) {
+                Text(
+                    text = "${openSheet.first} (${openSheet.second.size})",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    contentPadding = PaddingValues(bottom = 28.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(openSheet.second, key = { it.id }) { item ->
+                        VeloxPosterCard(item = item, api = api, showRating = settings.showRatingOnPoster, width = 120.dp) {
+                            sheetData = null
+                            onOpenItem(item.id)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
 private fun WorksRow(
     title: String,
+    moreLabel: String,
     items: List<MediaItem>,
     api: MediaServerApi,
     showRating: Boolean,
     onOpenItem: (String) -> Unit,
+    onViewAll: () -> Unit,
 ) {
-    Text(
-        text = title,
-        color = Color.White,
-        fontSize = 17.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = moreLabel,
+            color = VeloxColors.SkyAccent,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clickable(onClick = onViewAll)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+        )
+    }
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),

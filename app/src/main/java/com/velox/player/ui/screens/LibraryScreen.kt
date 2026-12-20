@@ -18,8 +18,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Sort
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.velox.player.data.api.MediaServerApi
 import com.velox.player.data.model.AppSettings
 import com.velox.player.data.model.MediaItem
+import com.velox.player.ui.components.VeloxExpressiveLoader
 import com.velox.player.ui.components.VeloxPosterCard
 import com.velox.player.ui.i18n.VeloxStrings
 import com.velox.player.ui.theme.VeloxColors
@@ -106,7 +106,7 @@ fun LibraryScreen(
             )
             Box {
                 IconButton(onClick = { sortMenuOpen = true }) {
-                    Icon(Icons.Rounded.Sort, contentDescription = null, tint = Color.White)
+                    Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null, tint = Color.White)
                 }
                 DropdownMenu(
                     expanded = sortMenuOpen,
@@ -156,7 +156,7 @@ fun LibraryScreen(
 
         if (loading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = VeloxColors.SkyAccent)
+                VeloxExpressiveLoader()
             }
         } else if (items.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

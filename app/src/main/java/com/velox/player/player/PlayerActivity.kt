@@ -2,12 +2,14 @@ package com.velox.player.player
 
 import android.app.PictureInPictureParams
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.graphics.Typeface
 import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.util.Rational
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -16,8 +18,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,9 +49,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
@@ -53,9 +64,15 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -98,11 +115,14 @@ import androidx.media3.ui.PlayerView
 import com.velox.player.VeloxApp
 import com.velox.player.data.api.MediaServerApi
 import com.velox.player.data.model.AppSettings
-import com.velox.player.data.model.PlayerEngine
+import com.velox.player.data.model.MediaItem
 import com.velox.player.data.model.PlaybackResolution
+import com.velox.player.data.model.PlayerEngine
+import com.velox.player.ui.components.VeloxExpressiveLoader
 import com.velox.player.ui.components.VeloxWavySeekbar
 import com.velox.player.ui.components.YambyTrackPopup
 import com.velox.player.ui.components.YambyTrackRow
+import com.velox.player.ui.components.bounceClickable
 import com.velox.player.ui.i18n.VeloxStrings
 import com.velox.player.ui.i18n.formatYambyTrackLabels
 import com.velox.player.ui.theme.VeloxColors
@@ -117,9 +137,11 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 data class PlayerTrackEntry(
     val id: String,
@@ -139,6 +161,10 @@ class PlayerActivity : ComponentActivity() {
         const val EXTRA_SOURCE_ID = "source_id"
         const val EXTRA_ENGINE = "engine"
         const val EXTRA_START_MS = "start_ms"
+        const val EXTRA_SERIES_ID = "series_id"
+        const val EXTRA_SEASON_ID = "season_id"
+        const val EXTRA_AUDIO_LANG = "audio_lang"
+        const val EXTRA_SUB_LANG = "sub_lang"
     }
 
     private var inPipState = mutableStateOf(false)
@@ -154,6 +180,10 @@ class PlayerActivity : ComponentActivity() {
         val engine = runCatching { PlayerEngine.valueOf(intent.getStringExtra(EXTRA_ENGINE).orEmpty()) }
             .getOrDefault(PlayerEngine.MPV)
         val startMs = intent.getLongExtra(EXTRA_START_MS, 0L)
+        val seriesId = intent.getStringExtra(EXTRA_SERIES_ID)?.takeIf { it.isNotBlank() }
+        val seasonId = intent.getStringExtra(EXTRA_SEASON_ID)?.takeIf { it.isNotBlank() }
+        val audioLang = intent.getStringExtra(EXTRA_AUDIO_LANG)?.takeIf { it.isNotBlank() }
+        val subLang = intent.getStringExtra(EXTRA_SUB_LANG)?.takeIf { it.isNotBlank() }
         val prefs = (application as VeloxApp).prefs
 
         setContent {
@@ -161,11 +191,15 @@ class PlayerActivity : ComponentActivity() {
                 DualEnginePlayerScreen(
                     activity = this,
                     prefs = prefs,
-                    itemId = itemId,
-                    title = title,
+                    initialItemId = itemId,
+                    initialTitle = title,
                     preferredSourceId = sourceId,
                     initialEngine = engine,
-                    startMs = startMs,
+                    initialStartMs = startMs,
+                    seriesId = seriesId,
+                    seasonId = seasonId,
+                    preselectedAudioLang = audioLang,
+                    preselectedSubLang = subLang,
                     inPipMode = inPipState.value,
                     onEnterPip = { enterPipIfSupported() },
                     onExit = { finish() },
@@ -174,8 +208,8 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
-        super.onPictureInPictureModeChanged(isInPictureInPictureMode)
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPipState.value = isInPictureInPictureMode
     }
 
@@ -199,20 +233,30 @@ class PlayerActivity : ComponentActivity() {
 }
 
 @OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DualEnginePlayerScreen(
     activity: PlayerActivity,
     prefs: com.velox.player.data.storage.VeloxPrefs,
-    itemId: String,
-    title: String,
+    initialItemId: String,
+    initialTitle: String,
     preferredSourceId: String?,
     initialEngine: PlayerEngine,
-    startMs: Long,
+    initialStartMs: Long,
+    seriesId: String?,
+    seasonId: String?,
+    preselectedAudioLang: String?,
+    preselectedSubLang: String?,
     inPipMode: Boolean,
     onEnterPip: () -> Unit,
     onExit: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    var activeItemId by remember { mutableStateOf(initialItemId) }
+    var activeTitle by remember { mutableStateOf(initialTitle) }
+    var activeStartMs by remember { mutableLongStateOf(initialStartMs) }
+    var siblingEpisodes by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+
     var settings by remember { mutableStateOf(AppSettings()) }
     var api by remember { mutableStateOf<MediaServerApi?>(null) }
     var resolved by remember { mutableStateOf<PlaybackResolution?>(null) }
@@ -220,29 +264,32 @@ private fun DualEnginePlayerScreen(
 
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(true) }
-    var positionMs by remember { mutableLongStateOf(startMs) }
+    var positionMs by remember { mutableLongStateOf(initialStartMs) }
     var durationMs by remember { mutableLongStateOf(0L) }
+    var cacheSpeedText by remember { mutableStateOf("") }
     var speed by remember { mutableFloatStateOf(1.0f) }
     var holding2x by remember { mutableStateOf(false) }
     var preHoldSpeed by remember { mutableFloatStateOf(1.0f) }
-    var aspectMode by remember { mutableIntStateOf(0) } // 0=Fit, 1=Fill, 2=Stretch
+    var aspectMode by remember { mutableIntStateOf(0) }
 
     var osdVisible by remember { mutableStateOf(true) }
     var locked by remember { mutableStateOf(false) }
     var osdTick by remember { mutableIntStateOf(0) }
 
     var tracks by remember { mutableStateOf<List<PlayerTrackEntry>>(emptyList()) }
-    var openPopup by remember { mutableStateOf<String?>(null) } // "audio" | "sub" | null
+    var secondarySubId by remember { mutableStateOf("no") }
+    var openPopup by remember { mutableStateOf<String?>(null) } // "audio" | "sub" | "dual_sub" | null
+    var showSubStyleSheet by remember { mutableStateOf(false) }
 
-    var hudType by remember { mutableStateOf<String?>(null) } // "brightness" | "volume" | "seek" | "toast"
+    var hudType by remember { mutableStateOf<String?>(null) }
     var hudValue by remember { mutableFloatStateOf(0.5f) }
     var hudText by remember { mutableStateOf("") }
 
     var clockText by remember { mutableStateOf("") }
     var batteryPct by remember { mutableIntStateOf(-1) }
 
-    // Engine handles
     var exoPlayer by remember { mutableStateOf<ExoPlayer?>(null) }
+    var exoPlayerView by remember { mutableStateOf<PlayerView?>(null) }
     var mpvReady by remember { mutableStateOf(false) }
 
     val strings = remember(settings.language) { VeloxStrings(settings.language == "th") }
@@ -250,13 +297,28 @@ private fun DualEnginePlayerScreen(
     val batteryMgr = remember { activity.getSystemService(Context.BATTERY_SERVICE) as BatteryManager }
     val speedSteps = remember { listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f) }
 
+    val currentEpIndex = siblingEpisodes.indexOfFirst { it.id == activeItemId }
+    val hasPrevEp = currentEpIndex > 0
+    val hasNextEp = currentEpIndex >= 0 && currentEpIndex < siblingEpisodes.lastIndex
+
     fun bumpOsd() {
         osdVisible = true
         osdTick++
     }
 
-    // Load settings, active server & playback URL
-    LaunchedEffect(itemId) {
+    fun flashToast(msg: String) {
+        hudType = "toast"
+        hudText = msg
+        scope.launch {
+            delay(1100)
+            if (hudType == "toast" && hudText == msg) hudType = null
+        }
+    }
+
+    // Load settings, active server, sibling episodes & playback URL
+    LaunchedEffect(activeItemId) {
+        isBuffering = true
+        loadError = null
         val st = prefs.getSettings()
         settings = st
         val srv = prefs.getActiveServer()
@@ -266,14 +328,29 @@ private fun DualEnginePlayerScreen(
         }
         val a = MediaServerApi(srv)
         api = a
-        runCatching { a.resolvePlayback(itemId, preferredSourceId) }
-            .onSuccess { resolved = it }
+        if (siblingEpisodes.isEmpty() && !seriesId.isNullOrBlank()) {
+            siblingEpisodes = runCatching { a.getEpisodes(seriesId, seasonId) }.getOrDefault(emptyList())
+        }
+        runCatching { a.resolvePlayback(activeItemId, if (activeItemId == initialItemId) preferredSourceId else null) }
+            .onSuccess { res ->
+                resolved = res
+                if (initialEngine == PlayerEngine.MPV && mpvReady) {
+                    MPVLib.command(arrayOf("loadfile", res.streamUrl, "replace"))
+                    res.externalSubtitles.forEach { (url, sub) ->
+                        MPVLib.command(arrayOf("sub-add", url, "auto", sub.bestTitle, sub.language ?: "und"))
+                    }
+                } else if (initialEngine == PlayerEngine.EXO && exoPlayer != null) {
+                    exoPlayer?.setMediaItem(Media3Item.fromUri(res.streamUrl), activeStartMs)
+                    exoPlayer?.prepare()
+                    exoPlayer?.play()
+                }
+            }
             .onFailure { loadError = it.message ?: "ไม่สามารถเปิดไฟล์วิดีโอได้" }
     }
 
-    // Auto-hide OSD after 4 seconds
-    LaunchedEffect(osdVisible, osdTick, openPopup, locked) {
-        if (osdVisible && openPopup == null && !locked) {
+    // Auto-hide OSD
+    LaunchedEffect(osdVisible, osdTick, openPopup, showSubStyleSheet, locked) {
+        if (osdVisible && openPopup == null && !showSubStyleSheet && !locked) {
             delay(4000)
             osdVisible = false
         }
@@ -289,19 +366,18 @@ private fun DualEnginePlayerScreen(
         }
     }
 
-    // Report playback progress every 15s
-    LaunchedEffect(resolved) {
+    // Progress reporter
+    LaunchedEffect(resolved, activeItemId) {
         val res = resolved ?: return@LaunchedEffect
         val a = api ?: return@LaunchedEffect
         while (true) {
             delay(15_000)
             if (positionMs > 0) {
-                a.reportProgress(itemId, res.mediaSourceId, res.playSessionId, positionMs * 10_000L, !isPlaying, false)
+                a.reportProgress(activeItemId, res.mediaSourceId, res.playSessionId, positionMs * 10_000L, !isPlaying, false)
             }
         }
     }
 
-    // Engine control helpers
     fun togglePlayPause() {
         if (initialEngine == PlayerEngine.EXO) {
             exoPlayer?.let { if (it.isPlaying) it.pause() else it.play() }
@@ -330,6 +406,31 @@ private fun DualEnginePlayerScreen(
         } else if (mpvReady) {
             MPVLib.setPropertyDouble("speed", r.toDouble())
         }
+    }
+
+    fun takeScreenshot() {
+        if (initialEngine != PlayerEngine.MPV || !mpvReady) {
+            flashToast(if (strings.isThai) "แคปภาพรองรับบน MPV" else "Screenshot supported on MPV")
+            return
+        }
+        runCatching {
+            val pubDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Velox")
+            val dir = if (pubDir.exists() || pubDir.mkdirs()) pubDir else File(activity.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "Velox").apply { mkdirs() }
+            val out = File(dir, "velox_${System.currentTimeMillis()}.png")
+            MPVLib.command(arrayOf("screenshot-to-file", out.absolutePath))
+            flashToast(if (strings.isThai) "บันทึกภาพหน้าจอแล้ว" else "Screenshot saved")
+        }.onFailure {
+            flashToast(if (strings.isThai) "บันทึกภาพไม่สำเร็จ" else "Screenshot failed")
+        }
+    }
+
+    fun switchEpisode(ep: MediaItem) {
+        activeItemId = ep.id
+        activeTitle = "${ep.seriesName.orEmpty()} • ${ep.episodeCode} : ${ep.name}".trim(' ', '•')
+        activeStartMs = 0L
+        positionMs = 0L
+        durationMs = 0L
+        flashToast(ep.episodeCode.ifBlank { ep.name })
     }
 
     fun refreshMpvTracks() {
@@ -383,7 +484,7 @@ private fun DualEnginePlayerScreen(
         tracks = list
     }
 
-    // Poll MPV position / duration / pause / buffering
+    // Poll MPV state + live cache-speed
     LaunchedEffect(mpvReady) {
         if (initialEngine != PlayerEngine.MPV || !mpvReady) return@LaunchedEffect
         var tickCount = 0
@@ -392,17 +493,25 @@ private fun DualEnginePlayerScreen(
             val dur = runCatching { MPVLib.getPropertyDouble("duration") }.getOrNull()
             val paused = runCatching { MPVLib.getPropertyBoolean("pause") }.getOrNull()
             val cachePause = runCatching { MPVLib.getPropertyBoolean("paused-for-cache") }.getOrNull()
+            val bps = runCatching { MPVLib.getPropertyDouble("cache-speed") }.getOrNull()
             if (pos != null && pos >= 0) positionMs = (pos * 1000).toLong()
             if (dur != null && dur > 0) durationMs = (dur * 1000).toLong()
             if (paused != null) isPlaying = !paused
             isBuffering = (cachePause == true) || (durationMs == 0L)
+            if (bps != null && bps > 0) {
+                cacheSpeedText = if (bps >= 1024 * 1024) {
+                    String.format(Locale.US, "%.2f MB/s", bps / (1024 * 1024))
+                } else {
+                    "${(bps / 1024).roundToInt()} KB/s"
+                }
+            }
             if (tickCount % 4 == 0) refreshMpvTracks()
             tickCount++
             delay(400)
         }
     }
 
-    // Poll ExoPlayer position / duration / state
+    // Poll ExoPlayer state
     LaunchedEffect(exoPlayer) {
         val p = exoPlayer ?: return@LaunchedEffect
         while (true) {
@@ -414,14 +523,13 @@ private fun DualEnginePlayerScreen(
         }
     }
 
-    // Cleanup & final progress report
     DisposableEffect(Unit) {
         onDispose {
             val res = resolved
             val a = api
             if (res != null && a != null && positionMs > 0) {
                 scope.launch {
-                    a.reportProgress(itemId, res.mediaSourceId, res.playSessionId, positionMs * 10_000L, true, true)
+                    a.reportProgress(activeItemId, res.mediaSourceId, res.playSessionId, positionMs * 10_000L, true, true)
                 }
             }
             exoPlayer?.release()
@@ -454,8 +562,7 @@ private fun DualEnginePlayerScreen(
                         val player = ExoPlayer.Builder(ctx)
                             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
                             .build().apply {
-                                val mediaItem = Media3Item.fromUri(activeRes.streamUrl)
-                                setMediaItem(mediaItem, startMs)
+                                setMediaItem(Media3Item.fromUri(activeRes.streamUrl), activeStartMs)
                                 playWhenReady = true
                                 addListener(object : Player.Listener {
                                     override fun onTracksChanged(t: androidx.media3.common.Tracks) {
@@ -466,6 +573,7 @@ private fun DualEnginePlayerScreen(
                             }
                         exoPlayer = player
                         PlayerView(ctx).apply {
+                            exoPlayerView = this
                             this.player = player
                             useController = false
                             setBackgroundColor(AndroidColor.BLACK)
@@ -494,10 +602,11 @@ private fun DualEnginePlayerScreen(
                             2 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
                             else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
                         }
+                        pv.subtitleView?.setFractionalTextSize((settings.subFontSize / 950f).coerceIn(0.035f, 0.08f))
+                        pv.subtitleView?.setBottomPaddingFraction((settings.subBottomMargin / 260f).coerceIn(0.04f, 0.25f))
                     },
                 )
             } else {
-                // Native libmpv SurfaceView with exact Yamby libass & Turbo MKV tuning!
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
@@ -507,7 +616,6 @@ private fun DualEnginePlayerScreen(
                                     if (!mpvReady) {
                                         runCatching {
                                             MPVLib.create(ctx.applicationContext)
-                                            // Yamby Turbo MKV Startup & 25% Backward RAM Buffer
                                             if (settings.mpvTurboStartup) {
                                                 MPVLib.setOptionString("profile", "fast")
                                                 MPVLib.setOptionString("demuxer-lavf-probescore", "15")
@@ -529,7 +637,6 @@ private fun DualEnginePlayerScreen(
                                             if (settings.mpvForceStereo) {
                                                 MPVLib.setOptionString("audio-channels", "stereo")
                                             }
-                                            // Exact Yamby libass subtitle styling!
                                             MPVLib.setOptionString("sub-ass", "yes")
                                             MPVLib.setOptionString("sub-scale-with-window", "no")
                                             MPVLib.setOptionString("sub-scale-by-window", "yes")
@@ -539,10 +646,14 @@ private fun DualEnginePlayerScreen(
                                             MPVLib.setOptionString("sub-shadow-color", "#000000")
                                             MPVLib.setOptionString("sub-margin-y", settings.subBottomMargin.toInt().toString())
                                             MPVLib.setOptionString("stretch-image-subs-to-screen", "yes")
-                                            MPVLib.setOptionString("alang", settings.preferredAudioLang)
-                                            MPVLib.setOptionString("slang", settings.preferredSubLang)
-                                            if (startMs > 0L) {
-                                                MPVLib.setOptionString("start", String.format(Locale.US, "%.2f", startMs / 1000.0))
+                                            MPVLib.setOptionString("alang", preselectedAudioLang ?: settings.preferredAudioLang)
+                                            if (preselectedSubLang == "off") {
+                                                MPVLib.setOptionString("sid", "no")
+                                            } else {
+                                                MPVLib.setOptionString("slang", preselectedSubLang ?: settings.preferredSubLang)
+                                            }
+                                            if (activeStartMs > 0L) {
+                                                MPVLib.setOptionString("start", String.format(Locale.US, "%.2f", activeStartMs / 1000.0))
                                             }
                                             MPVLib.init()
                                             MPVLib.attachSurface(holder.surface)
@@ -560,15 +671,11 @@ private fun DualEnginePlayerScreen(
                                 }
 
                                 override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                                    if (mpvReady) {
-                                        MPVLib.setPropertyString("android-surface-size", "${width}x${height}")
-                                    }
+                                    if (mpvReady) MPVLib.setPropertyString("android-surface-size", "${width}x${height}")
                                 }
 
                                 override fun surfaceDestroyed(holder: SurfaceHolder) {
-                                    if (mpvReady) {
-                                        MPVLib.detachSurface()
-                                    }
+                                    if (mpvReady) MPVLib.detachSurface()
                                 }
                             })
                         }
@@ -595,7 +702,7 @@ private fun DualEnginePlayerScreen(
             }
         }
 
-        // Fullscreen Gesture Layer (Tap, Double-Tap, Left Brightness, Right Volume, Horizontal Seek, Long-Press 2x)
+        // Gesture Layer
         if (!inPipMode) {
             Box(
                 modifier = Modifier
@@ -613,9 +720,7 @@ private fun DualEnginePlayerScreen(
                                 if (locked) return@detectTapGestures
                                 val delta = if (offset.x < size.width / 2f) -settings.seekStepSeconds * 1000L else settings.seekStepSeconds * 1000L
                                 seekToMs(positionMs + delta)
-                                hudType = "toast"
-                                hudText = if (delta > 0) "+${settings.seekStepSeconds}s" else "-${settings.seekStepSeconds}s"
-                                scope.launch { delay(700); if (hudType == "toast") hudType = null }
+                                flashToast(if (delta > 0) "+${settings.seekStepSeconds}s" else "-${settings.seekStepSeconds}s")
                             },
                             onLongPress = {
                                 if (locked) return@detectTapGestures
@@ -693,10 +798,10 @@ private fun DualEnginePlayerScreen(
             )
         }
 
-        // Buffering Loader
+        // Expressive 120FPS Buffering Loader
         if (isBuffering && loadError == null) {
-            CircularProgressIndicator(
-                color = VeloxColors.SkyAccent,
+            VeloxExpressiveLoader(
+                dotSize = 10.dp,
                 modifier = Modifier.align(Alignment.Center),
             )
         }
@@ -733,7 +838,7 @@ private fun DualEnginePlayerScreen(
             }
         }
 
-        // Opposite-side Yamby Vertical Pill HUD (Brightness on Right, Volume on Left)
+        // Opposite-side Yamby Vertical Pill HUD
         if (hudType == "brightness" || hudType == "volume") {
             val isBright = hudType == "brightness"
             Box(
@@ -765,7 +870,7 @@ private fun DualEnginePlayerScreen(
                     )
                 }
                 Icon(
-                    imageVector = if (isBright) Icons.Rounded.Brightness6 else Icons.Rounded.VolumeUp,
+                    imageVector = if (isBright) Icons.Rounded.Brightness6 else Icons.AutoMirrored.Rounded.VolumeUp,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier
@@ -786,11 +891,11 @@ private fun DualEnginePlayerScreen(
             }
         }
 
-        // Yamby Fullscreen OSD Overlay
+        // Background Scrim for OSD
         AnimatedVisibility(
-            visible = osdVisible && !inPipMode && loadError == null,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            visible = osdVisible && !inPipMode && loadError == null && !locked,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(180)),
         ) {
             Box(
                 modifier = Modifier
@@ -803,172 +908,239 @@ private fun DualEnginePlayerScreen(
                             1f to Color(0xCC000000),
                         ),
                     ),
+            )
+        }
+
+        // Locked state button
+        AnimatedVisibility(
+            visible = osdVisible && !inPipMode && loadError == null && locked,
+            enter = slideInHorizontally(tween(220)) { -it } + fadeIn(),
+            exit = slideOutHorizontally(tween(200)) { -it } + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 22.dp),
+        ) {
+            PlayerCircleIcon(icon = Icons.Rounded.Lock, onClick = { locked = false; bumpOsd() })
+        }
+
+        val showUnlockedOsd = osdVisible && !inPipMode && loadError == null && !locked
+
+        // 1. TOP BAR (slides down from top)
+        AnimatedVisibility(
+            visible = showUnlockedOsd,
+            enter = slideInVertically(tween(220)) { -it } + fadeIn(tween(180)),
+            exit = slideOutVertically(tween(200)) { -it } + fadeOut(tween(160)),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (locked) {
-                    PlayerCircleIcon(
-                        icon = Icons.Rounded.Lock,
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .padding(start = 22.dp),
-                        onClick = { locked = false; bumpOsd() },
+                PlayerCircleIcon(icon = Icons.AutoMirrored.Rounded.ArrowBack, onClick = onExit)
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = activeTitle,
+                        color = Color.White,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                } else {
-                    // Top Bar
-                    Row(
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(initialEngine.label, color = VeloxColors.SkyAccent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        if (cacheSpeedText.isNotEmpty()) {
+                            Text(cacheSpeedText, color = Color.White.copy(alpha = 0.78f), fontSize = 11.5.sp)
+                        }
+                    }
+                }
+                PlayerCircleIcon(icon = Icons.Rounded.PictureInPictureAlt, onClick = onEnterPip)
+                Spacer(Modifier.width(8.dp))
+                PlayerCircleIcon(
+                    icon = Icons.Rounded.AspectRatio,
+                    onClick = { aspectMode = (aspectMode + 1) % 3; bumpOsd() },
+                )
+                Spacer(Modifier.width(8.dp))
+                PlayerCircleIcon(
+                    icon = Icons.Rounded.Tune,
+                    onClick = { showSubStyleSheet = true },
+                )
+                Spacer(Modifier.width(10.dp))
+                if (batteryPct in 0..100) {
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFF16A34A))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
-                        PlayerCircleIcon(icon = Icons.AutoMirrored.Rounded.ArrowBack, onClick = onExit)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = title,
-                                color = Color.White,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = initialEngine.label,
-                                color = VeloxColors.SkyAccent,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
+                        Text("$batteryPct", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(clockText, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        // 2. LEFT CENTER: Screenshot + Lock (slides in from left)
+        AnimatedVisibility(
+            visible = showUnlockedOsd,
+            enter = slideInHorizontally(tween(220)) { -it } + fadeIn(tween(180)),
+            exit = slideOutHorizontally(tween(200)) { -it } + fadeOut(tween(160)),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 20.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PlayerCircleIcon(icon = Icons.Rounded.CameraAlt, onClick = { takeScreenshot() })
+                PlayerCircleIcon(icon = Icons.Rounded.LockOpen, onClick = { locked = true; osdVisible = false })
+            }
+        }
+
+        // 3. RIGHT CENTER: Yamby Vertical Speed Control (- / 1.0x / +) (slides in from right)
+        AnimatedVisibility(
+            visible = showUnlockedOsd,
+            enter = slideInHorizontally(tween(220)) { it } + fadeIn(tween(180)),
+            exit = slideOutHorizontally(tween(200)) { it } + fadeOut(tween(160)),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 18.dp),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                PlayerCircleIcon(
+                    icon = Icons.Rounded.Remove,
+                    size = 34.dp,
+                    onClick = {
+                        val idx = speedSteps.indexOfFirst { it >= speed }.coerceAtLeast(1)
+                        setPlaybackRate(speedSteps[(idx - 1).coerceAtLeast(0)])
+                        bumpOsd()
+                    },
+                )
+                Text(
+                    text = "${speed}x",
+                    color = Color.White,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clickable { setPlaybackRate(1.0f); bumpOsd() }
+                        .padding(vertical = 8.dp),
+                )
+                PlayerCircleIcon(
+                    icon = Icons.Rounded.Add,
+                    size = 34.dp,
+                    onClick = {
+                        val idx = speedSteps.indexOfLast { it <= speed }.coerceAtLeast(0)
+                        setPlaybackRate(speedSteps[(idx + 1).coerceAtMost(speedSteps.lastIndex)])
+                        bumpOsd()
+                    },
+                )
+            }
+        }
+
+        // 4. SCREEN CENTER: Rewind / Play-Pause / Forward (scales + fades)
+        AnimatedVisibility(
+            visible = showUnlockedOsd,
+            enter = scaleIn(tween(200), initialScale = 0.88f) + fadeIn(tween(180)),
+            exit = scaleOut(tween(180), targetScale = 0.88f) + fadeOut(tween(160)),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PlayerCircleIcon(
+                    icon = Icons.Rounded.FastRewind,
+                    size = 48.dp,
+                    onClick = { seekToMs(positionMs - settings.seekStepSeconds * 1000L); bumpOsd() },
+                )
+                PlayerCircleIcon(
+                    icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    size = 62.dp,
+                    onClick = { togglePlayPause() },
+                )
+                PlayerCircleIcon(
+                    icon = Icons.Rounded.FastForward,
+                    size = 48.dp,
+                    onClick = { seekToMs(positionMs + settings.seekStepSeconds * 1000L); bumpOsd() },
+                )
+            }
+        }
+
+        // 5. BOTTOM BAR (slides up from bottom) with Prev/Next Episode + Wavy Seekbar + Audio / Sub / Dual-Sub
+        AnimatedVisibility(
+            visible = showUnlockedOsd,
+            enter = slideInVertically(tween(220)) { it } + fadeIn(tween(180)),
+            exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160)),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            ) {
+                if (hasPrevEp || hasNextEp) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    ) {
+                        if (hasPrevEp) {
+                            PlayerCircleIcon(
+                                icon = Icons.Rounded.SkipPrevious,
+                                size = 34.dp,
+                                onClick = { switchEpisode(siblingEpisodes[currentEpIndex - 1]) },
                             )
                         }
-                        PlayerCircleIcon(icon = Icons.Rounded.PictureInPictureAlt, onClick = onEnterPip)
+                        if (hasNextEp) {
+                            PlayerCircleIcon(
+                                icon = Icons.Rounded.SkipNext,
+                                size = 34.dp,
+                                onClick = { switchEpisode(siblingEpisodes[currentEpIndex + 1]) },
+                            )
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${formatMs(positionMs)} / ${formatMs(durationMs)}",
+                        color = Color.White,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    VeloxWavySeekbar(
+                        progress = if (durationMs > 0L) positionMs.toFloat() / durationMs.toFloat() else 0f,
+                        isPlaying = isPlaying,
+                        onSeek = { frac ->
+                            if (durationMs > 0L) seekToMs((durationMs * frac).toLong())
+                            bumpOsd()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    PlayerCircleIcon(
+                        icon = Icons.Rounded.MusicNote,
+                        onClick = {
+                            if (initialEngine == PlayerEngine.MPV) refreshMpvTracks()
+                            openPopup = "audio"
+                        },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    PlayerCircleIcon(
+                        icon = Icons.Rounded.ClosedCaption,
+                        onClick = {
+                            if (initialEngine == PlayerEngine.MPV) refreshMpvTracks()
+                            openPopup = "sub"
+                        },
+                    )
+                    if (initialEngine == PlayerEngine.MPV) {
                         Spacer(Modifier.width(8.dp))
                         PlayerCircleIcon(
-                            icon = Icons.Rounded.AspectRatio,
+                            icon = Icons.Rounded.Subtitles,
                             onClick = {
-                                aspectMode = (aspectMode + 1) % 3
-                                bumpOsd()
-                            },
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        if (batteryPct in 0..100) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFF16A34A))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                            ) {
-                                Text("$batteryPct", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(clockText, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-
-                    // Left Center: Lock button
-                    PlayerCircleIcon(
-                        icon = Icons.Rounded.LockOpen,
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .padding(start = 20.dp),
-                        onClick = { locked = true; osdVisible = false },
-                    )
-
-                    // Right Center: Yamby Vertical Speed Control (- / 1.0x / +)
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = 18.dp),
-                    ) {
-                        PlayerCircleIcon(
-                            icon = Icons.Rounded.Remove,
-                            size = 34.dp,
-                            onClick = {
-                                val idx = speedSteps.indexOfFirst { it >= speed }.coerceAtLeast(1)
-                                setPlaybackRate(speedSteps[(idx - 1).coerceAtLeast(0)])
-                                bumpOsd()
-                            },
-                        )
-                        Text(
-                            text = "${speed}x",
-                            color = Color.White,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clickable { setPlaybackRate(1.0f); bumpOsd() }
-                                .padding(vertical = 8.dp),
-                        )
-                        PlayerCircleIcon(
-                            icon = Icons.Rounded.Add,
-                            size = 34.dp,
-                            onClick = {
-                                val idx = speedSteps.indexOfLast { it <= speed }.coerceAtLeast(0)
-                                setPlaybackRate(speedSteps[(idx + 1).coerceAtMost(speedSteps.lastIndex)])
-                                bumpOsd()
-                            },
-                        )
-                    }
-
-                    // Screen-Centered Play / Pause / Seek
-                    Row(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalArrangement = Arrangement.spacedBy(28.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PlayerCircleIcon(
-                            icon = Icons.Rounded.FastRewind,
-                            size = 48.dp,
-                            onClick = { seekToMs(positionMs - settings.seekStepSeconds * 1000L); bumpOsd() },
-                        )
-                        PlayerCircleIcon(
-                            icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            size = 62.dp,
-                            onClick = { togglePlayPause() },
-                        )
-                        PlayerCircleIcon(
-                            icon = Icons.Rounded.FastForward,
-                            size = 48.dp,
-                            onClick = { seekToMs(positionMs + settings.seekStepSeconds * 1000L); bumpOsd() },
-                        )
-                    }
-
-                    // Bottom Bar: Time + Yamby Wavy Seekbar + Audio / Subtitle Buttons
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "${formatMs(positionMs)} / ${formatMs(durationMs)}",
-                            color = Color.White,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        VeloxWavySeekbar(
-                            progress = if (durationMs > 0L) positionMs.toFloat() / durationMs.toFloat() else 0f,
-                            isPlaying = isPlaying,
-                            onSeek = { frac ->
-                                if (durationMs > 0L) seekToMs((durationMs * frac).toLong())
-                                bumpOsd()
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        PlayerCircleIcon(
-                            icon = Icons.Rounded.MusicNote,
-                            onClick = {
-                                if (initialEngine == PlayerEngine.MPV) refreshMpvTracks()
-                                openPopup = "audio"
-                            },
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        PlayerCircleIcon(
-                            icon = Icons.Rounded.ClosedCaption,
-                            onClick = {
-                                if (initialEngine == PlayerEngine.MPV) refreshMpvTracks()
-                                openPopup = "sub"
+                                refreshMpvTracks()
+                                openPopup = "dual_sub"
                             },
                         )
                     }
@@ -976,7 +1148,7 @@ private fun DualEnginePlayerScreen(
             }
         }
 
-        // Yamby Auto-Height 2-Line Audio / Subtitle Popup
+        // Yamby Auto-Height 2-Line Audio / Subtitle / Dual-Subtitle Popups
         if (openPopup == "audio") {
             val audioList = tracks.filter { it.type == "audio" }
             val rows = buildList<YambyTrackRow<PlayerTrackEntry?>> {
@@ -1047,6 +1219,74 @@ private fun DualEnginePlayerScreen(
                     }
                 },
             )
+        } else if (openPopup == "dual_sub") {
+            val subList = tracks.filter { it.type == "sub" }
+            val rows = buildList<YambyTrackRow<String>> {
+                add(YambyTrackRow<String>("no", if (strings.isThai) "ปิดซับ 2 ภาษา (ซับรอง)" else "Off (Dual Sub)", null, secondarySubId == "no"))
+                subList.forEach { t ->
+                    val (pri, sec) = formatYambyTrackLabels(t.lang, t.title, t.codec, strings.isThai, "Subtitle #${t.id}")
+                    add(YambyTrackRow<String>(t.id, pri, sec, secondarySubId == t.id))
+                }
+            }
+            YambyTrackPopup<String>(
+                rows = rows,
+                onDismiss = { openPopup = null; bumpOsd() },
+                onSelect = { sid ->
+                    secondarySubId = sid
+                    if (mpvReady) MPVLib.setPropertyString("secondary-sid", sid)
+                },
+            )
+        }
+
+        // In-Player Subtitle Style Sheet (live MPV & ExoPlayer updates!)
+        if (showSubStyleSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showSubStyleSheet = false; bumpOsd() },
+                containerColor = VeloxColors.Surface,
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Text(
+                        text = if (strings.isThai) "ปรับแต่งซับไตเติล" else "Subtitle Style",
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "${if (strings.isThai) "ขนาดตัวอักษร" else "Size"}: ${settings.subFontSize.roundToInt()}",
+                        color = VeloxColors.SkyAccent,
+                        fontSize = 13.5.sp,
+                    )
+                    Slider(
+                        value = settings.subFontSize,
+                        onValueChange = { v ->
+                            settings = settings.copy(subFontSize = v)
+                            if (mpvReady) MPVLib.setPropertyInt("sub-font-size", v.roundToInt())
+                            exoPlayerView?.subtitleView?.setFractionalTextSize((v / 950f).coerceIn(0.035f, 0.08f))
+                            scope.launch { prefs.updateSettings { it.copy(subFontSize = v) } }
+                        },
+                        valueRange = 28f..76f,
+                        colors = SliderDefaults.colors(thumbColor = VeloxColors.SkyAccent, activeTrackColor = VeloxColors.SkyAccent),
+                    )
+                    Text(
+                        text = "${if (strings.isThai) "ระยะขอบล่าง" else "Bottom Margin"}: ${settings.subBottomMargin.roundToInt()}",
+                        color = VeloxColors.SkyAccent,
+                        fontSize = 13.5.sp,
+                    )
+                    Slider(
+                        value = settings.subBottomMargin,
+                        onValueChange = { v ->
+                            settings = settings.copy(subBottomMargin = v)
+                            if (mpvReady) MPVLib.setPropertyInt("sub-margin-y", v.roundToInt())
+                            exoPlayerView?.subtitleView?.setBottomPaddingFraction((v / 260f).coerceIn(0.04f, 0.25f))
+                            scope.launch { prefs.updateSettings { it.copy(subBottomMargin = v) } }
+                        },
+                        valueRange = 8f..72f,
+                        colors = SliderDefaults.colors(thumbColor = VeloxColors.SkyAccent, activeTrackColor = VeloxColors.SkyAccent),
+                    )
+                    Spacer(Modifier.height(18.dp))
+                }
+            }
         }
     }
 }
@@ -1063,7 +1303,7 @@ private fun PlayerCircleIcon(
             .size(size)
             .clip(CircleShape)
             .background(Color(0x66000000))
-            .clickable(onClick = onClick),
+            .bounceClickable(scaleDown = 0.88f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.54f))

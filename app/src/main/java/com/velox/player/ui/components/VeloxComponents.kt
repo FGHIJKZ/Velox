@@ -1,23 +1,30 @@
 package com.velox.player.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,20 +45,23 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.ManageSearch
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ManageSearch
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -64,43 +75,214 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.velox.player.R
 import com.velox.player.data.api.MediaServerApi
 import com.velox.player.data.model.MediaItem
+import com.velox.player.ui.i18n.VeloxStrings
 import com.velox.player.ui.theme.VeloxColors
+import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 
+/**
+ * True 0ms Yamby-grade Spring Bounce modifier: triggers on initial finger-down
+ * even inside LazyRow/LazyColumn scroll containers and springs back smoothly.
+ */
 fun Modifier.bounceClickable(
-    scaleDown: Float = 0.94f,
+    scaleDown: Float = 0.93f,
     onClick: () -> Unit,
 ): Modifier = composed {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
+    var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) scaleDown else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
+            dampingRatio = 0.48f,
+            stiffness = 440f,
         ),
-        label = "bounceScale",
+        label = "yambyBounce",
     )
     this
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
         }
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                pressed = true
+                waitForUpOrCancellation()
+                pressed = false
+            }
+        }
         .clickable(
-            interactionSource = interactionSource,
+            interactionSource = remember { MutableInteractionSource() },
             indication = null,
             onClick = onClick,
         )
+}
+
+/** 120FPS Yamby Expressive 4-Dot Bouncing Loader replacing plain spinners everywhere. */
+@Composable
+fun VeloxExpressiveLoader(
+    modifier: Modifier = Modifier,
+    dotSize: Dp = 9.dp,
+) {
+    val infinite = rememberInfiniteTransition(label = "veloxLoader")
+    val phase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1050, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "loaderPhase",
+    )
+    val colors = listOf(
+        VeloxColors.SkyAccent,
+        Color(0xFF7CB4FF),
+        VeloxColors.Indigo,
+        VeloxColors.SkyAccent,
+    )
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        colors.forEachIndexed { idx, color ->
+            val wave = sin(phase - idx * 0.78f)
+            val dy = -wave * 7f
+            val scale = 0.78f + ((wave + 1f) / 2f) * 0.34f
+            Box(
+                modifier = Modifier
+                    .size(dotSize)
+                    .graphicsLayer {
+                        translationY = dy
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = 0.55f + ((wave + 1f) / 2f) * 0.45f
+                    }
+                    .clip(CircleShape)
+                    .background(color),
+            )
+        }
+    }
+}
+
+/** Yamby-style Animated Splash Launch Overlay with spring logo reveal & glow. */
+@Composable
+fun VeloxSplashOverlay(
+    visible: Boolean,
+    onFinished: () -> Unit,
+) {
+    val scale = remember { Animatable(0.68f) }
+    val alpha = remember { Animatable(0f) }
+
+    LaunchedEffect(visible) {
+        if (visible) {
+            alpha.animateTo(1f, tween(220))
+            scale.animateTo(
+                1f,
+                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+            )
+            delay(520)
+            onFinished()
+        }
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        exit = fadeOut(tween(340)),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(VeloxColors.OledBlack),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(210.dp)
+                    .background(
+                        Brush.radialGradient(
+                            0f to VeloxColors.SkyAccent.copy(alpha = 0.24f),
+                            0.6f to VeloxColors.Indigo.copy(alpha = 0.08f),
+                            1f to Color.Transparent,
+                        ),
+                    ),
+            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                    this.alpha = alpha.value
+                },
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.velox_logo),
+                    contentDescription = "Velox",
+                    modifier = Modifier
+                        .size(88.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(24.dp)),
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "VELOX",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 4.sp,
+                )
+                Spacer(Modifier.height(16.dp))
+                VeloxExpressiveLoader(dotSize = 7.dp)
+            }
+        }
+    }
+}
+
+/** Yamby signature wavy progress line used on Continue Watching & Episode cards. */
+@Composable
+fun VeloxMiniWavyProgress(
+    progress: Float,
+    modifier: Modifier = Modifier,
+) {
+    val clamped = progress.coerceIn(0f, 1f)
+    Canvas(modifier = modifier.height(8.dp)) {
+        val midY = size.height / 2f
+        val activeW = size.width * clamped
+        drawLine(
+            color = Color(0x45FFFFFF),
+            start = Offset(activeW, midY),
+            end = Offset(size.width, midY),
+            strokeWidth = 2.4.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        if (activeW > 1f) {
+            val path = Path()
+            val amp = 1.9.dp.toPx()
+            val waveLen = 14.dp.toPx()
+            val steps = (activeW / 2.5f).toInt().coerceAtLeast(1)
+            for (i in 0..steps) {
+                val x = (i.toFloat() / steps) * activeW
+                val y = midY + amp * sin((x / waveLen) * 2f * PI.toFloat())
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(
+                path = path,
+                color = VeloxColors.SkyAccent,
+                style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round),
+            )
+        }
+    }
 }
 
 @Composable
@@ -112,8 +294,7 @@ fun VeloxPosterCard(
     onClick: () -> Unit,
 ) {
     val imgUrl = remember(item.id, item.primaryImageTag) {
-        if (item.primaryImageTag != null) api.buildImageUrl(item.id, "Primary", item.primaryImageTag, 360)
-        else api.buildImageUrl(item.id, "Primary", null, 360)
+        api.buildImageUrl(item.id, "Primary", item.primaryImageTag, 360)
     }
     Column(
         modifier = Modifier
@@ -140,9 +321,9 @@ fun VeloxPosterCard(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xD82563EB))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .clip(CircleShape)
+                        .background(Color(0xDD2A5082))
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
                     Text(
                         text = "$epCount",
@@ -157,7 +338,7 @@ fun VeloxPosterCard(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .clip(RoundedCornerShape(topStart = 10.dp))
-                        .background(Color(0xD80D1117))
+                        .background(Color(0xDD10151E))
                         .padding(horizontal = 7.dp, vertical = 3.dp),
                 ) {
                     Text(
@@ -193,6 +374,7 @@ fun VeloxPosterCard(
 fun VeloxContinueCard(
     item: MediaItem,
     api: MediaServerApi,
+    strings: VeloxStrings,
     onClick: () -> Unit,
 ) {
     val thumbId = when {
@@ -200,10 +382,7 @@ fun VeloxContinueCard(
         item.parentBackdropItemId != null -> item.parentBackdropItemId
         else -> item.id
     }
-    val thumbType = when {
-        item.backdropImageTag != null || item.parentBackdropImageTag != null -> "Backdrop"
-        else -> "Primary"
-    }
+    val thumbType = if (item.backdropImageTag != null || item.parentBackdropImageTag != null) "Backdrop" else "Primary"
     val thumbTag = item.backdropImageTag ?: item.parentBackdropImageTag ?: item.primaryImageTag
     val url = remember(thumbId, thumbType, thumbTag) {
         api.buildImageUrl(thumbId, thumbType, thumbTag, 540)
@@ -211,7 +390,7 @@ fun VeloxContinueCard(
 
     Column(
         modifier = Modifier
-            .width(216.dp)
+            .width(220.dp)
             .bounceClickable(onClick = onClick),
     ) {
         Box(
@@ -233,27 +412,37 @@ fun VeloxContinueCard(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.55f to Color.Transparent,
+                            0.50f to Color.Transparent,
                             1f to Color(0xCC000000),
                         ),
                     ),
             )
-            val progress = item.progressFraction
-            if (progress > 0f) {
+            val remSec = item.remainingSeconds
+            if (remSec > 0) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .height(3.5.dp)
-                        .background(Color(0x55FFFFFF)),
+                        .padding(start = 8.dp, bottom = 12.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color(0xC81C3A63))
+                        .padding(horizontal = 7.dp, vertical = 2.5.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress)
-                            .height(3.5.dp)
-                            .background(VeloxColors.SkyAccent),
+                    Text(
+                        text = strings.remainingLabel(remSec),
+                        color = VeloxColors.SkyAccent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
+            }
+            if (item.progressFraction > 0f) {
+                VeloxMiniWavyProgress(
+                    progress = item.progressFraction,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -277,6 +466,7 @@ fun VeloxContinueCard(
     }
 }
 
+/** Exact Yamby Floating Pill Bottom Navigation with spring-sliding active circular indicator. */
 @Composable
 fun VeloxFloatingNavBar(
     selectedIndex: Int,
@@ -285,9 +475,20 @@ fun VeloxFloatingNavBar(
 ) {
     val items = listOf(
         Triple(Icons.Rounded.Home, Icons.Outlined.Home, "Home"),
-        Triple(Icons.Rounded.Search, Icons.Outlined.Search, "Search"),
-        Triple(Icons.Rounded.Favorite, Icons.Outlined.FavoriteBorder, "Favorites"),
+        Triple(Icons.Rounded.ManageSearch, Icons.Outlined.ManageSearch, "Search"),
+        Triple(Icons.Rounded.Star, Icons.Outlined.StarOutline, "Favorites"),
     )
+    val slotSize = 48.dp
+    val slotGap = 8.dp
+    val indicatorOffset by animateDpAsState(
+        targetValue = (slotSize + slotGap) * selectedIndex,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "pillSlide",
+    )
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -298,39 +499,42 @@ fun VeloxFloatingNavBar(
         Surface(
             shape = CircleShape,
             color = VeloxColors.PillNavBg,
-            shadowElevation = 12.dp,
-            modifier = Modifier
-                .border(0.8.dp, Color(0x28FFFFFF), CircleShape),
+            shadowElevation = 14.dp,
+            modifier = Modifier.border(0.8.dp, Color(0x2AFFFFFF), CircleShape),
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items.forEachIndexed { idx, (activeIcon, idleIcon, desc) ->
-                    val selected = idx == selectedIndex
-                    val bg by animateColorAsState(
-                        targetValue = if (selected) Color(0xFF1D4ED8).copy(alpha = 0.42f) else Color.Transparent,
-                        label = "navBg",
-                    )
-                    val tint by animateColorAsState(
-                        targetValue = if (selected) VeloxColors.SkyAccent else Color(0xFFB4BCD0),
-                        label = "navTint",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .background(bg)
-                            .bounceClickable(scaleDown = 0.88f) { onSelect(idx) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (selected) activeIcon else idleIcon,
-                            contentDescription = desc,
-                            tint = tint,
-                            modifier = Modifier.size(23.dp),
+            Box(modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) {
+                // Sliding circular spring highlight
+                Box(
+                    modifier = Modifier
+                        .offset(x = indicatorOffset)
+                        .size(slotSize)
+                        .clip(CircleShape)
+                        .background(VeloxColors.SkyAccentSoft),
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(slotGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    items.forEachIndexed { idx, (activeIcon, idleIcon, desc) ->
+                        val selected = idx == selectedIndex
+                        val tint by animateColorAsState(
+                            targetValue = if (selected) VeloxColors.SkyAccent else Color(0xFFB4BCD0),
+                            label = "navTint",
                         )
+                        Box(
+                            modifier = Modifier
+                                .size(slotSize)
+                                .clip(CircleShape)
+                                .bounceClickable(scaleDown = 0.88f) { onSelect(idx) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (selected) activeIcon else idleIcon,
+                                contentDescription = desc,
+                                tint = tint,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -376,8 +580,6 @@ fun VeloxWavySeekbar(
     ) {
         val midY = size.height / 2f
         val thumbX = size.width * clamped
-
-        // Inactive track
         drawLine(
             color = Color(0x4DFFFFFF),
             start = Offset(thumbX, midY),
@@ -385,8 +587,6 @@ fun VeloxWavySeekbar(
             strokeWidth = 3.2.dp.toPx(),
             cap = StrokeCap.Round,
         )
-
-        // Active wavy track
         val path = Path()
         val amp = if (isPlaying) 2.6.dp.toPx() else 0f
         val waveLen = 22.dp.toPx()
@@ -401,8 +601,6 @@ fun VeloxWavySeekbar(
             color = VeloxColors.SkyAccent,
             style = Stroke(width = 3.4.dp.toPx(), cap = StrokeCap.Round),
         )
-
-        // Yamby vertical pill thumb
         drawLine(
             color = Color.White,
             start = Offset(thumbX, midY - 9.dp.toPx()),

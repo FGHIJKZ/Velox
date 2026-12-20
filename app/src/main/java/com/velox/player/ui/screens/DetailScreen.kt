@@ -1,5 +1,7 @@
 package com.velox.player.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,10 +41,10 @@ import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -64,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,9 +76,12 @@ import com.velox.player.data.api.MediaServerApi
 import com.velox.player.data.model.AppSettings
 import com.velox.player.data.model.MediaItem
 import com.velox.player.data.model.PlayerEngine
+import com.velox.player.ui.components.VeloxExpressiveLoader
+import com.velox.player.ui.components.VeloxMiniWavyProgress
 import com.velox.player.ui.components.VeloxPosterCard
 import com.velox.player.ui.components.bounceClickable
 import com.velox.player.ui.i18n.VeloxStrings
+import com.velox.player.ui.i18n.formatYambyTrackLabels
 import com.velox.player.ui.theme.VeloxColors
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -93,13 +99,23 @@ fun DetailScreen(
     onOpenItem: (String) -> Unit,
     onOpenPerson: (String, String) -> Unit,
     onOpenGenre: (String) -> Unit,
-    onPlay: (item: MediaItem, sourceId: String?, engine: PlayerEngine, startMs: Long) -> Unit,
+    onPlay: (
+        item: MediaItem,
+        sourceId: String?,
+        engine: PlayerEngine,
+        startMs: Long,
+        preferredAudioLang: String?,
+        preferredSubLang: String?,
+    ) -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var loading by remember(itemId) { mutableStateOf(true) }
     var item by remember(itemId) { mutableStateOf<MediaItem?>(null) }
     var versions by remember(itemId) { mutableStateOf<List<MediaItem>>(emptyList()) }
     var selectedVersionIdx by remember(itemId) { mutableIntStateOf(0) }
+    var selectedAudioIdx by remember(itemId) { mutableIntStateOf(0) }
+    var selectedSubIdx by remember(itemId) { mutableIntStateOf(0) }
     var seasons by remember(itemId) { mutableStateOf<List<MediaItem>>(emptyList()) }
     var selectedSeasonIdx by remember(itemId) { mutableIntStateOf(0) }
     var episodes by remember(itemId) { mutableStateOf<List<MediaItem>>(emptyList()) }
@@ -108,6 +124,8 @@ fun DetailScreen(
     var isPlayed by remember(itemId) { mutableStateOf(false) }
     var engineMenuOpen by remember { mutableStateOf(false) }
     var versionMenuOpen by remember { mutableStateOf(false) }
+    var audioMenuOpen by remember { mutableStateOf(false) }
+    var subMenuOpen by remember { mutableStateOf(false) }
     var expandOverview by remember(itemId) { mutableStateOf(false) }
 
     LaunchedEffect(itemId) {
@@ -157,7 +175,7 @@ fun DetailScreen(
     ) {
         if (loading || item == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = VeloxColors.SkyAccent)
+                VeloxExpressiveLoader(dotSize = 10.dp)
             }
         } else {
             val activeItem = versions.getOrNull(selectedVersionIdx) ?: item!!
@@ -166,6 +184,12 @@ fun DetailScreen(
                     ?: episodes.firstOrNull { !it.played }
                     ?: episodes.firstOrNull()
             } else activeItem
+
+            val src = playableTarget?.mediaSources?.firstOrNull()
+            val audioStreams = src?.audioStreams.orEmpty()
+            val subStreams = src?.subtitleStreams.orEmpty()
+            val chosenAudio = audioStreams.getOrNull(selectedAudioIdx) ?: audioStreams.firstOrNull()
+            val chosenSub = if (selectedSubIdx == -1) null else (subStreams.getOrNull(selectedSubIdx) ?: subStreams.firstOrNull())
 
             val backdropId = when {
                 activeItem.backdropImageTag != null -> activeItem.id
@@ -187,7 +211,7 @@ fun DetailScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(410.dp)
+                    .height(415.dp)
                     .graphicsLayer {
                         translationY = -scroll.value * 0.30f
                         alpha = (1f - scroll.value / 850f).coerceIn(0.15f, 1f)
@@ -206,7 +230,7 @@ fun DetailScreen(
                             Brush.verticalGradient(
                                 0f to Color(0x88000000),
                                 0.42f to Color(0x28000000),
-                                0.78f to Color(0xD8000000),
+                                0.78f to Color(0xD80A0D12),
                                 1f to VeloxColors.Background,
                             ),
                         ),
@@ -218,7 +242,7 @@ fun DetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(scroll)
-                    .padding(top = 200.dp, bottom = 48.dp),
+                    .padding(top = 198.dp, bottom = 48.dp),
             ) {
                 Column(modifier = Modifier.padding(horizontal = 18.dp)) {
                     if (logoUrl != null) {
@@ -275,14 +299,14 @@ fun DetailScreen(
                         }
                     }
 
-                    // Yamby Version / Audio / Subtitle Chips
-                    val src = playableTarget?.mediaSources?.firstOrNull()
+                    // Interactive Yamby Version / Audio / Subtitle Chips (2-line like Yamby!)
                     if (src != null) {
                         Spacer(Modifier.height(14.dp))
                         Box {
                             YambySpecChip(
                                 icon = Icons.Rounded.Videocam,
-                                label = src.shortBadge,
+                                primary = src.shortBadge,
+                                secondary = null,
                                 showChevron = versions.size > 1,
                                 onClick = { if (versions.size > 1) versionMenuOpen = true },
                             )
@@ -297,29 +321,106 @@ fun DetailScreen(
                                         text = { Text("${v.name} ($badge)", color = if (idx == selectedVersionIdx) VeloxColors.SkyAccent else Color.White) },
                                         onClick = {
                                             selectedVersionIdx = idx
+                                            selectedAudioIdx = 0
+                                            selectedSubIdx = 0
                                             versionMenuOpen = false
                                         },
                                     )
                                 }
                             }
                         }
-                        src.audioStreams.firstOrNull()?.let { audio ->
+
+                        if (audioStreams.isNotEmpty()) {
                             Spacer(Modifier.height(8.dp))
-                            YambySpecChip(
-                                icon = Icons.Rounded.MusicNote,
-                                label = audio.bestTitle,
-                                showChevron = false,
-                                onClick = {},
+                            val (aPri, aSec) = formatYambyTrackLabels(
+                                chosenAudio?.language,
+                                chosenAudio?.title ?: chosenAudio?.displayTitle,
+                                chosenAudio?.codec,
+                                strings.isThai,
+                                chosenAudio?.bestTitle,
                             )
+                            Box {
+                                YambySpecChip(
+                                    icon = Icons.Rounded.MusicNote,
+                                    primary = aPri,
+                                    secondary = aSec,
+                                    showChevron = audioStreams.size > 1,
+                                    onClick = { if (audioStreams.size > 1) audioMenuOpen = true },
+                                )
+                                DropdownMenu(
+                                    expanded = audioMenuOpen,
+                                    onDismissRequest = { audioMenuOpen = false },
+                                    containerColor = VeloxColors.Elevated,
+                                ) {
+                                    audioStreams.forEachIndexed { idx, st ->
+                                        val (p, s2) = formatYambyTrackLabels(st.language, st.title ?: st.displayTitle, st.codec, strings.isThai, st.bestTitle)
+                                        DropdownMenuItem(
+                                            text = {
+                                                Column {
+                                                    Text(p, color = if (idx == selectedAudioIdx) VeloxColors.SkyAccent else Color.White, fontWeight = FontWeight.Medium)
+                                                    if (!s2.isNullOrBlank()) Text(s2, color = VeloxColors.Muted, fontSize = 11.5.sp)
+                                                }
+                                            },
+                                            onClick = {
+                                                selectedAudioIdx = idx
+                                                audioMenuOpen = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        src.subtitleStreams.firstOrNull()?.let { sub ->
+
+                        if (subStreams.isNotEmpty()) {
                             Spacer(Modifier.height(8.dp))
-                            YambySpecChip(
-                                icon = Icons.Rounded.ClosedCaption,
-                                label = sub.bestTitle,
-                                showChevron = false,
-                                onClick = {},
-                            )
+                            val (sPri, sSec) = if (chosenSub == null) {
+                                strings.subOff to null
+                            } else {
+                                formatYambyTrackLabels(
+                                    chosenSub.language,
+                                    chosenSub.title ?: chosenSub.displayTitle,
+                                    chosenSub.codec,
+                                    strings.isThai,
+                                    chosenSub.bestTitle,
+                                )
+                            }
+                            Box {
+                                YambySpecChip(
+                                    icon = Icons.Rounded.ClosedCaption,
+                                    primary = sPri,
+                                    secondary = sSec,
+                                    showChevron = true,
+                                    onClick = { subMenuOpen = true },
+                                )
+                                DropdownMenu(
+                                    expanded = subMenuOpen,
+                                    onDismissRequest = { subMenuOpen = false },
+                                    containerColor = VeloxColors.Elevated,
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.subOff, color = if (selectedSubIdx == -1) VeloxColors.SkyAccent else Color.White) },
+                                        onClick = {
+                                            selectedSubIdx = -1
+                                            subMenuOpen = false
+                                        },
+                                    )
+                                    subStreams.forEachIndexed { idx, st ->
+                                        val (p, s2) = formatYambyTrackLabels(st.language, st.title ?: st.displayTitle, st.codec, strings.isThai, st.bestTitle)
+                                        DropdownMenuItem(
+                                            text = {
+                                                Column {
+                                                    Text(p, color = if (idx == selectedSubIdx) VeloxColors.SkyAccent else Color.White, fontWeight = FontWeight.Medium)
+                                                    if (!s2.isNullOrBlank()) Text(s2, color = VeloxColors.Muted, fontSize = 11.5.sp)
+                                                }
+                                            },
+                                            onClick = {
+                                                selectedSubIdx = idx
+                                                subMenuOpen = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -332,13 +433,16 @@ fun DetailScreen(
                         } else {
                             strings.play
                         }
+                        val chosenAudioLang = chosenAudio?.language
+                        val chosenSubLang = if (selectedSubIdx == -1) "off" else chosenSub?.language
+
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .widthIn(min = if (hasResume) 226.dp else 132.dp, max = 276.dp)
+                                    .widthIn(min = if (hasResume) 226.dp else 132.dp, max = 278.dp)
                                     .height(48.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(if (hasResume) Color(0xFF3A3F4B) else VeloxColors.SkyAccent)
@@ -348,6 +452,8 @@ fun DetailScreen(
                                             playableTarget.mediaSources.firstOrNull()?.id,
                                             settings.defaultEngine,
                                             if (hasResume) playableTarget.playbackPositionTicks / 10_000L else 0L,
+                                            chosenAudioLang,
+                                            chosenSubLang,
                                         )
                                     },
                             ) {
@@ -366,12 +472,7 @@ fun DetailScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center,
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.PlayArrow,
-                                        contentDescription = null,
-                                        tint = VeloxColors.OnSkyAccent,
-                                        modifier = Modifier.size(22.dp),
-                                    )
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = VeloxColors.OnSkyAccent, modifier = Modifier.size(22.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = playLabel,
@@ -393,12 +494,7 @@ fun DetailScreen(
                                         .bounceClickable { engineMenuOpen = true },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = null,
-                                        tint = VeloxColors.OnSkyAccent,
-                                        modifier = Modifier.size(24.dp),
-                                    )
+                                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = VeloxColors.OnSkyAccent, modifier = Modifier.size(24.dp))
                                 }
                                 DropdownMenu(
                                     expanded = engineMenuOpen,
@@ -414,6 +510,8 @@ fun DetailScreen(
                                                 playableTarget.mediaSources.firstOrNull()?.id,
                                                 PlayerEngine.MPV,
                                                 if (hasResume) playableTarget.playbackPositionTicks / 10_000L else 0L,
+                                                chosenAudioLang,
+                                                chosenSubLang,
                                             )
                                         },
                                     )
@@ -426,6 +524,8 @@ fun DetailScreen(
                                                 playableTarget.mediaSources.firstOrNull()?.id,
                                                 PlayerEngine.EXO,
                                                 if (hasResume) playableTarget.playbackPositionTicks / 10_000L else 0L,
+                                                chosenAudioLang,
+                                                chosenSubLang,
                                             )
                                         },
                                     )
@@ -439,6 +539,8 @@ fun DetailScreen(
                                                     playableTarget.mediaSources.firstOrNull()?.id,
                                                     settings.defaultEngine,
                                                     0L,
+                                                    chosenAudioLang,
+                                                    chosenSubLang,
                                                 )
                                             },
                                         )
@@ -474,9 +576,9 @@ fun DetailScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(VeloxColors.Indigo.copy(alpha = 0.18f))
-                                        .border(0.8.dp, VeloxColors.Indigo.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-                                        .clickable { onOpenGenre(g) }
+                                        .background(VeloxColors.SkyAccentSoft.copy(alpha = 0.45f))
+                                        .border(0.8.dp, VeloxColors.SkyAccent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                                        .bounceClickable { onOpenGenre(g) }
                                         .padding(horizontal = 10.dp, vertical = 5.dp),
                                 ) {
                                     Text(g, color = VeloxColors.SkyAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -486,7 +588,7 @@ fun DetailScreen(
                     }
                 }
 
-                // Horizontal 16:9 Episodes Carousel + < # > Season Switcher
+                // Horizontal 16:9 Episodes Carousel with Yamby Duration Pill + Wavy Progress + < # > Switcher
                 if (episodes.isNotEmpty()) {
                     Spacer(Modifier.height(22.dp))
                     Row(
@@ -517,12 +619,7 @@ fun DetailScreen(
                                 ) {
                                     Icon(Icons.Rounded.ChevronLeft, contentDescription = null, tint = Color.White)
                                 }
-                                Text(
-                                    text = "${selectedSeasonIdx + 1}/${seasons.size}",
-                                    color = Color.White,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
+                                Text("${selectedSeasonIdx + 1}/${seasons.size}", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                                 IconButton(
                                     onClick = { if (selectedSeasonIdx < seasons.lastIndex) selectedSeasonIdx++ },
                                     modifier = Modifier.size(28.dp),
@@ -543,7 +640,7 @@ fun DetailScreen(
                             }
                             Column(
                                 modifier = Modifier
-                                    .width(200.dp)
+                                    .width(204.dp)
                                     .bounceClickable { onOpenItem(ep.id) },
                             ) {
                                 Box(
@@ -564,21 +661,31 @@ fun DetailScreen(
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize(),
                                     )
-                                    if (ep.progressFraction > 0f) {
+                                    val badgeText = when {
+                                        ep.remainingSeconds > 0 -> strings.remainingLabel(ep.remainingSeconds)
+                                        ep.runtimeMinutes != null -> strings.durationLabel(ep.runtimeMinutes!!)
+                                        else -> null
+                                    }
+                                    if (badgeText != null) {
                                         Box(
                                             modifier = Modifier
                                                 .align(Alignment.BottomStart)
-                                                .fillMaxWidth()
-                                                .height(3.5.dp)
-                                                .background(Color(0x55FFFFFF)),
+                                                .padding(start = 7.dp, bottom = if (ep.progressFraction > 0f) 11.dp else 7.dp)
+                                                .clip(RoundedCornerShape(7.dp))
+                                                .background(Color(0xC81C3A63))
+                                                .padding(horizontal = 7.dp, vertical = 2.dp),
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth(ep.progressFraction)
-                                                    .height(3.5.dp)
-                                                    .background(VeloxColors.SkyAccent),
-                                            )
+                                            Text(badgeText, color = VeloxColors.SkyAccent, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
                                         }
+                                    }
+                                    if (ep.progressFraction > 0f) {
+                                        VeloxMiniWavyProgress(
+                                            progress = ep.progressFraction,
+                                            modifier = Modifier
+                                                .align(Alignment.BottomCenter)
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
                                     }
                                 }
                                 Spacer(Modifier.height(6.dp))
@@ -630,23 +737,93 @@ fun DetailScreen(
                                         .background(VeloxColors.Elevated),
                                 )
                                 Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = person.name,
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Text(person.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (!person.role.isNullOrBlank()) {
-                                    Text(
-                                        text = person.role,
-                                        color = VeloxColors.Muted,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    Text(person.role, color = VeloxColors.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
+                            }
+                        }
+                    }
+                }
+
+                // Yamby Horizontal Media Info Cards
+                if (src != null) {
+                    Spacer(Modifier.height(22.dp))
+                    Text(
+                        text = if (strings.isThai) "ข้อมูลไฟล์สื่อ" else "Media Info",
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 18.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        src.videoStream?.let { v ->
+                            item {
+                                MediaInfoCard(
+                                    title = if (strings.isThai) "วิดีโอ" else "Video",
+                                    lines = listOfNotNull(
+                                        "${v.width ?: 0}x${v.height ?: 0}",
+                                        v.codec?.uppercase(),
+                                        v.videoRange?.takeIf { it.isNotBlank() },
+                                        src.size?.let { "${String.format(Locale.US, "%.2f", it / 1_073_741_824.0)} GB" },
+                                    ),
+                                )
+                            }
+                        }
+                        if (audioStreams.isNotEmpty()) {
+                            item {
+                                MediaInfoCard(
+                                    title = if (strings.isThai) "เสียง (${audioStreams.size})" else "Audio (${audioStreams.size})",
+                                    lines = audioStreams.take(3).map { it.bestTitle },
+                                )
+                            }
+                        }
+                        if (subStreams.isNotEmpty()) {
+                            item {
+                                MediaInfoCard(
+                                    title = if (strings.isThai) "ซับไตเติล (${subStreams.size})" else "Subtitles (${subStreams.size})",
+                                    lines = subStreams.take(3).map { it.bestTitle },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // External Links (IMDb / TMDB)
+                val extLinks = buildList {
+                    activeItem.providerIds.entries.firstOrNull { it.key.equals("imdb", true) }?.value?.takeIf { it.isNotBlank() }?.let {
+                        add("IMDb" to "https://www.imdb.com/title/$it")
+                    }
+                    activeItem.providerIds.entries.firstOrNull { it.key.equals("tmdb", true) }?.value?.takeIf { it.isNotBlank() }?.let {
+                        val kind = if (activeItem.isSeries || activeItem.isEpisode) "tv" else "movie"
+                        add("TMDB" to "https://www.themoviedb.org/$kind/$it")
+                    }
+                }
+                if (extLinks.isNotEmpty()) {
+                    Spacer(Modifier.height(20.dp))
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        extLinks.forEach { (label, url) ->
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(VeloxColors.Surface)
+                                    .border(0.8.dp, VeloxColors.CardBorder, RoundedCornerShape(10.dp))
+                                    .bounceClickable {
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(label, color = VeloxColors.SkyAccent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.width(5.dp))
+                                Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = VeloxColors.Muted, modifier = Modifier.size(14.dp))
                             }
                         }
                     }
@@ -730,9 +907,28 @@ fun DetailScreen(
 }
 
 @Composable
+private fun MediaInfoCard(title: String, lines: List<String>) {
+    Column(
+        modifier = Modifier
+            .width(172.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(VeloxColors.Surface)
+            .border(0.8.dp, VeloxColors.CardBorder, RoundedCornerShape(12.dp))
+            .padding(12.dp),
+    ) {
+        Text(title, color = VeloxColors.SkyAccent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        lines.forEach { line ->
+            Text(line, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
 private fun YambySpecChip(
     icon: ImageVector,
-    label: String,
+    primary: String,
+    secondary: String?,
     showChevron: Boolean,
     onClick: () -> Unit,
 ) {
@@ -741,22 +937,20 @@ private fun YambySpecChip(
             .clip(RoundedCornerShape(10.dp))
             .background(Color(0xCC1A1E28))
             .border(0.8.dp, Color(0x28FFFFFF), RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .bounceClickable(scaleDown = 0.96f, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = label,
-            color = Color.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(9.dp))
+        Column {
+            Text(primary, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!secondary.isNullOrBlank()) {
+                Text(secondary, color = VeloxColors.Muted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         if (showChevron) {
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(8.dp))
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = VeloxColors.Muted, modifier = Modifier.size(16.dp))
         }
     }
