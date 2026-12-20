@@ -1,6 +1,8 @@
 import '../../core/models/download_task_v4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 
+enum PlayerEngine { mpv, exo }
+
 /// Arguments passed to the VideoPlayerScreen for either online or offline playback.
 class PlayerArgs {
   const PlayerArgs.online({
@@ -8,6 +10,7 @@ class PlayerArgs {
     this.mediaSourceId,
     this.startFromBeginning = false,
     this.episodeQueue = const [],
+    this.engine = PlayerEngine.mpv,
   })  : offlineTask = null,
         offlineQueue = const [];
 
@@ -15,6 +18,7 @@ class PlayerArgs {
     required DownloadTask task,
     this.offlineQueue = const [],
     this.startFromBeginning = false,
+    this.engine = PlayerEngine.mpv,
   })  : offlineTask = task,
         item = null,
         mediaSourceId = null,
@@ -28,6 +32,7 @@ class PlayerArgs {
   final List<DownloadTask> offlineQueue;
 
   final bool startFromBeginning;
+  final PlayerEngine engine;
 
   bool get isOffline => offlineTask != null;
 }

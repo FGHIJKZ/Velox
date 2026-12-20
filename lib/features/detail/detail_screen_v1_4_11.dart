@@ -42,8 +42,8 @@ class _VersionEntry {
   }
 }
 
-class _DetailCacheEntryV1410 {
-  const _DetailCacheEntryV1410({
+class _DetailCacheEntryV1411 {
+  const _DetailCacheEntryV1411({
     required this.item,
     required this.versions,
     required this.seasons,
@@ -64,10 +64,10 @@ class _DetailCacheEntryV1410 {
   final String? parentSeriesLogoTag;
 }
 
-final Map<String, _DetailCacheEntryV1410> _detailRamCacheV1410 = {};
+final Map<String, _DetailCacheEntryV1411> _detailRamCacheV1411 = {};
 
-class DetailScreenV1410 extends ConsumerStatefulWidget {
-  const DetailScreenV1410({
+class DetailScreenV1411 extends ConsumerStatefulWidget {
+  const DetailScreenV1411({
     super.key,
     required this.itemId,
     this.alternateItemIds = const [],
@@ -77,10 +77,10 @@ class DetailScreenV1410 extends ConsumerStatefulWidget {
   final List<String> alternateItemIds;
 
   @override
-  ConsumerState<DetailScreenV1410> createState() => _DetailScreenV1410State();
+  ConsumerState<DetailScreenV1411> createState() => _DetailScreenV1411State();
 }
 
-class _DetailScreenV1410State extends ConsumerState<DetailScreenV1410> {
+class _DetailScreenV1411State extends ConsumerState<DetailScreenV1411> {
   MediaItem? _item;
   List<_VersionEntry> _versions = const [];
   int _selectedVersionIdx = 0;
@@ -114,7 +114,7 @@ class _DetailScreenV1410State extends ConsumerState<DetailScreenV1410> {
         _scrollOffset.value = _scrollCtrl.offset.clamp(0.0, 420.0);
       }
     });
-    final cached = _detailRamCacheV1410[widget.itemId];
+    final cached = _detailRamCacheV1411[widget.itemId];
     if (cached != null) {
       _item = cached.item;
       _versions = cached.versions;
@@ -229,10 +229,10 @@ class _DetailScreenV1410State extends ConsumerState<DetailScreenV1410> {
         }
       }
 
-      if (_detailRamCacheV1410.length >= 40) {
-        _detailRamCacheV1410.remove(_detailRamCacheV1410.keys.first);
+      if (_detailRamCacheV1411.length >= 40) {
+        _detailRamCacheV1411.remove(_detailRamCacheV1411.keys.first);
       }
-      _detailRamCacheV1410[widget.itemId] = _DetailCacheEntryV1410(
+      _detailRamCacheV1411[widget.itemId] = _DetailCacheEntryV1411(
         item: item,
         versions: versions,
         seasons: seasons,
@@ -408,7 +408,10 @@ class _DetailScreenV1410State extends ConsumerState<DetailScreenV1410> {
         );
   }
 
-  void _playSelected({bool startFromBeginning = false}) {
+  void _playSelected({
+    bool startFromBeginning = false,
+    PlayerEngine engine = PlayerEngine.mpv,
+  }) {
     HapticFeedback.mediumImpact();
     final activeVer = _activeVersion;
     final targetItem = activeVer?.item ?? _item!;
@@ -419,8 +422,23 @@ class _DetailScreenV1410State extends ConsumerState<DetailScreenV1410> {
         mediaSourceId: activeVer?.source.id,
         startFromBeginning: startFromBeginning,
         episodeQueue: _episodes,
+        engine: engine,
       ),
     );
+  }
+
+  Future<void> _playExternal(MediaServerApi api) async {
+    final activeVer = _activeVersion;
+    final target = activeVer?.item ?? _item;
+    if (target == null) return;
+    final src = activeVer?.source ??
+        (target.mediaSources.isNotEmpty
+            ? target.mediaSources.first
+            : MediaSource(id: target.id, name: target.name));
+    final url = api.buildDirectStreamUrl(target.id, src.id);
+    await ref
+        .read(platformBridgeProvider)
+        .openExternalVideo(url, title: target.name);
   }
 
   @override
@@ -943,37 +961,134 @@ class _DetailScreenV1410State extends ConsumerState<DetailScreenV1410> {
                     ],
                   ],
 
-                  // Primary Play CTA + Start Over / Options
+                  // Yamby-style Split-Progress Play/Resume Button + Engine Dropdown (▾)
                   if (item.isPlayable) ...[
                     const SizedBox(height: 16),
                     Row(
                       children: [
                         Expanded(
-                          child: SizedBox(
-                            height: 46,
-                            child: FilledButton.icon(
-                              autofocus: true,
-                              onPressed: () => _playSelected(),
-                              icon: const Icon(Icons.play_arrow_rounded),
-                              label: Text(
-                                remainMins > 0
-                                    ? '${s.resume} (${s.remainingMinutes(remainMins)})'
-                                    : s.playNow,
+                          child: _SplitProgressPlayButtonV1411(
+                            progress: item.playbackPositionTicks > 0
+                                ? item.progressFraction
+                                : 1.0,
+                            isResume: item.playbackPositionTicks > 0 && remainMins > 0,
+                            label: remainMins > 0
+                                ? '${s.resume} (${s.remainingMinutes(remainMins)})'
+                                : s.playNow,
+                            onTap: () => _playSelected(),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        PopupMenuButton<String>(
+                          tooltip: s.isThai ? 'ตัวเลือกการเล่น' : 'Playback Options',
+                          offset: const Offset(0, 50),
+                          color: const Color(0xF51A1E2B),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            side: const BorderSide(color: VeloxColors.glassBorder),
+                          ),
+                          onSelected: (action) {
+                            HapticFeedback.selectionClick();
+                            switch (action) {
+                              case 'restart':
+                                _playSelected(startFromBeginning: true);
+                              case 'exo':
+                                _playSelected(engine: PlayerEngine.exo);
+                              case 'mpv':
+                                _playSelected(engine: PlayerEngine.mpv);
+                              case 'external':
+                                _playExternal(api);
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            if (item.playbackPositionTicks > 0)
+                              PopupMenuItem<String>(
+                                value: 'restart',
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.play_arrow_outlined,
+                                      size: 20,
+                                      color: Colors.white,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      s.isThai
+                                          ? 'เล่นตั้งแต่เริ่มต้น'
+                                          : 'Start from beginning',
+                                    ),
+                                  ],
+                                ),
                               ),
+                            PopupMenuItem<String>(
+                              value: 'exo',
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.android_rounded,
+                                    size: 20,
+                                    color: Color(0xFF4ADE80),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Text(
+                                    s.isThai
+                                        ? 'เล่นด้วย ExoPlayer'
+                                        : 'Play with ExoPlayer',
+                                  ),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem<String>(
+                              value: 'mpv',
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.play_circle_outline_rounded,
+                                    size: 20,
+                                    color: Color(0xFF93C5FD),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Text(
+                                    s.isThai
+                                        ? 'เล่นด้วย MPV'
+                                        : 'Play with MPV',
+                                  ),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem<String>(
+                              value: 'external',
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.open_in_new_rounded,
+                                    size: 19,
+                                    color: VeloxColors.mutedForeground,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Text(
+                                    s.isThai
+                                        ? 'เล่นด้วยแอปภายนอก'
+                                        : 'External Player',
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          child: Container(
+                            width: 48,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF93C5FD),
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: Color(0xFF0F172A),
+                              size: 24,
                             ),
                           ),
                         ),
-                        if (item.playbackPositionTicks > 0) ...[
-                          const SizedBox(width: 10),
-                          SizedBox(
-                            height: 46,
-                            child: OutlinedButton(
-                              onPressed: () =>
-                                  _playSelected(startFromBeginning: true),
-                              child: const Icon(Icons.replay_rounded, size: 20),
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                   ],
@@ -1983,4 +2098,106 @@ class _DetailShimmerSkeletonV143 extends StatelessWidget {
       ),
     );
   }
+}
+
+
+class _SplitProgressPlayButtonV1411 extends StatelessWidget {
+  const _SplitProgressPlayButtonV1411({
+    required this.progress,
+    required this.isResume,
+    required this.label,
+    required this.onTap,
+  });
+
+  final double progress;
+  final bool isResume;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fillRatio = isResume ? progress.clamp(0.08, 0.96) : 1.0;
+
+    Widget buildContent(Color color) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                isResume ? Icons.play_arrow_rounded : Icons.play_arrow_rounded,
+                size: 22,
+                color: color,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(13),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: SizedBox(
+          height: 46,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Unfilled dark right portion
+              const DecoratedBox(
+                decoration: BoxDecoration(color: Color(0xFF282D3B)),
+              ),
+              buildContent(Colors.white),
+              // Filled sky-blue left portion with dark high-contrast text
+              FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: fillRatio,
+                child: const DecoratedBox(
+                  decoration: BoxDecoration(color: Color(0xFF93C5FD)),
+                ),
+              ),
+              ClipRect(
+                clipper: _LeftFractionClipper(fillRatio),
+                child: buildContent(const Color(0xFF0F172A)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LeftFractionClipper extends CustomClipper<Rect> {
+  const _LeftFractionClipper(this.fraction);
+
+  final double fraction;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTWH(0, 0, size.width * fraction.clamp(0.0, 1.0), size.height);
+
+  @override
+  bool shouldReclip(covariant _LeftFractionClipper old) =>
+      old.fraction != fraction;
 }

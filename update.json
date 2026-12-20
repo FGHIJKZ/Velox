@@ -1,6 +1,6 @@
 {
-  "versionCode": 150,
-  "versionName": "1.4.10",
-  "apkUrl": "https://raw.githubusercontent.com/FGHIJKZ/Velox/main/releases/velox_v1.4.10.apk",
-  "notes": "ปรับปรุง:\n• ปรับหน้า Detail เป็น Parallax Scroll สไตล์ Yamby: ภาพพื้นหลังเลื่อนช้าและจางลงเบาๆ ด้านหลัง ส่วนโลโก้เรื่องเลื่อนขึ้นพร้อมเนื้อหาทั้งหมด ไม่โดนขอบบนตัดขาดครึ่งอีกต่อไป\n\nแก้ไข:\n• แก้ปัญหาซับไตเติล ASS/PGS ตัวเล็กบนจอมือถือ โดยเชื่อมค่าขนาดซับ (sub-scale: เล็ก 1.0 / กลาง 1.35 / ใหญ่ 1.65), ระยะห่างขอบล่าง (sub-margin-y) และพื้นหลังซับเข้า libmpv โดยตรง ให้ซับใหญ่คมอ่านง่ายและปรับตำแหน่งได้จริงทุกฟอร์แมต"
+  "versionCode": 151,
+  "versionName": "1.4.11",
+  "apkUrl": "https://raw.githubusercontent.com/FGHIJKZ/Velox/main/releases/velox_v1.4.11.apk",
+  "notes": "เพิ่มใหม่:\n• ฝังเครื่องเล่น AndroidX Media3 ExoPlayer คู่กับ MPV รองรับ Hardware Decode ประหยัดแบต, Dolby Vision / HDR10+ Native, เลือกแทร็กเสียงและซับไตเติลในไฟล์ MKV พร้อมท่าทางปัดปรับแสง/เสียง/กรอเวลาและกดค้าง 2.0x ครบชุด\n• ปุ่ม 'เล่นต่อ' แบบแถบความคืบหน้าในตัว (Split-Progress Button) สไตล์ Yamby แสดงเปอร์เซ็นต์ที่ดูไปแล้วในปุ่มทันที\n• ปุ่มลูกศร (▾) ข้างปุ่มเล่น เปิดเมนูเลือก 'เล่นตั้งแต่เริ่มต้น', 'เล่นด้วย ExoPlayer', 'เล่นด้วย MPV' หรือ 'เล่นด้วยแอปภายนอก'\n\nปรับปรุง:\n• เปิด R8 Shrinker (isMinifyEnabled + isShrinkResources) และ build ด้วย --split-debug-info เพื่อรีดขนาดไฟล์ APK ให้เล็กลงแม้ฝังเครื่องเล่น ExoPlayer เพิ่มเข้ามาแล้ว"
 }

@@ -76,6 +76,18 @@ class PlatformBridge {
     }
   }
 
+  Future<bool> openExternalVideo(String url, {String title = 'Velox'}) async {
+    try {
+      return await _channel.invokeMethod<bool>('openExternalVideo', {
+            'url': url,
+            'title': title,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> enterPip() async {
     try {
       return await _channel.invokeMethod<bool>('enterPip') ?? false;

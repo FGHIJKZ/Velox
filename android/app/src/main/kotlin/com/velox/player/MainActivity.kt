@@ -56,6 +56,10 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         updaterBridge = ApkUpdaterBridge(this, messenger)
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "com.velox.player/exo_view",
+            ExoPlayerViewFactory(messenger)
+        )
 
         EventChannel(messenger, pipChannelName).setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
@@ -112,6 +116,25 @@ class MainActivity : FlutterActivity() {
                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(raw))
                             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             startActivity(intent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    } else {
+                        result.success(false)
+                    }
+                }
+                "openExternalVideo" -> {
+                    val raw = call.argument<String>("url")?.trim() ?: ""
+                    val title = call.argument<String>("title") ?: "Velox"
+                    if (raw.startsWith("https://") || raw.startsWith("http://")) {
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(Uri.parse(raw), "video/*")
+                                putExtra("title", title)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(Intent.createChooser(intent, title))
                             result.success(true)
                         } catch (_: Exception) {
                             result.success(false)
