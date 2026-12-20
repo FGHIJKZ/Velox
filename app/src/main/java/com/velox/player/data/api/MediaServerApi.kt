@@ -168,6 +168,40 @@ class MediaServerApi(
         return deduplicateItems(parseItems(arr))
     }
 
+    suspend fun getHeroBannerItems(limit: Int = 8): List<MediaItem> {
+        val obj = getJson(
+            "/Users/${server.userId}/Items",
+            mapOf(
+                "Recursive" to "true",
+                "IncludeItemTypes" to "Movie,Series",
+                "ImageTypes" to "Backdrop",
+                "EnableImageTypes" to "Primary,Backdrop,Logo,Thumb",
+                "SortBy" to "DateCreated",
+                "SortOrder" to "Descending",
+                "Limit" to "30",
+                "Fields" to LIST_FIELDS,
+            ),
+        )
+        val deduped = deduplicateItems(parseItems(obj["Items"]?.jsonArray))
+            .filter { it.backdropImageTag != null }
+        return deduped
+            .sortedByDescending { item ->
+                val hasLogo = if (item.logoImageTag != null) 4 else 0
+                val hasRating = if ((item.communityRating ?: 0.0) > 0.0) 2 else 0
+                val hasGenre = if (item.genres.isNotEmpty()) 1 else 0
+                hasLogo + hasRating + hasGenre
+            }
+            .take(limit)
+    }
+
+    suspend fun detectServerType(): ServerType? = withContext(Dispatchers.IO) {
+        runCatching {
+            val obj = getJson("/System/Info/Public")
+            val prod = obj["ProductName"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            if (prod.contains("jellyfin", true)) ServerType.JELLYFIN else ServerType.EMBY
+        }.getOrNull()
+    }
+
     suspend fun getTopRated(type: String, limit: Int = 10): List<MediaItem> {
         val obj = getJson(
             "/Users/${server.userId}/Items",
@@ -469,10 +503,10 @@ class MediaServerApi(
                             serverName = obj["ServerName"]?.jsonPrimitive?.contentOrNull ?: serverName
                             val prod = obj["ProductName"]?.jsonPrimitive?.contentOrNull.orEmpty()
                             detectedPrefix = prefix
-                            detectedType = if (prefix == "/emby" || prod.contains("emby", true)) {
-                                ServerType.EMBY
-                            } else {
+                            detectedType = if (prod.contains("jellyfin", true)) {
                                 ServerType.JELLYFIN
+                            } else {
+                                ServerType.EMBY
                             }
                             true
                         } else false

@@ -81,6 +81,7 @@ fun HomeScreen(
     onReady: () -> Unit = {},
 ) {
     var loading by remember(api.server.id) { mutableStateOf(true) }
+    var heroItems by remember(api.server.id) { mutableStateOf<List<MediaItem>>(emptyList()) }
     var resumeItems by remember(api.server.id) { mutableStateOf<List<MediaItem>>(emptyList()) }
     var views by remember(api.server.id) { mutableStateOf<List<MediaItem>>(emptyList()) }
     var latest by remember(api.server.id) { mutableStateOf<List<MediaItem>>(emptyList()) }
@@ -92,14 +93,20 @@ fun HomeScreen(
         loading = true
         runCatching {
             coroutineScope {
-                // Stage 1: fast above-the-fold data (Hero + My Media + Continue Watching)
+                // Stage 1: fast above-the-fold data (Yamby Backdrop Hero + My Media + Continue Watching)
+                val h = async { runCatching { api.getHeroBannerItems(8) }.getOrDefault(emptyList()) }
                 val r = async { runCatching { api.getResumeItems() }.getOrDefault(emptyList()) }
                 val v = async { runCatching { api.getViews() }.getOrDefault(emptyList()) }
                 val l = async { runCatching { api.getLatestItems() }.getOrDefault(emptyList()) }
                 val fetchedViews = v.await()
+                val fetchedLatest = l.await()
+                val fetchedHero = h.await()
                 views = fetchedViews
                 resumeItems = r.await()
-                latest = l.await()
+                latest = fetchedLatest
+                heroItems = fetchedHero.ifEmpty {
+                    fetchedLatest.filter { it.backdropImageTag != null }.take(6)
+                }
                 loading = false
                 onReady()
 
@@ -120,13 +127,6 @@ fun HomeScreen(
         }
         loading = false
         onReady()
-    }
-
-    val heroItems = remember(latest, topMovies) {
-        (latest + topMovies)
-            .distinctBy { it.id }
-            .filter { it.backdropImageTag != null || it.primaryImageTag != null }
-            .take(6)
     }
 
     Column(
@@ -287,45 +287,48 @@ fun HomeScreen(
                                         .padding(start = 24.dp, end = 16.dp, bottom = 44.dp),
                                 )
                             }
+                            val hasRating = hero.communityRating != null && hero.communityRating > 0
                             val metaParts = buildList {
                                 if (hero.genres.isNotEmpty()) add(hero.genres.take(2).joinToString("·"))
                                 if (hero.effectiveYear != null) add("${hero.effectiveYear}")
                             }
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(end = 14.dp, bottom = 12.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0x99242014))
-                                    .border(0.9.dp, Color(0xB3D4AF37), CircleShape)
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                if (hero.communityRating != null && hero.communityRating > 0) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Star,
-                                        contentDescription = null,
-                                        tint = Color(0xFFF3D27A),
-                                        modifier = Modifier.size(13.dp),
-                                    )
-                                    Text(
-                                        text = String.format(Locale.US, "%.1f", hero.communityRating),
-                                        color = Color(0xFFF7E5B2),
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                                if (metaParts.isNotEmpty()) {
-                                    val prefix = if (hero.communityRating != null && hero.communityRating > 0) "| " else ""
-                                    Text(
-                                        text = prefix + metaParts.joinToString(" | "),
-                                        color = Color(0xFFEBD9A8),
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                            if (hasRating || metaParts.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(end = 14.dp, bottom = 12.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0x99242014))
+                                        .border(0.9.dp, Color(0xB3D4AF37), CircleShape)
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    if (hasRating) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Star,
+                                            contentDescription = null,
+                                            tint = Color(0xFFF3D27A),
+                                            modifier = Modifier.size(13.dp),
+                                        )
+                                        Text(
+                                            text = String.format(Locale.US, "%.1f", hero.communityRating),
+                                            color = Color(0xFFF7E5B2),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                    if (metaParts.isNotEmpty()) {
+                                        val prefix = if (hasRating) "| " else ""
+                                        Text(
+                                            text = prefix + metaParts.joinToString(" | "),
+                                            color = Color(0xFFEBD9A8),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }

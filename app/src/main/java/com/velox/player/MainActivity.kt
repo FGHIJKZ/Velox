@@ -129,8 +129,18 @@ private fun VeloxRootApp(
         val loadedServers = servers
         if (loadedServers != null) {
             val activeServer = loadedServers.firstOrNull { it.isActive } ?: loadedServers.firstOrNull()
-            val api = remember(activeServer?.id, activeServer?.baseUrl, activeServer?.accessToken) {
+            val api = remember(activeServer?.id, activeServer?.baseUrl, activeServer?.accessToken, activeServer?.serverType) {
                 activeServer?.let { MediaServerApi(it) }
+            }
+
+            // Auto-correct previously misclassified Emby/Jellyfin serverType on startup without re-login
+            LaunchedEffect(activeServer?.id, activeServer?.baseUrl) {
+                if (activeServer != null && api != null) {
+                    val detected = api.detectServerType()
+                    if (detected != null && detected != activeServer.serverType) {
+                        prefs.upsertServer(activeServer.copy(serverType = detected))
+                    }
+                }
             }
 
             if (api == null) {
