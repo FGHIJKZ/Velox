@@ -1,0 +1,265 @@
+package com.velox.player
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.velox.player.data.api.MediaServerApi
+import com.velox.player.data.model.AppSettings
+import com.velox.player.data.model.MediaItem
+import com.velox.player.data.model.PlayerEngine
+import com.velox.player.data.storage.VeloxPrefs
+import com.velox.player.player.PlayerActivity
+import com.velox.player.ui.components.VeloxFloatingNavBar
+import com.velox.player.ui.i18n.VeloxStrings
+import com.velox.player.ui.screens.DetailScreen
+import com.velox.player.ui.screens.FavoritesScreen
+import com.velox.player.ui.screens.HomeScreen
+import com.velox.player.ui.screens.LibraryScreen
+import com.velox.player.ui.screens.PersonScreen
+import com.velox.player.ui.screens.SearchScreen
+import com.velox.player.ui.screens.ServersScreen
+import com.velox.player.ui.screens.SettingsScreen
+import com.velox.player.ui.theme.VeloxColors
+import com.velox.player.ui.theme.VeloxTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
+        super.onCreate(savedInstanceState)
+        enableHighRefreshRate()
+
+        val prefs = (application as VeloxApp).prefs
+        setContent {
+            VeloxTheme {
+                VeloxRootApp(
+                    prefs = prefs,
+                    onLaunchPlayer = { item, sourceId, engine, startMs ->
+                        val intent = Intent(this, PlayerActivity::class.java).apply {
+                            putExtra(PlayerActivity.EXTRA_ITEM_ID, item.id)
+                            putExtra(PlayerActivity.EXTRA_TITLE, if (item.isEpisode && !item.seriesName.isNullOrBlank()) "${item.seriesName} • ${item.episodeCode} : ${item.name}" else item.name)
+                            putExtra(PlayerActivity.EXTRA_SOURCE_ID, sourceId ?: "")
+                            putExtra(PlayerActivity.EXTRA_ENGINE, engine.name)
+                            putExtra(PlayerActivity.EXTRA_START_MS, startMs)
+                        }
+                        startActivity(intent)
+                    },
+                )
+            }
+        }
+    }
+
+    private fun enableHighRefreshRate() {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val disp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
+                val best = disp?.supportedModes?.maxByOrNull { it.refreshRate }
+                if (best != null) {
+                    val lp = window.attributes
+                    lp.preferredDisplayModeId = best.modeId
+                    window.attributes = lp
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VeloxRootApp(
+    prefs: VeloxPrefs,
+    onLaunchPlayer: (MediaItem, String?, PlayerEngine, Long) -> Unit,
+) {
+    val servers by prefs.serversFlow.collectAsState(initial = null)
+    val settings by prefs.settingsFlow.collectAsState(initial = AppSettings())
+    val strings = remember(settings.language) { VeloxStrings(settings.language == "th") }
+
+    val loadedServers = servers ?: return Box(
+        Modifier
+            .fillMaxSize()
+            .background(VeloxColors.Background),
+    )
+
+    val activeServer = loadedServers.firstOrNull { it.isActive } ?: loadedServers.firstOrNull()
+    val api = remember(activeServer?.id, activeServer?.baseUrl, activeServer?.accessToken) {
+        activeServer?.let { MediaServerApi(it) }
+    }
+
+    if (api == null) {
+        ServersScreen(
+            servers = loadedServers,
+            prefs = prefs,
+            strings = strings,
+            canPop = false,
+            onBack = {},
+            onConnected = {},
+        )
+        return
+    }
+
+    val nav = rememberNavController()
+    var mainTab by remember { mutableIntStateOf(0) }
+
+    NavHost(
+        navController = nav,
+        startDestination = "main",
+        enterTransition = {
+            slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Left, tween(280)) + fadeIn(tween(200))
+        },
+        exitTransition = {
+            slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Left, tween(280)) + fadeOut(tween(180))
+        },
+        popEnterTransition = {
+            slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Right, tween(260)) + fadeIn(tween(200))
+        },
+        popExitTransition = {
+            slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Right, tween(260)) + fadeOut(tween(180))
+        },
+    ) {
+        composable("main") {
+            Box(Modifier.fillMaxSize()) {
+                when (mainTab) {
+                    0 -> HomeScreen(
+                        api = api,
+                        settings = settings,
+                        strings = strings,
+                        onOpenServers = { nav.navigate("servers") },
+                        onOpenSettings = { nav.navigate("settings") },
+                        onOpenLibrary = { viewId, title ->
+                            nav.navigate("library?viewId=${Uri.encode(viewId)}&title=${Uri.encode(title)}&genre=")
+                        },
+                        onOpenItem = { id -> nav.navigate("detail/${Uri.encode(id)}") },
+                    )
+                    1 -> SearchScreen(
+                        api = api,
+                        settings = settings,
+                        strings = strings,
+                        onOpenItem = { id -> nav.navigate("detail/${Uri.encode(id)}") },
+                        onOpenPerson = { id, name -> nav.navigate("person/${Uri.encode(id)}/${Uri.encode(name)}") },
+                    )
+                    else -> FavoritesScreen(
+                        api = api,
+                        settings = settings,
+                        strings = strings,
+                        onOpenItem = { id -> nav.navigate("detail/${Uri.encode(id)}") },
+                        onOpenPerson = { id, name -> nav.navigate("person/${Uri.encode(id)}/${Uri.encode(name)}") },
+                    )
+                }
+                VeloxFloatingNavBar(
+                    selectedIndex = mainTab,
+                    onSelect = { mainTab = it },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+        }
+
+        composable("servers") {
+            ServersScreen(
+                servers = loadedServers,
+                prefs = prefs,
+                strings = strings,
+                canPop = true,
+                onBack = { nav.popBackStack() },
+                onConnected = { nav.popBackStack() },
+            )
+        }
+
+        composable("settings") {
+            SettingsScreen(
+                settings = settings,
+                prefs = prefs,
+                strings = strings,
+                onBack = { nav.popBackStack() },
+            )
+        }
+
+        composable(
+            route = "library?viewId={viewId}&title={title}&genre={genre}",
+            arguments = listOf(
+                navArgument("viewId") { type = NavType.StringType; defaultValue = "" },
+                navArgument("title") { type = NavType.StringType; defaultValue = "Library" },
+                navArgument("genre") { type = NavType.StringType; defaultValue = "" },
+            ),
+        ) { entry ->
+            val viewId = entry.arguments?.getString("viewId")?.takeIf { it.isNotBlank() }
+            val title = entry.arguments?.getString("title")?.takeIf { it.isNotBlank() } ?: strings.library
+            val genre = entry.arguments?.getString("genre")?.takeIf { it.isNotBlank() }
+            LibraryScreen(
+                api = api,
+                settings = settings,
+                strings = strings,
+                viewId = viewId,
+                title = title,
+                initialGenre = genre,
+                onBack = { nav.popBackStack() },
+                onOpenItem = { id -> nav.navigate("detail/${Uri.encode(id)}") },
+            )
+        }
+
+        composable(
+            route = "detail/{itemId}",
+            arguments = listOf(navArgument("itemId") { type = NavType.StringType }),
+        ) { entry ->
+            val itemId = entry.arguments?.getString("itemId").orEmpty()
+            DetailScreen(
+                itemId = itemId,
+                api = api,
+                settings = settings,
+                strings = strings,
+                onBack = { nav.popBackStack() },
+                onOpenItem = { id -> nav.navigate("detail/${Uri.encode(id)}") },
+                onOpenPerson = { id, name -> nav.navigate("person/${Uri.encode(id)}/${Uri.encode(name)}") },
+                onOpenGenre = { g ->
+                    nav.navigate("library?viewId=&title=${Uri.encode(strings.library)}&genre=${Uri.encode(g)}")
+                },
+                onPlay = onLaunchPlayer,
+            )
+        }
+
+        composable(
+            route = "person/{personId}/{name}",
+            arguments = listOf(
+                navArgument("personId") { type = NavType.StringType },
+                navArgument("name") { type = NavType.StringType },
+            ),
+        ) { entry ->
+            val pid = entry.arguments?.getString("personId").orEmpty()
+            val name = entry.arguments?.getString("name").orEmpty()
+            PersonScreen(
+                personId = pid,
+                initialName = name,
+                api = api,
+                settings = settings,
+                strings = strings,
+                onBack = { nav.popBackStack() },
+                onOpenItem = { id -> nav.navigate("detail/${Uri.encode(id)}") },
+            )
+        }
+    }
+}

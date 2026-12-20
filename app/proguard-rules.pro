@@ -1,0 +1,6 @@
+-keep class dev.jdtech.mpv.** { *; }
+-keep class is.xyz.mpv.** { *; }
+-keep class com.velox.player.data.model.** { *; }
+-keepattributes *Annotation*, InnerClasses
+-dontwarn okhttp3.**
+-dontwarn okio.**

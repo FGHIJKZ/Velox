@@ -1,0 +1,763 @@
+package com.velox.player.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.velox.player.data.api.MediaServerApi
+import com.velox.player.data.model.AppSettings
+import com.velox.player.data.model.MediaItem
+import com.velox.player.data.model.PlayerEngine
+import com.velox.player.ui.components.VeloxPosterCard
+import com.velox.player.ui.components.bounceClickable
+import com.velox.player.ui.i18n.VeloxStrings
+import com.velox.player.ui.theme.VeloxColors
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DetailScreen(
+    itemId: String,
+    api: MediaServerApi,
+    settings: AppSettings,
+    strings: VeloxStrings,
+    onBack: () -> Unit,
+    onOpenItem: (String) -> Unit,
+    onOpenPerson: (String, String) -> Unit,
+    onOpenGenre: (String) -> Unit,
+    onPlay: (item: MediaItem, sourceId: String?, engine: PlayerEngine, startMs: Long) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var loading by remember(itemId) { mutableStateOf(true) }
+    var item by remember(itemId) { mutableStateOf<MediaItem?>(null) }
+    var versions by remember(itemId) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var selectedVersionIdx by remember(itemId) { mutableIntStateOf(0) }
+    var seasons by remember(itemId) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var selectedSeasonIdx by remember(itemId) { mutableIntStateOf(0) }
+    var episodes by remember(itemId) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var similar by remember(itemId) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var isFav by remember(itemId) { mutableStateOf(false) }
+    var isPlayed by remember(itemId) { mutableStateOf(false) }
+    var engineMenuOpen by remember { mutableStateOf(false) }
+    var versionMenuOpen by remember { mutableStateOf(false) }
+    var expandOverview by remember(itemId) { mutableStateOf(false) }
+
+    LaunchedEffect(itemId) {
+        loading = true
+        runCatching {
+            val detail = api.getItemDetail(itemId)
+            item = detail
+            isFav = detail.isFavorite
+            isPlayed = detail.played
+
+            coroutineScope {
+                val verDef = async { api.findAlternateVersions(detail) }
+                val simDef = async { api.getSimilar(detail.id) }
+                val seriesTargetId = if (detail.isSeries) detail.id else detail.seriesId
+                val seaDef = async {
+                    if (!seriesTargetId.isNullOrBlank()) runCatching { api.getSeasons(seriesTargetId) }.getOrDefault(emptyList())
+                    else emptyList()
+                }
+                versions = verDef.await()
+                similar = simDef.await()
+                val loadedSeasons = seaDef.await()
+                seasons = loadedSeasons
+                if (loadedSeasons.isNotEmpty() && !seriesTargetId.isNullOrBlank()) {
+                    val matchIdx = loadedSeasons.indexOfFirst { it.id == detail.seasonId }.takeIf { it >= 0 } ?: 0
+                    selectedSeasonIdx = matchIdx
+                    episodes = runCatching { api.getEpisodes(seriesTargetId, loadedSeasons[matchIdx].id) }.getOrDefault(emptyList())
+                }
+            }
+        }
+        loading = false
+    }
+
+    LaunchedEffect(selectedSeasonIdx, seasons) {
+        val current = item ?: return@LaunchedEffect
+        val seriesTargetId = if (current.isSeries) current.id else current.seriesId ?: return@LaunchedEffect
+        val season = seasons.getOrNull(selectedSeasonIdx) ?: return@LaunchedEffect
+        episodes = runCatching { api.getEpisodes(seriesTargetId, season.id) }.getOrDefault(emptyList())
+    }
+
+    val scroll = rememberScrollState()
+    val barAlpha = ((scroll.value - 380f) / 220f).coerceIn(0f, 1f)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(VeloxColors.Background),
+    ) {
+        if (loading || item == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = VeloxColors.SkyAccent)
+            }
+        } else {
+            val activeItem = versions.getOrNull(selectedVersionIdx) ?: item!!
+            val playableTarget = if (activeItem.isSeries) {
+                episodes.firstOrNull { it.playbackPositionTicks > 0L }
+                    ?: episodes.firstOrNull { !it.played }
+                    ?: episodes.firstOrNull()
+            } else activeItem
+
+            val backdropId = when {
+                activeItem.backdropImageTag != null -> activeItem.id
+                activeItem.parentBackdropItemId != null -> activeItem.parentBackdropItemId
+                else -> activeItem.id
+            }
+            val backdropType = if (activeItem.backdropImageTag != null || activeItem.parentBackdropImageTag != null) "Backdrop" else "Primary"
+            val backdropTag = activeItem.backdropImageTag ?: activeItem.parentBackdropImageTag ?: activeItem.primaryImageTag
+            val backdropUrl = remember(backdropId, backdropType, backdropTag) {
+                api.buildImageUrl(backdropId, backdropType, backdropTag, 1080)
+            }
+            val logoId = if (activeItem.logoImageTag != null) activeItem.id else activeItem.seriesId
+            val logoTag = activeItem.logoImageTag ?: activeItem.parentLogoImageTag
+            val logoUrl = remember(logoId, logoTag) {
+                if (!logoId.isNullOrBlank() && !logoTag.isNullOrBlank()) api.buildImageUrl(logoId, "Logo", logoTag, 540) else null
+            }
+
+            // Layer 1: Yamby Full-Bleed Parallax Backdrop
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(410.dp)
+                    .graphicsLayer {
+                        translationY = -scroll.value * 0.30f
+                        alpha = (1f - scroll.value / 850f).coerceIn(0.15f, 1f)
+                    },
+            ) {
+                AsyncImage(
+                    model = backdropUrl,
+                    contentDescription = activeItem.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color(0x88000000),
+                                0.42f to Color(0x28000000),
+                                0.78f to Color(0xD8000000),
+                                1f to VeloxColors.Background,
+                            ),
+                        ),
+                )
+            }
+
+            // Layer 2: Scrollable Content
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scroll)
+                    .padding(top = 200.dp, bottom = 48.dp),
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 18.dp)) {
+                    if (logoUrl != null) {
+                        AsyncImage(
+                            model = logoUrl,
+                            contentDescription = activeItem.name,
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.BottomStart,
+                            modifier = Modifier
+                                .height(72.dp)
+                                .widthIn(max = 260.dp),
+                        )
+                    } else {
+                        Text(
+                            text = if (activeItem.isEpisode && !activeItem.seriesName.isNullOrBlank()) activeItem.seriesName else activeItem.name,
+                            color = Color.White,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+
+                    if (activeItem.isEpisode) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "${activeItem.episodeCode} : ${activeItem.name}",
+                            color = Color.White,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (activeItem.communityRating != null && activeItem.communityRating > 0) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Star, contentDescription = null, tint = VeloxColors.Amber, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(3.dp))
+                                Text(
+                                    text = String.format(Locale.US, "%.1f", activeItem.communityRating),
+                                    color = Color.White,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                        if (activeItem.effectiveYear != null) {
+                            Text("${activeItem.effectiveYear}", color = VeloxColors.Muted, fontSize = 13.5.sp)
+                        }
+                        if (activeItem.runtimeMinutes != null) {
+                            Text(strings.durationLabel(activeItem.runtimeMinutes!!), color = VeloxColors.Muted, fontSize = 13.5.sp)
+                        }
+                    }
+
+                    // Yamby Version / Audio / Subtitle Chips
+                    val src = playableTarget?.mediaSources?.firstOrNull()
+                    if (src != null) {
+                        Spacer(Modifier.height(14.dp))
+                        Box {
+                            YambySpecChip(
+                                icon = Icons.Rounded.Videocam,
+                                label = src.shortBadge,
+                                showChevron = versions.size > 1,
+                                onClick = { if (versions.size > 1) versionMenuOpen = true },
+                            )
+                            DropdownMenu(
+                                expanded = versionMenuOpen,
+                                onDismissRequest = { versionMenuOpen = false },
+                                containerColor = VeloxColors.Elevated,
+                            ) {
+                                versions.forEachIndexed { idx, v ->
+                                    val badge = v.mediaSources.firstOrNull()?.shortBadge ?: v.name
+                                    DropdownMenuItem(
+                                        text = { Text("${v.name} ($badge)", color = if (idx == selectedVersionIdx) VeloxColors.SkyAccent else Color.White) },
+                                        onClick = {
+                                            selectedVersionIdx = idx
+                                            versionMenuOpen = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        src.audioStreams.firstOrNull()?.let { audio ->
+                            Spacer(Modifier.height(8.dp))
+                            YambySpecChip(
+                                icon = Icons.Rounded.MusicNote,
+                                label = audio.bestTitle,
+                                showChevron = false,
+                                onClick = {},
+                            )
+                        }
+                        src.subtitleStreams.firstOrNull()?.let { sub ->
+                            Spacer(Modifier.height(8.dp))
+                            YambySpecChip(
+                                icon = Icons.Rounded.ClosedCaption,
+                                label = sub.bestTitle,
+                                showChevron = false,
+                                onClick = {},
+                            )
+                        }
+                    }
+
+                    // Yamby Compact Left-Aligned Play / Split-Progress Resume + Engine Dropdown
+                    if (playableTarget != null) {
+                        Spacer(Modifier.height(16.dp))
+                        val hasResume = playableTarget.playbackPositionTicks > 0L && playableTarget.progressFraction in 0.01f..0.96f
+                        val playLabel = if (hasResume) {
+                            "${strings.resume} (${strings.remainingLabel(playableTarget.remainingSeconds)})"
+                        } else {
+                            strings.play
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(min = if (hasResume) 226.dp else 132.dp, max = 276.dp)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (hasResume) Color(0xFF3A3F4B) else VeloxColors.SkyAccent)
+                                    .bounceClickable {
+                                        onPlay(
+                                            playableTarget,
+                                            playableTarget.mediaSources.firstOrNull()?.id,
+                                            settings.defaultEngine,
+                                            if (hasResume) playableTarget.playbackPositionTicks / 10_000L else 0L,
+                                        )
+                                    },
+                            ) {
+                                if (hasResume) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .fillMaxWidth(playableTarget.progressFraction.coerceIn(0.12f, 0.92f))
+                                            .background(VeloxColors.SkyAccent),
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.PlayArrow,
+                                        contentDescription = null,
+                                        tint = VeloxColors.OnSkyAccent,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = playLabel,
+                                        color = VeloxColors.OnSkyAccent,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+
+                            Box {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(VeloxColors.SkyAccent)
+                                        .bounceClickable { engineMenuOpen = true },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        tint = VeloxColors.OnSkyAccent,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = engineMenuOpen,
+                                    onDismissRequest = { engineMenuOpen = false },
+                                    containerColor = VeloxColors.Elevated,
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("เล่นด้วย MPV (เนทีฟ libass)", color = Color.White) },
+                                        onClick = {
+                                            engineMenuOpen = false
+                                            onPlay(
+                                                playableTarget,
+                                                playableTarget.mediaSources.firstOrNull()?.id,
+                                                PlayerEngine.MPV,
+                                                if (hasResume) playableTarget.playbackPositionTicks / 10_000L else 0L,
+                                            )
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("เล่นด้วย ExoPlayer (Media3)", color = Color.White) },
+                                        onClick = {
+                                            engineMenuOpen = false
+                                            onPlay(
+                                                playableTarget,
+                                                playableTarget.mediaSources.firstOrNull()?.id,
+                                                PlayerEngine.EXO,
+                                                if (hasResume) playableTarget.playbackPositionTicks / 10_000L else 0L,
+                                            )
+                                        },
+                                    )
+                                    if (hasResume) {
+                                        DropdownMenuItem(
+                                            text = { Text(if (strings.isThai) "เริ่มเล่นตั้งแต่ต้น" else "Play from start", color = VeloxColors.SkyAccent) },
+                                            onClick = {
+                                                engineMenuOpen = false
+                                                onPlay(
+                                                    playableTarget,
+                                                    playableTarget.mediaSources.firstOrNull()?.id,
+                                                    settings.defaultEngine,
+                                                    0L,
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Overview
+                    val overview = activeItem.overview?.trim().orEmpty()
+                    if (overview.isNotEmpty()) {
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = overview,
+                            color = Color.White.copy(alpha = 0.86f),
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            maxLines = if (expandOverview) Int.MAX_VALUE else 4,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable { expandOverview = !expandOverview },
+                        )
+                    }
+
+                    // Tappable Genre chips
+                    if (activeItem.genres.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            activeItem.genres.take(6).forEach { g ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(VeloxColors.Indigo.copy(alpha = 0.18f))
+                                        .border(0.8.dp, VeloxColors.Indigo.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                                        .clickable { onOpenGenre(g) }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                ) {
+                                    Text(g, color = VeloxColors.SkyAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Horizontal 16:9 Episodes Carousel + < # > Season Switcher
+                if (episodes.isNotEmpty()) {
+                    Spacer(Modifier.height(22.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val seasonLabel = seasons.getOrNull(selectedSeasonIdx)?.name ?: strings.episodes
+                        Text(
+                            text = seasonLabel,
+                            color = Color.White,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (seasons.size > 1) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .border(0.8.dp, VeloxColors.CardBorder, CircleShape)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(
+                                    onClick = { if (selectedSeasonIdx > 0) selectedSeasonIdx-- },
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(Icons.Rounded.ChevronLeft, contentDescription = null, tint = Color.White)
+                                }
+                                Text(
+                                    text = "${selectedSeasonIdx + 1}/${seasons.size}",
+                                    color = Color.White,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                IconButton(
+                                    onClick = { if (selectedSeasonIdx < seasons.lastIndex) selectedSeasonIdx++ },
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Color.White)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(episodes, key = { it.id }) { ep ->
+                            val epImg = remember(ep.id, ep.primaryImageTag) {
+                                api.buildImageUrl(ep.id, "Primary", ep.primaryImageTag, 460)
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .width(200.dp)
+                                    .bounceClickable { onOpenItem(ep.id) },
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(16f / 9f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(VeloxColors.Elevated)
+                                        .border(
+                                            width = if (ep.id == activeItem.id) 1.5.dp else 0.8.dp,
+                                            color = if (ep.id == activeItem.id) VeloxColors.SkyAccent else VeloxColors.CardBorder,
+                                            shape = RoundedCornerShape(12.dp),
+                                        ),
+                                ) {
+                                    AsyncImage(
+                                        model = epImg,
+                                        contentDescription = ep.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    if (ep.progressFraction > 0f) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .fillMaxWidth()
+                                                .height(3.5.dp)
+                                                .background(Color(0x55FFFFFF)),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(ep.progressFraction)
+                                                    .height(3.5.dp)
+                                                    .background(VeloxColors.SkyAccent),
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = "${ep.episodeCode} : ${ep.name}",
+                                    color = if (ep.id == activeItem.id) VeloxColors.SkyAccent else Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Cast & Crew
+                if (activeItem.people.isNotEmpty()) {
+                    Spacer(Modifier.height(22.dp))
+                    Text(
+                        text = strings.castAndCrew,
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 18.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(activeItem.people.take(18), key = { "${it.id}_${it.name}" }) { person ->
+                            val pUrl = remember(person.id, person.primaryImageTag) {
+                                api.buildImageUrl(person.id, "Primary", person.primaryImageTag, 300)
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .width(84.dp)
+                                    .bounceClickable { onOpenPerson(person.id, person.name) },
+                            ) {
+                                AsyncImage(
+                                    model = pUrl,
+                                    contentDescription = person.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(74.dp)
+                                        .clip(CircleShape)
+                                        .background(VeloxColors.Elevated),
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = person.name,
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (!person.role.isNullOrBlank()) {
+                                    Text(
+                                        text = person.role,
+                                        color = VeloxColors.Muted,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Similar
+                if (similar.isNotEmpty()) {
+                    Spacer(Modifier.height(22.dp))
+                    Text(
+                        text = strings.similar,
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 18.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(similar, key = { it.id }) { sim ->
+                            VeloxPosterCard(item = sim, api = api, showRating = settings.showRatingOnPoster) {
+                                onOpenItem(sim.id)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Layer 3: Pinned Floating Top Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(VeloxColors.Background.copy(alpha = barAlpha))
+                .statusBarsPadding()
+                .height(56.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = Color.White)
+            }
+            Text(
+                text = item?.name.orEmpty(),
+                color = Color.White.copy(alpha = barAlpha),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = {
+                    val next = !isPlayed
+                    isPlayed = next
+                    scope.launch { runCatching { api.setPlayed(itemId, next) } }
+                },
+            ) {
+                Icon(
+                    imageVector = if (isPlayed) Icons.Rounded.CheckCircle else Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = if (isPlayed) VeloxColors.Emerald else Color.White,
+                )
+            }
+            IconButton(
+                onClick = {
+                    val next = !isFav
+                    isFav = next
+                    scope.launch { runCatching { api.setFavorite(itemId, next) } }
+                },
+            ) {
+                Icon(
+                    imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = null,
+                    tint = if (isFav) Color(0xFFFF5A7A) else Color.White,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun YambySpecChip(
+    icon: ImageVector,
+    label: String,
+    showChevron: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xCC1A1E28))
+            .border(0.8.dp, Color(0x28FFFFFF), RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (showChevron) {
+            Spacer(Modifier.width(6.dp))
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = VeloxColors.Muted, modifier = Modifier.size(16.dp))
+        }
+    }
+}
