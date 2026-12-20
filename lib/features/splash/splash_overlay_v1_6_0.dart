@@ -5,21 +5,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../home/home_screen_v1_4_8.dart';
+import '../../core/services/app_settings_v1_6_0.dart';
+import '../home/home_screen_v1_6_0.dart';
 
 /// Cinematic OLED Indigo-Violet app launch overlay (~1.85s).
 /// Waits smoothly for Home data/cache to be ready (up to 2.6s max)
 /// before zoom-fading into the already-rendered Home screen.
-class SplashOverlayV147 extends ConsumerStatefulWidget {
-  const SplashOverlayV147({super.key, required this.child});
+class SplashOverlayV160 extends ConsumerStatefulWidget {
+  const SplashOverlayV160({super.key, required this.child});
 
   final Widget child;
 
   @override
-  ConsumerState<SplashOverlayV147> createState() => _SplashOverlayV147State();
+  ConsumerState<SplashOverlayV160> createState() => _SplashOverlayV160State();
 }
 
-class _SplashOverlayV147State extends ConsumerState<SplashOverlayV147>
+class _SplashOverlayV160State extends ConsumerState<SplashOverlayV160>
     with TickerProviderStateMixin {
   late final AnimationController _introCtrl;
   late final AnimationController _exitCtrl;
@@ -83,6 +84,10 @@ class _SplashOverlayV147State extends ConsumerState<SplashOverlayV147>
 
   @override
   Widget build(BuildContext context) {
+    final skipSplash = ref.watch(
+      appSettingsProviderV160.select((s) => s.skipSplash),
+    );
+    if (skipSplash) return widget.child;
     if (_dismissed) return widget.child;
 
     ref.listen<bool>(homeReadyProviderV143, (_, ready) {

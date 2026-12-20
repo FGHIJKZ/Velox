@@ -17,7 +17,9 @@ import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/download_task_v4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
+import '../../core/services/app_settings_v1_6_0.dart';
 import '../../core/services/player_prefs_v1_4_8.dart';
+import '../../shared/widgets/velox_loader_v1_6_0.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../downloads/download_controller_v4.dart';
 import 'player_args.dart';
@@ -67,17 +69,17 @@ enum AspectFitMode {
   }
 }
 
-class VideoPlayerScreenV1410 extends ConsumerStatefulWidget {
-  const VideoPlayerScreenV1410({super.key, required this.args});
+class VideoPlayerScreenV160 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV160({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreenV1410> createState() =>
-      _VideoPlayerScreenV1410State();
+  ConsumerState<VideoPlayerScreenV160> createState() =>
+      _VideoPlayerScreenV160State();
 }
 
-class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
+class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
     with SingleTickerProviderStateMixin {
   static const _speedSteps = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
@@ -153,8 +155,8 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
     super.initState();
     _currentArgs = widget.args;
     _player = Player(
-      configuration: const PlayerConfiguration(
-        bufferSize: 32 * 1024 * 1024,
+      configuration: PlayerConfiguration(
+        bufferSize: ref.read(appSettingsProviderV160).cacheSizeMb * 1024 * 1024,
       ),
     );
     _videoController = VideoController(_player);
@@ -195,10 +197,19 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
   Future<void> _enterFullscreen() async {
     await WakelockPlus.enable();
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    await SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
+    final orient = ref.read(appSettingsProviderV160).orientationMode;
+    if (orient == 'sensor') {
+      await SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    } else {
+      await SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    }
   }
 
   Future<void> _exitFullscreen() async {
@@ -281,10 +292,21 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
   Future<void> _configureMpvProperties() async {
     final platform = _player.platform;
     if (platform is NativePlayer) {
-      await platform.setProperty('hwdec', 'auto-safe');
+      final cfg = ref.read(appSettingsProviderV160);
+      await platform.setProperty('hwdec', cfg.mpvHwdec);
+      if (cfg.mpvForceStereo) {
+        await platform.setProperty('audio-channels', 'stereo');
+      }
+      if (cfg.mpvDeband) {
+        await platform.setProperty('deband', 'yes');
+      }
+      if (cfg.volumeBoost > 0) {
+        await platform.setProperty('volume-max', '${100 + cfg.volumeBoost}');
+        await platform.setProperty('volume', '${100 + cfg.volumeBoost}');
+      }
       await platform.setProperty('sub-ass', 'yes');
-      await platform.setProperty('sub-border-size', '2.4');
-      await platform.setProperty('sub-shadow-offset', '1.2');
+      await platform.setProperty('sub-border-size', cfg.mpvSubBorderSize.toStringAsFixed(1));
+      await platform.setProperty('sub-shadow-offset', cfg.mpvSubShadowOffset.toStringAsFixed(1));
       await _applyMpvSubtitleProps();
       await platform.setProperty('tls-verify', 'no');
       await platform.setProperty('ytdl', 'no');
@@ -762,7 +784,7 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
   }
 
   void _onHorizontalDragStart(DragStartDetails _) {
-    if (_locked || _inPipMode || _duration.inMilliseconds <= 0) return;
+    if (_locked || _inPipMode || _duration.inMilliseconds <= 0 || !ref.read(appSettingsProviderV160).swipeSeek) return;
     _seekHudTimer?.cancel();
     _isHorizontalDragging = true;
     _seekDragStartPos = _position;
@@ -874,6 +896,9 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
 
   Future<void> _takeScreenshot(AppStrings s) async {
     HapticFeedback.mediumImpact();
+    if (ref.read(appSettingsProviderV160).pauseOnScreenshot && _playing) {
+      await _player.pause();
+    }
     try {
       final bytes = await _player.screenshot(format: 'image/png');
       if (bytes == null || bytes.isEmpty) {
@@ -894,11 +919,12 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
   }
 
   void _onLongPressStart(LongPressStartDetails _) {
-    if (_locked || _inPipMode || !_playing) return;
+    final cfg = ref.read(appSettingsProviderV160);
+    if (_locked || _inPipMode || !_playing || !cfg.longPress2x) return;
     HapticFeedback.lightImpact();
     _preHoldRate = _playbackRate;
     _holding2x = true;
-    _player.setRate(2.0);
+    _player.setRate(cfg.holdSpeedRate);
     setState(() {});
   }
 
@@ -925,7 +951,9 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
     _hudHideTimer?.cancel();
     final bridge = ref.read(platformBridgeProvider);
     final delta = -details.delta.dy / 220.0;
+    final cfg = ref.read(appSettingsProviderV160);
     if (_draggingLeft) {
+      if (!cfg.swipeBrightness) return;
       _brightness = (_brightness + delta).clamp(0.01, 1.0);
       unawaited(bridge.setBrightness(_brightness));
       setState(() {
@@ -933,6 +961,7 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
         _hudValue = _brightness;
       });
     } else {
+      if (!cfg.swipeVolume) return;
       _volume = (_volume + delta).clamp(0.0, 1.0);
       unawaited(bridge.setVolume(_volume));
       setState(() {
@@ -981,12 +1010,12 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
     }
     if (key == LogicalKeyboardKey.arrowLeft ||
         key == LogicalKeyboardKey.mediaRewind) {
-      _seekRelative(-10);
+      _seekRelative(-ref.read(appSettingsProviderV160).rewindSeconds);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowRight ||
         key == LogicalKeyboardKey.mediaFastForward) {
-      _seekRelative(10);
+      _seekRelative(ref.read(appSettingsProviderV160).forwardSeconds);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowUp ||
@@ -1678,7 +1707,7 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
         height: 1.35,
         fontSize: _inPipMode ? 14.0 : _subSize.fontSize,
         letterSpacing: 0.15,
-        color: Colors.white,
+        color: Color(ref.watch(appSettingsProviderV160.select((c) => c.subColorHex))),
         fontWeight: FontWeight.w500,
         backgroundColor: playerPrefs.subBackground
             ? const Color(0xA6000000)
@@ -1739,9 +1768,9 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
                     if (_locked) return;
                     final width = MediaQuery.sizeOf(context).width;
                     if (details.localPosition.dx < width / 2) {
-                      _seekRelative(-10);
+                      _seekRelative(-ref.read(appSettingsProviderV160).rewindSeconds);
                     } else {
-                      _seekRelative(10);
+                      _seekRelative(ref.read(appSettingsProviderV160).forwardSeconds);
                     }
                   },
                   onVerticalDragStart: _onVerticalDragStart,
@@ -1758,7 +1787,7 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
             if ((_loading || _buffering) && (!_osdVisible || _locked))
               const IgnorePointer(
                 child: Center(
-                  child: CircularProgressIndicator(color: VeloxColors.accent),
+                  child: VeloxLoaderV160(size: 48),
                 ),
               ),
 
@@ -1908,14 +1937,15 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
                                             Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                if (_batteryLevel != null) ...[
+                                                if (_batteryLevel != null && ref.watch(appSettingsProviderV160.select((c) => c.showPlayerBattery))) ...[
                                                   _YambyBatteryBadgeV146(
                                                     level: _batteryLevel!,
                                                   ),
                                                   const SizedBox(width: 6),
                                                 ],
-                                                Text(
-                                                  _clockText,
+                                                if (ref.watch(appSettingsProviderV160.select((c) => c.showPlayerClock)))
+                                                  Text(
+                                                    _clockText,
                                                   style: TextStyle(
                                                     color: Colors.white
                                                         .withValues(alpha: 0.88),
@@ -2160,7 +2190,7 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         GestureDetector(
-                          onTap: () => _seekRelative(-10),
+                          onTap: () => _seekRelative(-ref.read(appSettingsProviderV160).rewindSeconds),
                           child: const _PlayerCircleBtn(
                             icon: Icons.fast_rewind_rounded,
                             size: 48,
@@ -2206,7 +2236,7 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
                         ),
                         const SizedBox(width: 24),
                         GestureDetector(
-                          onTap: () => _seekRelative(10),
+                          onTap: () => _seekRelative(ref.read(appSettingsProviderV160).forwardSeconds),
                           child: const _PlayerCircleBtn(
                             icon: Icons.fast_forward_rounded,
                             size: 48,
@@ -2216,7 +2246,8 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
                       ],
                     ),
                         if ((_loading || _buffering) &&
-                            _cacheSpeedLabel != null) ...[
+                            _cacheSpeedLabel != null &&
+                            ref.watch(appSettingsProviderV160.select((c) => c.showBufferSpeed))) ...[
                           const SizedBox(height: 10),
                           Text(
                             _cacheSpeedLabel!,
@@ -2257,17 +2288,17 @@ class _VideoPlayerScreenV1410State extends ConsumerState<VideoPlayerScreenV1410>
                           color: VeloxColors.accent.withValues(alpha: 0.6),
                         ),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
+                          const Icon(
                             Icons.fast_forward_rounded,
                             size: 16,
                             color: Color(0xFF93C5FD),
                           ),
-                          SizedBox(width: 5),
+                          const SizedBox(width: 5),
                           Text(
-                            '2.0x',
+                            '${ref.watch(appSettingsProviderV160.select((c) => c.holdSpeedRate)).toStringAsFixed(1)}x',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 13,

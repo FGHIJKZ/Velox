@@ -10,7 +10,7 @@ import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/glass_components_v3.dart';
-import '../../shared/widgets/media_poster_card_v1_4_8.dart';
+import '../../shared/widgets/media_poster_card_v1_6_0.dart';
 
 class _ServerHit {
   const _ServerHit({required this.api, required this.item});
@@ -420,7 +420,7 @@ class _SearchScreenV141State extends ConsumerState<SearchScreenV141> {
                     tag: item.primaryImageTag,
                     maxWidth: 320,
                   );
-                  return MediaPosterCardV148(
+                  return MediaPosterCardV160(
                     item: item,
                     imageUrl: imgUrl,
                     headers: group.api.authHeaders,

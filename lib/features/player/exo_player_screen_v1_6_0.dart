@@ -12,6 +12,7 @@ import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
 import '../../core/services/player_prefs_v1_4_8.dart';
+import '../../shared/widgets/velox_loader_v1_6_0.dart';
 import 'player_args.dart';
 
 class _ExoTrackItem {
@@ -45,17 +46,17 @@ class _ExoTrackItem {
 /// Embedded AndroidX Media3 ExoPlayer screen sharing Velox's Yamby OSD,
 /// gestures (brightness/volume opposite-side swipe, horizontal swipe seek,
 /// long-press 2x, tap-to-hide), sticky audio/subtitle prefs, and progress sync.
-class ExoPlayerScreenV1411 extends ConsumerStatefulWidget {
-  const ExoPlayerScreenV1411({super.key, required this.args});
+class ExoPlayerScreenV160 extends ConsumerStatefulWidget {
+  const ExoPlayerScreenV160({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<ExoPlayerScreenV1411> createState() =>
-      _ExoPlayerScreenV1411State();
+  ConsumerState<ExoPlayerScreenV160> createState() =>
+      _ExoPlayerScreenV160State();
 }
 
-class _ExoPlayerScreenV1411State extends ConsumerState<ExoPlayerScreenV1411>
+class _ExoPlayerScreenV160State extends ConsumerState<ExoPlayerScreenV160>
     with SingleTickerProviderStateMixin {
   static const _control = MethodChannel('com.velox.player/exo_control');
   static const _events = EventChannel('com.velox.player/exo_events');
@@ -571,7 +572,7 @@ class _ExoPlayerScreenV1411State extends ConsumerState<ExoPlayerScreenV1411>
           if ((_loading || _buffering) && (!_osdVisible || _locked))
             const IgnorePointer(
               child: Center(
-                child: CircularProgressIndicator(color: VeloxColors.accent),
+                child: VeloxLoaderV160(size: 48),
               ),
             ),
 

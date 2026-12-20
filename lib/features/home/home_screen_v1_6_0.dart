@@ -15,7 +15,7 @@ import '../downloads/download_controller_v4.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../../shared/widgets/velox_logo_v1_4_7.dart';
-import '../../shared/widgets/media_poster_card_v1_4_8.dart';
+import '../../shared/widgets/media_poster_card_v1_6_0.dart';
 import '../../shared/widgets/poster_image.dart';
 import '../../shared/widgets/tactile_press_v1_4_8.dart';
 
@@ -228,8 +228,8 @@ final topRankedQueryProviderV143 = FutureProvider.family<List<MediaItem>,
   );
 });
 
-class HomeScreenV148 extends ConsumerWidget {
-  const HomeScreenV148({super.key});
+class HomeScreenV160 extends ConsumerWidget {
+  const HomeScreenV160({super.key});
 
   void _openQuickServerSwitcher(
     BuildContext context,
@@ -468,6 +468,15 @@ class HomeScreenV148 extends ConsumerWidget {
                             color: VeloxColors.foreground,
                           ),
                           onPressed: () => context.push('/downloads'),
+                        ),
+                        IconButton(
+                          tooltip: s.isThai ? 'ตั้งค่า' : 'Settings',
+                          icon: const Icon(
+                            Icons.settings_outlined,
+                            size: 22,
+                            color: VeloxColors.foreground,
+                          ),
+                          onPressed: () => context.push('/settings'),
                         ),
                       ],
                     ),
@@ -1452,7 +1461,7 @@ class _CompactPosterCarouselV143 extends StatelessWidget {
                   tag: item.primaryImageTag,
                   maxWidth: 320,
                 );
-                return MediaPosterCardV148(
+                return MediaPosterCardV160(
                   width: 114,
                   posterHeight: 166,
                   item: item,

@@ -10,7 +10,7 @@ import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
-import '../../shared/widgets/media_poster_card_v1_4_8.dart';
+import '../../shared/widgets/media_poster_card_v1_6_0.dart';
 import '../../shared/widgets/poster_image.dart';
 import '../../shared/widgets/tactile_press_v1_4_8.dart';
 
@@ -1266,7 +1266,7 @@ class _PagedLibraryGridV148State extends State<_PagedLibraryGridV148> {
                                 tag: item.primaryImageTag,
                                 maxWidth: 320,
                               );
-                              return MediaPosterCardV148(
+                              return MediaPosterCardV160(
                                 item: item,
                                 imageUrl: imgUrl,
                                 headers: widget.api.authHeaders,

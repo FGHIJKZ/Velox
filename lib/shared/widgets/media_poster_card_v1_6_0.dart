@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../core/services/app_settings_v1_6_0.dart';
 
 import '../../app/theme_v7.dart';
 import '../../core/models/media_item_v1_4_6.dart';
@@ -12,8 +14,8 @@ import 'poster_image.dart';
 /// - Top-right blue/indigo pill badge for Series episode count
 /// - Optional top-left Rank Crest (#1-#10) or multi-version pill
 /// - Title + Year always displayed underneath
-class MediaPosterCardV148 extends StatelessWidget {
-  const MediaPosterCardV148({
+class MediaPosterCardV160 extends ConsumerWidget {
+  const MediaPosterCardV160({
     super.key,
     required this.item,
     required this.imageUrl,
@@ -46,12 +48,13 @@ class MediaPosterCardV148 extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final showRatingPref = ref.watch(appSettingsProviderV160.select((s) => s.showRatingOnPoster));
     final showRank = rank != null;
     final isTop3 = showRank && rank! <= 3;
     final showEpCount =
         item.isSeries && item.episodeCount != null && item.episodeCount! > 0;
-    final showRating = item.communityRating != null && item.communityRating! > 0;
+    final showRating = showRatingPref && item.communityRating != null && item.communityRating! > 0;
 
     final poster = FocusableCard(
       borderRadius: 13,

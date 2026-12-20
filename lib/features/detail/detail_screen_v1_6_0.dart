@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,11 +10,12 @@ import '../../core/api/media_server_api_v1_4_9.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
+import '../../core/services/app_settings_v1_6_0.dart';
 import '../../core/services/player_prefs_v1_4_8.dart';
 import '../../core/services/overview_translator_v6.dart';
 import '../../shared/widgets/focusable_card.dart';
 import '../../shared/widgets/glass_components_v3.dart';
-import '../../shared/widgets/media_poster_card_v1_4_8.dart';
+import '../../shared/widgets/media_poster_card_v1_6_0.dart';
 import '../../shared/widgets/poster_image.dart';
 import '../downloads/download_controller_v4.dart';
 import '../favorites/favorites_screen_v1_4_1.dart';
@@ -42,8 +44,8 @@ class _VersionEntry {
   }
 }
 
-class _DetailCacheEntryV150 {
-  const _DetailCacheEntryV150({
+class _DetailCacheEntryV160 {
+  const _DetailCacheEntryV160({
     required this.item,
     required this.versions,
     required this.seasons,
@@ -64,10 +66,10 @@ class _DetailCacheEntryV150 {
   final String? parentSeriesLogoTag;
 }
 
-final Map<String, _DetailCacheEntryV150> _detailRamCacheV150 = {};
+final Map<String, _DetailCacheEntryV160> _detailRamCacheV160 = {};
 
-class DetailScreenV150 extends ConsumerStatefulWidget {
-  const DetailScreenV150({
+class DetailScreenV160 extends ConsumerStatefulWidget {
+  const DetailScreenV160({
     super.key,
     required this.itemId,
     this.alternateItemIds = const [],
@@ -77,10 +79,10 @@ class DetailScreenV150 extends ConsumerStatefulWidget {
   final List<String> alternateItemIds;
 
   @override
-  ConsumerState<DetailScreenV150> createState() => _DetailScreenV150State();
+  ConsumerState<DetailScreenV160> createState() => _DetailScreenV160State();
 }
 
-class _DetailScreenV150State extends ConsumerState<DetailScreenV150> {
+class _DetailScreenV160State extends ConsumerState<DetailScreenV160> {
   MediaItem? _item;
   List<_VersionEntry> _versions = const [];
   int _selectedVersionIdx = 0;
@@ -114,7 +116,7 @@ class _DetailScreenV150State extends ConsumerState<DetailScreenV150> {
         _scrollOffset.value = _scrollCtrl.offset.clamp(0.0, 420.0);
       }
     });
-    final cached = _detailRamCacheV150[widget.itemId];
+    final cached = _detailRamCacheV160[widget.itemId];
     if (cached != null) {
       _item = cached.item;
       _versions = cached.versions;
@@ -229,10 +231,10 @@ class _DetailScreenV150State extends ConsumerState<DetailScreenV150> {
         }
       }
 
-      if (_detailRamCacheV150.length >= 40) {
-        _detailRamCacheV150.remove(_detailRamCacheV150.keys.first);
+      if (_detailRamCacheV160.length >= 40) {
+        _detailRamCacheV160.remove(_detailRamCacheV160.keys.first);
       }
-      _detailRamCacheV150[widget.itemId] = _DetailCacheEntryV150(
+      _detailRamCacheV160[widget.itemId] = _DetailCacheEntryV160(
         item: item,
         versions: versions,
         seasons: seasons,
@@ -410,8 +412,9 @@ class _DetailScreenV150State extends ConsumerState<DetailScreenV150> {
 
   void _playSelected({
     bool startFromBeginning = false,
-    PlayerEngine engine = PlayerEngine.mpv,
+    PlayerEngine? engine,
   }) {
+    final chosenEngine = engine ?? ref.read(appSettingsProviderV160).defaultEngine;
     HapticFeedback.mediumImpact();
     final activeVer = _activeVersion;
     final targetItem = activeVer?.item ?? _item!;
@@ -422,7 +425,7 @@ class _DetailScreenV150State extends ConsumerState<DetailScreenV150> {
         mediaSourceId: activeVer?.source.id,
         startFromBeginning: startFromBeginning,
         episodeQueue: _episodes,
-        engine: engine,
+        engine: chosenEngine,
       ),
     );
   }
@@ -538,7 +541,22 @@ class _DetailScreenV150State extends ConsumerState<DetailScreenV150> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  PosterImage(imageUrl: backdropUrl, headers: api.authHeaders),
+                  Consumer(
+                    builder: (_, cRef, _) {
+                      final blur = cRef.watch(
+                        appSettingsProviderV160.select((s) => s.detailBackdropBlur),
+                      );
+                      final img = PosterImage(
+                        imageUrl: backdropUrl,
+                        headers: api.authHeaders,
+                      );
+                      if (blur <= 0.1) return img;
+                      return ImageFiltered(
+                        imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+                        child: img,
+                      );
+                    },
+                  ),
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -976,6 +994,14 @@ class _DetailScreenV150State extends ConsumerState<DetailScreenV150> {
                                 ? '${s.resume} (${s.remainingMinutes(remainMins)})'
                                 : s.playNow,
                             onTap: () => _playSelected(),
+                            onLongPress: () {
+                              final cfg = ref.read(appSettingsProviderV160);
+                              if (!cfg.holdPlayAltEngine) return;
+                              final alt = cfg.defaultEngine == PlayerEngine.mpv
+                                  ? PlayerEngine.exo
+                                  : PlayerEngine.mpv;
+                              _playSelected(engine: alt);
+                            },
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -1762,7 +1788,7 @@ class _DetailScreenV150State extends ConsumerState<DetailScreenV150> {
                 tag: sim.primaryImageTag,
                 maxWidth: 320,
               );
-              return MediaPosterCardV148(
+              return MediaPosterCardV160(
                 width: 112,
                 posterHeight: 162,
                 item: sim,
@@ -2104,12 +2130,14 @@ class _SplitProgressPlayButtonV1411 extends StatelessWidget {
     required this.isResume,
     required this.label,
     required this.onTap,
+    this.onLongPress,
   });
 
   final double progress;
   final bool isResume;
   final String label;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -2155,6 +2183,12 @@ class _SplitProgressPlayButtonV1411 extends StatelessWidget {
           HapticFeedback.selectionClick();
           onTap();
         },
+        onLongPress: onLongPress == null
+            ? null
+            : () {
+                HapticFeedback.mediumImpact();
+                onLongPress!();
+              },
         child: SizedBox(
           height: 46,
           child: Stack(

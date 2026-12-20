@@ -9,7 +9,7 @@ import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
 import '../../core/services/overview_translator_v6.dart';
 import '../../shared/widgets/glass_components_v3.dart';
-import '../../shared/widgets/media_poster_card_v1_4_8.dart';
+import '../../shared/widgets/media_poster_card_v1_6_0.dart';
 import '../../shared/widgets/poster_image.dart';
 
 class PersonScreenV144 extends ConsumerStatefulWidget {
@@ -329,7 +329,7 @@ class _WorksCarousel extends StatelessWidget {
                   tag: item.primaryImageTag,
                   maxWidth: 320,
                 );
-                return MediaPosterCardV148(
+                return MediaPosterCardV160(
                   width: 114,
                   posterHeight: 166,
                   item: item,
