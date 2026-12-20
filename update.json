@@ -1,6 +1,6 @@
 {
-  "versionCode": 10603,
-  "versionName": "1.6.3",
-  "apkUrl": "https://raw.githubusercontent.com/FGHIJKZ/Velox/main/releases/velox_v1.6.3.apk",
-  "notes": "ปรับปรุง:\n• จูนสไตล์ซับไตเติลให้คมชัดและอ่านง่ายเทียบเท่า Yamby ทั้งบนเครื่องเล่น MPV และ ExoPlayer:\n  - เพิ่มความหนาตัวอักษรภาษาไทย (Bold / sub-bold=yes)\n  - เปลี่ยนเงาฟุ้งเป็นขอบดำคม 8 ทิศทางรอบตัวอักษร + เงานุ่มด้านล่าง\n  - ยกระยะห่างจากขอบล่างขึ้นอีกเล็กน้อยให้อยู่ในระดับสายตาพอดี"
+  "versionCode": 10604,
+  "versionName": "1.6.4",
+  "apkUrl": "https://raw.githubusercontent.com/FGHIJKZ/Velox/main/releases/velox_v1.6.4.apk",
+  "notes": "ปรับปรุง:\n• ปรับสัดส่วนรูปนักแสดงในหน้า Person Screen ให้แสดงเต็มกรอบสไตล์ Yamby (สูง ~54% ของจอ จัดกึ่งกลางเห็นครบทั้งใบหน้า คาง คอ และไหล่)\n• เลื่อนไล่เฉดดำลงไปเฉพาะช่วงล่างให้ใบหน้าสว่างคมชัด และขยับชื่อ/ประวัติลงมาใต้ดวงตาไม่บังหน้า"
 }

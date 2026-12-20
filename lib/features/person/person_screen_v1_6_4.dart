@@ -13,8 +13,8 @@ import '../../shared/widgets/media_poster_card_v1_6_0.dart';
 import '../../shared/widgets/poster_image.dart';
 import '../../shared/widgets/velox_loader_v1_6_0.dart';
 
-class PersonScreenV162 extends ConsumerStatefulWidget {
-  const PersonScreenV162({
+class PersonScreenV164 extends ConsumerStatefulWidget {
+  const PersonScreenV164({
     super.key,
     required this.personId,
     this.initialName,
@@ -24,10 +24,10 @@ class PersonScreenV162 extends ConsumerStatefulWidget {
   final String? initialName;
 
   @override
-  ConsumerState<PersonScreenV162> createState() => _PersonScreenV162State();
+  ConsumerState<PersonScreenV164> createState() => _PersonScreenV164State();
 }
 
-class _PersonScreenV162State extends ConsumerState<PersonScreenV162> {
+class _PersonScreenV164State extends ConsumerState<PersonScreenV164> {
   final ScrollController _scrollCtrl = ScrollController();
   final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0.0);
 
@@ -274,24 +274,27 @@ class _PersonScreenV162State extends ConsumerState<PersonScreenV162> {
     final hasAnyWorks =
         _movies.isNotEmpty || _series.isNotEmpty || _episodes.isNotEmpty;
     final viewAllLabel = s.isThai ? 'เพิ่มเติม' : 'More';
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final heroHeight = (screenHeight * 0.54).clamp(480.0, 560.0);
+    final contentTop = (heroHeight * 0.50).clamp(242.0, 276.0);
 
     return Scaffold(
       backgroundColor: VeloxColors.background,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Layer 1: Yamby Full-Bleed Parallax Portrait Backdrop (NO sharp black block!)
+          // Layer 1: Yamby Full-Bleed Parallax Portrait Backdrop (full face, chin & shoulders)
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: 455,
+            height: heroHeight,
             child: ValueListenableBuilder<double>(
               valueListenable: _scrollOffset,
               builder: (_, offset, child) {
-                final fade = (1.0 - (offset / 320.0)).clamp(0.10, 1.0);
+                final fade = (1.0 - (offset / 360.0)).clamp(0.10, 1.0);
                 return Transform.translate(
-                  offset: Offset(0, -offset * 0.30),
+                  offset: Offset(0, -offset * 0.28),
                   child: Opacity(opacity: fade, child: child),
                 );
               },
@@ -302,7 +305,7 @@ class _PersonScreenV162State extends ConsumerState<PersonScreenV162> {
                     imageUrl: portraitUrl,
                     headers: api.authHeaders,
                     fit: BoxFit.cover,
-                    alignment: Alignment.topCenter,
+                    alignment: Alignment.center,
                     placeholderIcon: Icons.person_rounded,
                   ),
                   const DecoratedBox(
@@ -310,11 +313,11 @@ class _PersonScreenV162State extends ConsumerState<PersonScreenV162> {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        stops: [0.0, 0.30, 0.68, 1.0],
+                        stops: [0.0, 0.52, 0.82, 1.0],
                         colors: [
-                          Color(0x66000000),
-                          Color(0x22000000),
-                          Color(0xD4000000),
+                          Color(0x38000000),
+                          Color(0x00000000),
+                          Color(0xCC000000),
                           VeloxColors.background,
                         ],
                       ),
@@ -325,14 +328,14 @@ class _PersonScreenV162State extends ConsumerState<PersonScreenV162> {
             ),
           ),
 
-          // Layer 2: Scrollable Content (Name + Year + Bio float seamlessly over the gradient)
+          // Layer 2: Scrollable Content (Name + Year + Bio sit below the eyes like Yamby)
           SingleChildScrollView(
             controller: _scrollCtrl,
             physics: const BouncingScrollPhysics(
               parent: AlwaysScrollableScrollPhysics(),
             ),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 178, 16, 48),
+              padding: EdgeInsets.fromLTRB(16, contentTop, 16, 48),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -424,7 +427,7 @@ class _PersonScreenV162State extends ConsumerState<PersonScreenV162> {
                   ],
                   const SizedBox(height: 24),
                   if (_movies.isNotEmpty)
-                    _WorksCarouselV162(
+                    _WorksCarouselV164(
                       title: s.movies,
                       viewAllLabel: viewAllLabel,
                       api: api,
@@ -436,7 +439,7 @@ class _PersonScreenV162State extends ConsumerState<PersonScreenV162> {
                       ),
                     ),
                   if (_series.isNotEmpty)
-                    _WorksCarouselV162(
+                    _WorksCarouselV164(
                       title: s.series,
                       viewAllLabel: viewAllLabel,
                       api: api,
@@ -448,7 +451,7 @@ class _PersonScreenV162State extends ConsumerState<PersonScreenV162> {
                       ),
                     ),
                   if (_episodes.isNotEmpty)
-                    _WorksCarouselV162(
+                    _WorksCarouselV164(
                       title: s.episodes,
                       viewAllLabel: viewAllLabel,
                       api: api,
@@ -484,7 +487,7 @@ class _PersonScreenV162State extends ConsumerState<PersonScreenV162> {
             child: ValueListenableBuilder<double>(
               valueListenable: _scrollOffset,
               builder: (_, offset, _) {
-                final barOpacity = ((offset - 135.0) / 90.0).clamp(0.0, 1.0);
+                final barOpacity = ((offset - 180.0) / 90.0).clamp(0.0, 1.0);
                 return Container(
                   color: VeloxColors.background.withValues(alpha: barOpacity),
                   child: SafeArea(
@@ -542,8 +545,8 @@ class _PersonScreenV162State extends ConsumerState<PersonScreenV162> {
   }
 }
 
-class _WorksCarouselV162 extends StatelessWidget {
-  const _WorksCarouselV162({
+class _WorksCarouselV164 extends StatelessWidget {
+  const _WorksCarouselV164({
     required this.title,
     required this.viewAllLabel,
     required this.api,

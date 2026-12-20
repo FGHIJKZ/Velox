@@ -9,15 +9,15 @@ import '../../app/theme_v7.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/services/app_settings_v1_6_1.dart';
 import '../../core/services/player_prefs_v1_4_8.dart';
-import '../../core/services/update_checker_v1_6_3.dart';
+import '../../core/services/update_checker_v1_6_4.dart';
 import '../../shared/widgets/tactile_press_v1_4_8.dart';
-import '../../shared/widgets/update_dialog_v1_6_3.dart';
+import '../../shared/widgets/update_dialog_v1_6_4.dart';
 import '../../shared/widgets/velox_loader_v1_6_0.dart';
 import '../player/player_args.dart';
 
 /// Yamby-inspired Material 3 Expressive OLED Settings Hub for Velox v1.6.0.
-class SettingsScreenV163 extends ConsumerWidget {
-  const SettingsScreenV163({super.key});
+class SettingsScreenV164 extends ConsumerWidget {
+  const SettingsScreenV164({super.key});
 
   void _pushSub(BuildContext context, Widget page) {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
@@ -123,7 +123,7 @@ class SettingsScreenV163 extends ConsumerWidget {
             icon: Icons.info_outline_rounded,
             title: s.isThai ? 'เกี่ยวกับ' : 'About',
             subtitle:
-                'Velox v${UpdateCheckerV163.currentVersionName} (${UpdateCheckerV163.currentVersionCode})',
+                'Velox v${UpdateCheckerV164.currentVersionName} (${UpdateCheckerV164.currentVersionCode})',
             onTap: () => _pushSub(context, const _AboutPageV160()),
           ),
         ],
@@ -970,15 +970,15 @@ class _AboutPageV160 extends ConsumerWidget {
               if (info != null) {
                 showDialog<void>(
                   context: context,
-                  builder: (_) => UpdateDialogV163(update: info),
+                  builder: (_) => UpdateDialogV164(update: info),
                 );
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
                       s.isThai
-                          ? 'ใช้งานเวอร์ชันล่าสุดอยู่แล้ว (v${UpdateCheckerV163.currentVersionName})'
-                          : 'Already on latest version (v${UpdateCheckerV163.currentVersionName})',
+                          ? 'ใช้งานเวอร์ชันล่าสุดอยู่แล้ว (v${UpdateCheckerV164.currentVersionName})'
+                          : 'Already on latest version (v${UpdateCheckerV164.currentVersionName})',
                     ),
                   ),
                 );
@@ -998,7 +998,7 @@ class _AboutPageV160 extends ConsumerWidget {
             icon: Icons.info_outline_rounded,
             title: s.isThai ? 'เวอร์ชัน' : 'Version',
             subtitle:
-                '${UpdateCheckerV163.currentVersionName} (${UpdateCheckerV163.currentVersionCode})',
+                '${UpdateCheckerV164.currentVersionName} (${UpdateCheckerV164.currentVersionCode})',
             onTap: null,
           ),
         ],

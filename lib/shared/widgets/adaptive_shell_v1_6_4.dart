@@ -7,15 +7,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme_v7.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v1_6_3.dart';
+import '../../core/services/update_checker_v1_6_4.dart';
 import '../../features/downloads/download_controller_v4.dart';
 import 'glass_components_v3.dart';
 import 'tactile_press_v1_4_8.dart';
-import 'update_dialog_v1_6_3.dart';
+import 'update_dialog_v1_6_4.dart';
 import 'velox_logo_v1_4_7.dart';
 
-class AdaptiveShellV163 extends ConsumerStatefulWidget {
-  const AdaptiveShellV163({
+class AdaptiveShellV164 extends ConsumerStatefulWidget {
+  const AdaptiveShellV164({
     super.key,
     required this.navigationShell,
   });
@@ -23,11 +23,11 @@ class AdaptiveShellV163 extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
   @override
-  ConsumerState<AdaptiveShellV163> createState() =>
-      _AdaptiveShellV163State();
+  ConsumerState<AdaptiveShellV164> createState() =>
+      _AdaptiveShellV164State();
 }
 
-class _AdaptiveShellV163State extends ConsumerState<AdaptiveShellV163>
+class _AdaptiveShellV164State extends ConsumerState<AdaptiveShellV164>
     with WidgetsBindingObserver {
   bool _startupRan = false;
   bool _updateDialogOpen = false;
@@ -75,7 +75,7 @@ class _AdaptiveShellV163State extends ConsumerState<AdaptiveShellV163>
       await showDialog<void>(
         context: context,
         barrierDismissible: true,
-        builder: (_) => UpdateDialogV163(update: info),
+        builder: (_) => UpdateDialogV164(update: info),
       );
       _updateDialogOpen = false;
     }
