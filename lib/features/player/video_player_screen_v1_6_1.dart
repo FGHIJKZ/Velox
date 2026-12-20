@@ -12,7 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/api/media_server_api_v1_4_9.dart';
+import '../../core/api/media_server_api_v1_6_2.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/download_task_v4.dart';
 import '../../core/models/media_item_v1_4_6.dart';

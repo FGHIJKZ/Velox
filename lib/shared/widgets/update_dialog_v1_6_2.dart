@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
-import '../../core/services/update_checker_v1_6_1.dart';
+import '../../core/services/update_checker_v1_6_2.dart';
 import 'velox_logo_v1_4_7.dart';
 import 'glass_components_v3.dart';
 
@@ -65,8 +65,8 @@ List<UpdateNoteSection> parseUpdateNotes(String raw) {
   return sections;
 }
 
-class UpdateDialogV161 extends ConsumerWidget {
-  const UpdateDialogV161({super.key, required this.update});
+class UpdateDialogV162 extends ConsumerWidget {
+  const UpdateDialogV162({super.key, required this.update});
 
   final AppUpdateInfoV161 update;
 
@@ -146,7 +146,7 @@ class UpdateDialogV161 extends ConsumerWidget {
                                 children: [
                                   PillTag(
                                     label:
-                                        'v${UpdateCheckerV161.currentVersionName} → v${update.versionName}',
+                                        'v${UpdateCheckerV162.currentVersionName} → v${update.versionName}',
                                     textColor: VeloxColors.mutedForeground,
                                   ),
                                   PillTag(

@@ -12,6 +12,7 @@ class PosterImage extends StatelessWidget {
     this.localPath,
     this.headers,
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.placeholderIcon = Icons.movie_outlined,
   });
 
@@ -19,6 +20,7 @@ class PosterImage extends StatelessWidget {
   final String? localPath;
   final Map<String, String>? headers;
   final BoxFit fit;
+  final Alignment alignment;
   final IconData placeholderIcon;
 
   @override
@@ -29,6 +31,7 @@ class PosterImage extends StatelessWidget {
         return Image.file(
           file,
           fit: fit,
+          alignment: alignment,
           errorBuilder: (_, _, _) => _placeholder(),
         );
       }
@@ -42,6 +45,7 @@ class PosterImage extends StatelessWidget {
       imageUrl: imageUrl!,
       httpHeaders: headers,
       fit: fit,
+      alignment: alignment,
       fadeInDuration: const Duration(milliseconds: 180),
       placeholder: (_, _) => _placeholder(),
       errorWidget: (_, _, _) => _placeholder(),

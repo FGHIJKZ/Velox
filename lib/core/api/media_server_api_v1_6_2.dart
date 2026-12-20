@@ -522,21 +522,71 @@ class MediaServerApi {
     return MediaItem.fromJson(res.data ?? const {});
   }
 
-  Future<List<MediaItem>> getPersonItems(String personId, {int limit = 80}) async {
-    final res = await _dio.get<Map<String, dynamic>>(
-      '$_apiBase/Users/${server.userId}/Items',
-      queryParameters: {
-        'PersonIds': personId,
-        'Recursive': true,
-        'IncludeItemTypes': 'Movie,Series,Episode',
-        'SortBy': 'ProductionYear,CommunityRating,SortName',
-        'SortOrder': 'Descending',
-        'Limit': limit,
-        'Fields': _listFields,
-      },
-      options: _opts,
+  Future<List<MediaItem>> _fetchPersonItemsByType(
+    String personId, {
+    required String itemType,
+    required int limit,
+    String sortBy = 'ProductionYear,CommunityRating,SortName',
+  }) async {
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        '$_apiBase/Users/${server.userId}/Items',
+        queryParameters: {
+          'PersonIds': personId,
+          'Recursive': true,
+          'IncludeItemTypes': itemType,
+          'SortBy': sortBy,
+          'SortOrder': 'Descending',
+          'Limit': limit,
+          'Fields': _listFields,
+        },
+        options: _opts,
+      );
+      return deduplicateMediaItems(_parseItemsList(res.data));
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Fetches Movies, Series, and Episodes in 3 parallel queries so episodes
+  /// never consume the shared Limit and crowd out older Series/Movies.
+  Future<
+      ({
+        List<MediaItem> movies,
+        List<MediaItem> series,
+        List<MediaItem> episodes,
+      })> getPersonWorks(
+    String personId, {
+    int limitPerType = 100,
+  }) async {
+    final results = await Future.wait<List<MediaItem>>([
+      _fetchPersonItemsByType(
+        personId,
+        itemType: 'Movie',
+        limit: limitPerType,
+      ),
+      _fetchPersonItemsByType(
+        personId,
+        itemType: 'Series',
+        limit: limitPerType,
+      ),
+      _fetchPersonItemsByType(
+        personId,
+        itemType: 'Episode',
+        limit: 60,
+        sortBy: 'PremiereDate,ProductionYear,SortName',
+      ),
+    ]);
+    return (
+      movies: results[0],
+      series: results[1],
+      episodes: results[2],
     );
-    return deduplicateMediaItems(_parseItemsList(res.data));
+  }
+
+  Future<List<MediaItem>> getPersonItems(String personId, {int limit = 100}) async {
+    final works = await getPersonWorks(personId, limitPerType: limit);
+    return [...works.movies, ...works.series, ...works.episodes];
   }
 
 

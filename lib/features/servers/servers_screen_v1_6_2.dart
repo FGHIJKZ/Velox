@@ -7,12 +7,12 @@ import '../../core/api/ssl_trust_registry.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/server_profile.dart';
 import '../../core/providers.dart';
-import '../../core/services/update_checker_v1_6_1.dart';
+import '../../core/services/update_checker_v1_6_2.dart';
 import '../../shared/widgets/glass_components_v3.dart';
-import '../../shared/widgets/update_dialog_v1_6_1.dart';
+import '../../shared/widgets/update_dialog_v1_6_2.dart';
 
-class ServersScreenV161 extends ConsumerWidget {
-  const ServersScreenV161({super.key});
+class ServersScreenV162 extends ConsumerWidget {
+  const ServersScreenV162({super.key});
 
   void _showLanguageDialog(BuildContext context, WidgetRef ref, AppStrings s) {
     final current = ref.read(appLanguageProviderV144);
@@ -61,13 +61,13 @@ class ServersScreenV161 extends ConsumerWidget {
     if (info != null) {
       await showDialog<void>(
         context: context,
-        builder: (_) => UpdateDialogV161(update: info),
+        builder: (_) => UpdateDialogV162(update: info),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${s.upToDatePrefix} (v${UpdateCheckerV161.currentVersionName})',
+            '${s.upToDatePrefix} (v${UpdateCheckerV162.currentVersionName})',
           ),
         ),
       );
@@ -274,7 +274,7 @@ class ServersScreenV161 extends ConsumerWidget {
                       ),
                       title: Text(s.checkUpdateTitle),
                       subtitle: const Text(
-                        'Velox v${UpdateCheckerV161.currentVersionName} (${UpdateCheckerV161.currentVersionCode})',
+                        'Velox v${UpdateCheckerV162.currentVersionName} (${UpdateCheckerV162.currentVersionCode})',
                         style: TextStyle(
                           color: VeloxColors.mutedForeground,
                           fontSize: 12,

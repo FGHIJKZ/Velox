@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinostream/core/i18n/app_strings_v1_4_4.dart';
 import 'package:kinostream/core/models/download_task_v4.dart';
 import 'package:kinostream/core/providers.dart';
-import 'package:kinostream/core/services/update_checker_v1_6_1.dart';
+import 'package:kinostream/core/services/update_checker_v1_6_2.dart';
 import 'package:kinostream/features/downloads/download_controller_v4.dart';
 import 'package:kinostream/main.dart';
 
@@ -39,7 +39,7 @@ class _AutoTranslateOnNotifier extends AutoTranslateOverviewNotifierV144 {
 }
 
 void main() {
-  testWidgets('Velox v1.6.1 smart splash animates and reveals welcome screen',
+  testWidgets('Velox v1.6.2 smart splash animates and reveals welcome screen',
       (tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;
