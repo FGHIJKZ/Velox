@@ -10,7 +10,7 @@ import '../../core/api/media_server_api_v1_4_9.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
-import '../../core/services/app_settings_v1_6_0.dart';
+import '../../core/services/app_settings_v1_6_1.dart';
 import '../../core/services/player_prefs_v1_4_8.dart';
 import '../../core/services/overview_translator_v6.dart';
 import '../../shared/widgets/focusable_card.dart';
@@ -44,8 +44,8 @@ class _VersionEntry {
   }
 }
 
-class _DetailCacheEntryV160 {
-  const _DetailCacheEntryV160({
+class _DetailCacheEntryV161 {
+  const _DetailCacheEntryV161({
     required this.item,
     required this.versions,
     required this.seasons,
@@ -66,10 +66,10 @@ class _DetailCacheEntryV160 {
   final String? parentSeriesLogoTag;
 }
 
-final Map<String, _DetailCacheEntryV160> _detailRamCacheV160 = {};
+final Map<String, _DetailCacheEntryV161> _detailRamCacheV161 = {};
 
-class DetailScreenV160 extends ConsumerStatefulWidget {
-  const DetailScreenV160({
+class DetailScreenV161 extends ConsumerStatefulWidget {
+  const DetailScreenV161({
     super.key,
     required this.itemId,
     this.alternateItemIds = const [],
@@ -79,10 +79,10 @@ class DetailScreenV160 extends ConsumerStatefulWidget {
   final List<String> alternateItemIds;
 
   @override
-  ConsumerState<DetailScreenV160> createState() => _DetailScreenV160State();
+  ConsumerState<DetailScreenV161> createState() => _DetailScreenV161State();
 }
 
-class _DetailScreenV160State extends ConsumerState<DetailScreenV160> {
+class _DetailScreenV161State extends ConsumerState<DetailScreenV161> {
   MediaItem? _item;
   List<_VersionEntry> _versions = const [];
   int _selectedVersionIdx = 0;
@@ -116,7 +116,7 @@ class _DetailScreenV160State extends ConsumerState<DetailScreenV160> {
         _scrollOffset.value = _scrollCtrl.offset.clamp(0.0, 420.0);
       }
     });
-    final cached = _detailRamCacheV160[widget.itemId];
+    final cached = _detailRamCacheV161[widget.itemId];
     if (cached != null) {
       _item = cached.item;
       _versions = cached.versions;
@@ -231,10 +231,10 @@ class _DetailScreenV160State extends ConsumerState<DetailScreenV160> {
         }
       }
 
-      if (_detailRamCacheV160.length >= 40) {
-        _detailRamCacheV160.remove(_detailRamCacheV160.keys.first);
+      if (_detailRamCacheV161.length >= 40) {
+        _detailRamCacheV161.remove(_detailRamCacheV161.keys.first);
       }
-      _detailRamCacheV160[widget.itemId] = _DetailCacheEntryV160(
+      _detailRamCacheV161[widget.itemId] = _DetailCacheEntryV161(
         item: item,
         versions: versions,
         seasons: seasons,
@@ -414,7 +414,7 @@ class _DetailScreenV160State extends ConsumerState<DetailScreenV160> {
     bool startFromBeginning = false,
     PlayerEngine? engine,
   }) {
-    final chosenEngine = engine ?? ref.read(appSettingsProviderV160).defaultEngine;
+    final chosenEngine = engine ?? ref.read(appSettingsProviderV161).defaultEngine;
     HapticFeedback.mediumImpact();
     final activeVer = _activeVersion;
     final targetItem = activeVer?.item ?? _item!;
@@ -499,14 +499,6 @@ class _DetailScreenV160State extends ConsumerState<DetailScreenV160> {
                 .firstOrNull ??
             subTracks.firstOrNull);
 
-    final remainMins = item.runtimeTicks != null &&
-            item.runtimeTicks! > item.playbackPositionTicks &&
-            item.playbackPositionTicks > 0
-        ? ((item.runtimeTicks! - item.playbackPositionTicks) /
-                (kTicksPerSecond * 60))
-            .ceil()
-        : 0;
-
     final rawOverview = item.overview?.trim() ?? '';
     final canTranslate = OverviewTranslatorV6.needsTranslation(
       rawOverview,
@@ -544,7 +536,7 @@ class _DetailScreenV160State extends ConsumerState<DetailScreenV160> {
                   Consumer(
                     builder: (_, cRef, _) {
                       final blur = cRef.watch(
-                        appSettingsProviderV160.select((s) => s.detailBackdropBlur),
+                        appSettingsProviderV161.select((s) => s.detailBackdropBlur),
                       );
                       final img = PosterImage(
                         imageUrl: backdropUrl,
@@ -761,7 +753,7 @@ class _DetailScreenV160State extends ConsumerState<DetailScreenV160> {
                             ),
                         ],
                         child: _SelectorPill(
-                          icon: Icons.video_file_outlined,
+                          icon: Icons.videocam_rounded,
                           label: activeVer!.label,
                           trailingBadge: s.versionsBadge(_versions.length),
                           showChevron: true,
@@ -769,7 +761,7 @@ class _DetailScreenV160State extends ConsumerState<DetailScreenV160> {
                       )
                     else
                       _SelectorPill(
-                        icon: Icons.video_file_outlined,
+                        icon: Icons.videocam_rounded,
                         label: activeVer!.label,
                       ),
                     if (audioTracks.isNotEmpty) ...[
@@ -851,7 +843,7 @@ class _DetailScreenV160State extends ConsumerState<DetailScreenV160> {
                             ),
                         ],
                         child: _SelectorPill(
-                          icon: Icons.headphones_rounded,
+                          icon: Icons.music_note_rounded,
                           label: selectedAudio?.label ?? s.audio,
                           showChevron: audioTracks.length > 1,
                         ),
@@ -979,32 +971,71 @@ class _DetailScreenV160State extends ConsumerState<DetailScreenV160> {
                     ],
                   ],
 
-                  // Yamby-style Split-Progress Play/Resume Button + Engine Dropdown (▾)
-                  if (item.isPlayable) ...[
+                  // Yamby-style Compact Left-Aligned Split-Progress Play/Resume Button + Engine Dropdown (▾)
+                  if (item.isPlayable || (item.isSeries && _episodes.isNotEmpty)) ...[
                     const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _SplitProgressPlayButtonV1411(
-                            progress: item.playbackPositionTicks > 0
-                                ? item.progressFraction
-                                : 1.0,
-                            isResume: item.playbackPositionTicks > 0 && remainMins > 0,
-                            label: remainMins > 0
-                                ? '${s.resume} (${s.remainingMinutes(remainMins)})'
-                                : s.playNow,
-                            onTap: () => _playSelected(),
-                            onLongPress: () {
-                              final cfg = ref.read(appSettingsProviderV160);
-                              if (!cfg.holdPlayAltEngine) return;
-                              final alt = cfg.defaultEngine == PlayerEngine.mpv
-                                  ? PlayerEngine.exo
-                                  : PlayerEngine.mpv;
-                              _playSelected(engine: alt);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 10),
+                    Builder(
+                      builder: (_) {
+                        final playTarget = item.isPlayable
+                            ? item
+                            : (_episodes.where((e) => e.playbackPositionTicks > 0 && !e.played).firstOrNull ??
+                                _episodes.where((e) => !e.played).firstOrNull ??
+                                _episodes.first);
+                        final isResume = playTarget.playbackPositionTicks > 0 &&
+                            playTarget.runtimeTicks != null &&
+                            playTarget.runtimeTicks! > playTarget.playbackPositionTicks;
+                        final remSec = isResume
+                            ? ((playTarget.runtimeTicks! - playTarget.playbackPositionTicks) / kTicksPerSecond).round().clamp(1, 86400)
+                            : 0;
+                        final remM = remSec ~/ 60;
+                        final remS = remSec % 60;
+                        final btnLabel = isResume
+                            ? (s.isThai
+                                ? 'เล่นต่อ (เหลือ: $remMน. $remSวิ.)'
+                                : 'Resume (${remM}m ${remS}s left)')
+                            : (s.isThai ? 'เล่น' : 'Play');
+
+                        void launchTarget({bool restart = false, PlayerEngine? eng}) {
+                          if (item.isPlayable) {
+                            _playSelected(startFromBeginning: restart, engine: eng);
+                          } else {
+                            final chosen = eng ?? ref.read(appSettingsProviderV161).defaultEngine;
+                            context.push(
+                              '/player',
+                              extra: PlayerArgs.online(
+                                item: playTarget,
+                                startFromBeginning: restart,
+                                episodeQueue: _episodes,
+                                engine: chosen,
+                              ),
+                            );
+                          }
+                        }
+
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minWidth: isResume ? 228 : 130,
+                                maxWidth: isResume ? 268 : 165,
+                              ),
+                              child: _SplitProgressPlayButtonV1411(
+                                progress: isResume ? playTarget.progressFraction : 1.0,
+                                isResume: isResume,
+                                label: btnLabel,
+                                onTap: () => launchTarget(),
+                                onLongPress: () {
+                                  final cfg = ref.read(appSettingsProviderV161);
+                                  if (!cfg.holdPlayAltEngine) return;
+                                  final alt = cfg.defaultEngine == PlayerEngine.mpv
+                                      ? PlayerEngine.exo
+                                      : PlayerEngine.mpv;
+                                  launchTarget(eng: alt);
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 10),
                         PopupMenuButton<String>(
                           tooltip: s.isThai ? 'ตัวเลือกการเล่น' : 'Playback Options',
                           offset: const Offset(0, 50),
@@ -1116,6 +1147,8 @@ class _DetailScreenV160State extends ConsumerState<DetailScreenV160> {
                           ),
                         ),
                       ],
+                    );
+                      },
                     ),
                   ],
 

@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_v7.dart';
-import '../../core/services/app_settings_v1_6_0.dart';
+import '../../core/services/app_settings_v1_6_1.dart';
 import '../home/home_screen_v1_6_0.dart';
 
 /// Cinematic OLED Indigo-Violet app launch overlay (~1.85s).
@@ -85,7 +85,7 @@ class _SplashOverlayV160State extends ConsumerState<SplashOverlayV160>
   @override
   Widget build(BuildContext context) {
     final skipSplash = ref.watch(
-      appSettingsProviderV160.select((s) => s.skipSplash),
+      appSettingsProviderV161.select((s) => s.skipSplash),
     );
     if (skipSplash) return widget.child;
     if (_dismissed) return widget.child;

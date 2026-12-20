@@ -21,8 +21,8 @@ enum VeloxLoaderStyle {
   }
 }
 
-class AppSettingsV160 {
-  const AppSettingsV160({
+class AppSettingsV161 {
+  const AppSettingsV161({
     this.skipSplash = false,
     this.loaderStyle = VeloxLoaderStyle.fourDots,
     this.imageCacheLimitMb = 400,
@@ -47,6 +47,7 @@ class AppSettingsV160 {
     this.cacheSizeMb = 64,
     this.volumeBoost = 0,
     this.subColorHex = 0xFFFFFFFF,
+    this.subFontSize = 44.0,
     this.mpvForceStereo = false,
     this.mpvHwdec = 'auto-safe',
     this.mpvSubBorderSize = 2.4,
@@ -87,6 +88,7 @@ class AppSettingsV160 {
   final int cacheSizeMb;
   final int volumeBoost;
   final int subColorHex;
+  final double subFontSize;
 
   // MPV Specific
   final bool mpvForceStereo;
@@ -99,7 +101,7 @@ class AppSettingsV160 {
   final bool pauseOnScreenshot;
   final bool autoCheckUpdate;
 
-  AppSettingsV160 copyWith({
+  AppSettingsV161 copyWith({
     bool? skipSplash,
     VeloxLoaderStyle? loaderStyle,
     int? imageCacheLimitMb,
@@ -124,6 +126,7 @@ class AppSettingsV160 {
     int? cacheSizeMb,
     int? volumeBoost,
     int? subColorHex,
+    double? subFontSize,
     bool? mpvForceStereo,
     String? mpvHwdec,
     double? mpvSubBorderSize,
@@ -132,7 +135,7 @@ class AppSettingsV160 {
     bool? pauseOnScreenshot,
     bool? autoCheckUpdate,
   }) {
-    return AppSettingsV160(
+    return AppSettingsV161(
       skipSplash: skipSplash ?? this.skipSplash,
       loaderStyle: loaderStyle ?? this.loaderStyle,
       imageCacheLimitMb: imageCacheLimitMb ?? this.imageCacheLimitMb,
@@ -157,6 +160,7 @@ class AppSettingsV160 {
       cacheSizeMb: cacheSizeMb ?? this.cacheSizeMb,
       volumeBoost: volumeBoost ?? this.volumeBoost,
       subColorHex: subColorHex ?? this.subColorHex,
+      subFontSize: subFontSize ?? this.subFontSize,
       mpvForceStereo: mpvForceStereo ?? this.mpvForceStereo,
       mpvHwdec: mpvHwdec ?? this.mpvHwdec,
       mpvSubBorderSize: mpvSubBorderSize ?? this.mpvSubBorderSize,
@@ -192,6 +196,7 @@ class AppSettingsV160 {
         'cacheSizeMb': cacheSizeMb,
         'volumeBoost': volumeBoost,
         'subColorHex': subColorHex,
+        'subFontSize': subFontSize,
         'mpvForceStereo': mpvForceStereo,
         'mpvHwdec': mpvHwdec,
         'mpvSubBorderSize': mpvSubBorderSize,
@@ -201,8 +206,8 @@ class AppSettingsV160 {
         'autoCheckUpdate': autoCheckUpdate,
       };
 
-  factory AppSettingsV160.fromJson(Map<String, dynamic> j) {
-    return AppSettingsV160(
+  factory AppSettingsV161.fromJson(Map<String, dynamic> j) {
+    return AppSettingsV161(
       skipSplash: (j['skipSplash'] as bool?) ?? false,
       loaderStyle: VeloxLoaderStyle.fromName(j['loaderStyle'] as String?),
       imageCacheLimitMb: ((j['imageCacheLimitMb'] as num?)?.toInt() ?? 400).clamp(100, 2000),
@@ -227,6 +232,7 @@ class AppSettingsV160 {
       cacheSizeMb: ((j['cacheSizeMb'] as num?)?.toInt() ?? 64).clamp(32, 256),
       volumeBoost: ((j['volumeBoost'] as num?)?.toInt() ?? 0).clamp(0, 100),
       subColorHex: (j['subColorHex'] as num?)?.toInt() ?? 0xFFFFFFFF,
+      subFontSize: ((j['subFontSize'] as num?)?.toDouble() ?? 44.0).clamp(24.0, 72.0),
       mpvForceStereo: (j['mpvForceStereo'] as bool?) ?? false,
       mpvHwdec: (j['mpvHwdec'] as String?) ?? 'auto-safe',
       mpvSubBorderSize: ((j['mpvSubBorderSize'] as num?)?.toDouble() ?? 2.4).clamp(0.0, 6.0),
@@ -238,13 +244,13 @@ class AppSettingsV160 {
   }
 }
 
-class AppSettingsNotifierV160 extends Notifier<AppSettingsV160> {
+class AppSettingsNotifierV161 extends Notifier<AppSettingsV161> {
   static const _kSettingsJson = 'velox_settings_v160';
 
   @override
-  AppSettingsV160 build() {
+  AppSettingsV161 build() {
     _hydrate();
-    return const AppSettingsV160();
+    return const AppSettingsV161();
   }
 
   Future<void> _hydrate() async {
@@ -253,13 +259,13 @@ class AppSettingsNotifierV160 extends Notifier<AppSettingsV160> {
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
         if (decoded is Map<String, dynamic>) {
-          state = AppSettingsV160.fromJson(decoded);
+          state = AppSettingsV161.fromJson(decoded);
         }
       }
     } catch (_) {}
   }
 
-  Future<void> update(AppSettingsV160 Function(AppSettingsV160 s) transform) async {
+  Future<void> update(AppSettingsV161 Function(AppSettingsV161 s) transform) async {
     final next = transform(state);
     state = next;
     try {
@@ -275,7 +281,7 @@ class AppSettingsNotifierV160 extends Notifier<AppSettingsV160> {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) return false;
-      final parsed = AppSettingsV160.fromJson(decoded);
+      final parsed = AppSettingsV161.fromJson(decoded);
       state = parsed;
       await ref
           .read(appDatabaseProvider)
@@ -287,7 +293,7 @@ class AppSettingsNotifierV160 extends Notifier<AppSettingsV160> {
   }
 }
 
-final appSettingsProviderV160 =
-    NotifierProvider<AppSettingsNotifierV160, AppSettingsV160>(
-  AppSettingsNotifierV160.new,
+final appSettingsProviderV161 =
+    NotifierProvider<AppSettingsNotifierV161, AppSettingsV161>(
+  AppSettingsNotifierV161.new,
 );

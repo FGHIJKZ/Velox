@@ -17,7 +17,7 @@ import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/download_task_v4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import '../../core/providers.dart';
-import '../../core/services/app_settings_v1_6_0.dart';
+import '../../core/services/app_settings_v1_6_1.dart';
 import '../../core/services/player_prefs_v1_4_8.dart';
 import '../../shared/widgets/velox_loader_v1_6_0.dart';
 import '../../shared/widgets/glass_components_v3.dart';
@@ -25,9 +25,9 @@ import '../downloads/download_controller_v4.dart';
 import 'player_args.dart';
 
 enum SubtitleSizePreset {
-  small(20.0, 1.0),
-  medium(26.0, 1.35),
-  large(32.0, 1.65);
+  small(32.0, 1.15),
+  medium(44.0, 1.45),
+  large(56.0, 1.80);
 
   const SubtitleSizePreset(this.fontSize, this.mpvScale);
   final double fontSize;
@@ -69,17 +69,17 @@ enum AspectFitMode {
   }
 }
 
-class VideoPlayerScreenV160 extends ConsumerStatefulWidget {
-  const VideoPlayerScreenV160({super.key, required this.args});
+class VideoPlayerScreenV161 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV161({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreenV160> createState() =>
-      _VideoPlayerScreenV160State();
+  ConsumerState<VideoPlayerScreenV161> createState() =>
+      _VideoPlayerScreenV161State();
 }
 
-class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
+class _VideoPlayerScreenV161State extends ConsumerState<VideoPlayerScreenV161>
     with SingleTickerProviderStateMixin {
   static const _speedSteps = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
@@ -156,7 +156,7 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
     _currentArgs = widget.args;
     _player = Player(
       configuration: PlayerConfiguration(
-        bufferSize: ref.read(appSettingsProviderV160).cacheSizeMb * 1024 * 1024,
+        bufferSize: ref.read(appSettingsProviderV161).cacheSizeMb * 1024 * 1024,
       ),
     );
     _videoController = VideoController(_player);
@@ -197,7 +197,7 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
   Future<void> _enterFullscreen() async {
     await WakelockPlus.enable();
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    final orient = ref.read(appSettingsProviderV160).orientationMode;
+    final orient = ref.read(appSettingsProviderV161).orientationMode;
     if (orient == 'sensor') {
       await SystemChrome.setPreferredOrientations(const [
         DeviceOrientation.portraitUp,
@@ -292,7 +292,7 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
   Future<void> _configureMpvProperties() async {
     final platform = _player.platform;
     if (platform is NativePlayer) {
-      final cfg = ref.read(appSettingsProviderV160);
+      final cfg = ref.read(appSettingsProviderV161);
       await platform.setProperty('hwdec', cfg.mpvHwdec);
       if (cfg.mpvForceStereo) {
         await platform.setProperty('audio-channels', 'stereo');
@@ -320,7 +320,10 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
     if (platform is! NativePlayer) return;
     final prefs = ref.read(playerPrefsProviderV148);
     try {
-      await platform.setProperty('sub-scale', _subSize.mpvScale.toStringAsFixed(2));
+      final cfg = ref.read(appSettingsProviderV161);
+      final dynamicScale = (cfg.subFontSize / 30.0).clamp(0.85, 2.4);
+      await platform.setProperty('sub-ass-override', 'scale');
+      await platform.setProperty('sub-scale', dynamicScale.toStringAsFixed(2));
       await platform.setProperty(
         'sub-margin-y',
         prefs.subBottomPadding.round().toString(),
@@ -784,7 +787,7 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
   }
 
   void _onHorizontalDragStart(DragStartDetails _) {
-    if (_locked || _inPipMode || _duration.inMilliseconds <= 0 || !ref.read(appSettingsProviderV160).swipeSeek) return;
+    if (_locked || _inPipMode || _duration.inMilliseconds <= 0 || !ref.read(appSettingsProviderV161).swipeSeek) return;
     _seekHudTimer?.cancel();
     _isHorizontalDragging = true;
     _seekDragStartPos = _position;
@@ -896,7 +899,7 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
 
   Future<void> _takeScreenshot(AppStrings s) async {
     HapticFeedback.mediumImpact();
-    if (ref.read(appSettingsProviderV160).pauseOnScreenshot && _playing) {
+    if (ref.read(appSettingsProviderV161).pauseOnScreenshot && _playing) {
       await _player.pause();
     }
     try {
@@ -919,7 +922,7 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
   }
 
   void _onLongPressStart(LongPressStartDetails _) {
-    final cfg = ref.read(appSettingsProviderV160);
+    final cfg = ref.read(appSettingsProviderV161);
     if (_locked || _inPipMode || !_playing || !cfg.longPress2x) return;
     HapticFeedback.lightImpact();
     _preHoldRate = _playbackRate;
@@ -951,7 +954,7 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
     _hudHideTimer?.cancel();
     final bridge = ref.read(platformBridgeProvider);
     final delta = -details.delta.dy / 220.0;
-    final cfg = ref.read(appSettingsProviderV160);
+    final cfg = ref.read(appSettingsProviderV161);
     if (_draggingLeft) {
       if (!cfg.swipeBrightness) return;
       _brightness = (_brightness + delta).clamp(0.01, 1.0);
@@ -1010,12 +1013,12 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
     }
     if (key == LogicalKeyboardKey.arrowLeft ||
         key == LogicalKeyboardKey.mediaRewind) {
-      _seekRelative(-ref.read(appSettingsProviderV160).rewindSeconds);
+      _seekRelative(-ref.read(appSettingsProviderV161).rewindSeconds);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowRight ||
         key == LogicalKeyboardKey.mediaFastForward) {
-      _seekRelative(ref.read(appSettingsProviderV160).forwardSeconds);
+      _seekRelative(ref.read(appSettingsProviderV161).forwardSeconds);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowUp ||
@@ -1094,6 +1097,32 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
                   ),
                 ),
                 const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Text(
+                      s.isThai ? 'ขนาดตัวอักษรคำบรรยาย' : 'Subtitle Size',
+                      style: const TextStyle(color: VeloxColors.mutedForeground),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '${cRef.watch(appSettingsProviderV161).subFontSize.round()}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+                Slider(
+                  value: cRef.watch(appSettingsProviderV161).subFontSize,
+                  min: 24,
+                  max: 72,
+                  divisions: 24,
+                  activeColor: VeloxColors.accent,
+                  onChanged: (v) {
+                    cRef
+                        .read(appSettingsProviderV161.notifier)
+                        .update((c) => c.copyWith(subFontSize: v));
+                    unawaited(_applyMpvSubtitleProps());
+                  },
+                ),
                 Row(
                   children: [
                     Text(
@@ -1576,8 +1605,13 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
           final next = SubtitleSizePreset
               .values[(_subSize.index + 1) % SubtitleSizePreset.values.length];
           setState(() => _subSize = next);
+          unawaited(
+            ref
+                .read(appSettingsProviderV161.notifier)
+                .update((c) => c.copyWith(subFontSize: next.fontSize)),
+          );
           unawaited(_applyMpvSubtitleProps());
-          _flashGesture(next.label(s));
+          _flashGesture('${next.label(s)} (${next.fontSize.round()})');
         } else if (action == 'sub_delay') {
           _showSubDelayDialog(s);
         } else if (action == 'sub_pos') {
@@ -1705,9 +1739,9 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
     final subtitleConfig = SubtitleViewConfiguration(
       style: TextStyle(
         height: 1.35,
-        fontSize: _inPipMode ? 14.0 : _subSize.fontSize,
+        fontSize: _inPipMode ? 18.0 : ref.watch(appSettingsProviderV161.select((c) => c.subFontSize)),
         letterSpacing: 0.15,
-        color: Color(ref.watch(appSettingsProviderV160.select((c) => c.subColorHex))),
+        color: Color(ref.watch(appSettingsProviderV161.select((c) => c.subColorHex))),
         fontWeight: FontWeight.w500,
         backgroundColor: playerPrefs.subBackground
             ? const Color(0xA6000000)
@@ -1768,9 +1802,9 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
                     if (_locked) return;
                     final width = MediaQuery.sizeOf(context).width;
                     if (details.localPosition.dx < width / 2) {
-                      _seekRelative(-ref.read(appSettingsProviderV160).rewindSeconds);
+                      _seekRelative(-ref.read(appSettingsProviderV161).rewindSeconds);
                     } else {
-                      _seekRelative(ref.read(appSettingsProviderV160).forwardSeconds);
+                      _seekRelative(ref.read(appSettingsProviderV161).forwardSeconds);
                     }
                   },
                   onVerticalDragStart: _onVerticalDragStart,
@@ -1937,13 +1971,13 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
                                             Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                if (_batteryLevel != null && ref.watch(appSettingsProviderV160.select((c) => c.showPlayerBattery))) ...[
+                                                if (_batteryLevel != null && ref.watch(appSettingsProviderV161.select((c) => c.showPlayerBattery))) ...[
                                                   _YambyBatteryBadgeV146(
                                                     level: _batteryLevel!,
                                                   ),
                                                   const SizedBox(width: 6),
                                                 ],
-                                                if (ref.watch(appSettingsProviderV160.select((c) => c.showPlayerClock)))
+                                                if (ref.watch(appSettingsProviderV161.select((c) => c.showPlayerClock)))
                                                   Text(
                                                     _clockText,
                                                   style: TextStyle(
@@ -2190,7 +2224,7 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         GestureDetector(
-                          onTap: () => _seekRelative(-ref.read(appSettingsProviderV160).rewindSeconds),
+                          onTap: () => _seekRelative(-ref.read(appSettingsProviderV161).rewindSeconds),
                           child: const _PlayerCircleBtn(
                             icon: Icons.fast_rewind_rounded,
                             size: 48,
@@ -2236,7 +2270,7 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
                         ),
                         const SizedBox(width: 24),
                         GestureDetector(
-                          onTap: () => _seekRelative(ref.read(appSettingsProviderV160).forwardSeconds),
+                          onTap: () => _seekRelative(ref.read(appSettingsProviderV161).forwardSeconds),
                           child: const _PlayerCircleBtn(
                             icon: Icons.fast_forward_rounded,
                             size: 48,
@@ -2247,7 +2281,7 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
                     ),
                         if ((_loading || _buffering) &&
                             _cacheSpeedLabel != null &&
-                            ref.watch(appSettingsProviderV160.select((c) => c.showBufferSpeed))) ...[
+                            ref.watch(appSettingsProviderV161.select((c) => c.showBufferSpeed))) ...[
                           const SizedBox(height: 10),
                           Text(
                             _cacheSpeedLabel!,
@@ -2298,7 +2332,7 @@ class _VideoPlayerScreenV160State extends ConsumerState<VideoPlayerScreenV160>
                           ),
                           const SizedBox(width: 5),
                           Text(
-                            '${ref.watch(appSettingsProviderV160.select((c) => c.holdSpeedRate)).toStringAsFixed(1)}x',
+                            '${ref.watch(appSettingsProviderV161.select((c) => c.holdSpeedRate)).toStringAsFixed(1)}x',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 13,
