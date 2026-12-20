@@ -49,6 +49,12 @@ class ExoPlayerPlatformView(
         setBackgroundColor(Color.BLACK)
         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         subtitleView?.apply {
+            val thaiTypeface = runCatching {
+                Typeface.createFromAsset(
+                    context.assets,
+                    "flutter_assets/assets/fonts/NotoSansThai-Bold.ttf"
+                )
+            }.getOrDefault(Typeface.DEFAULT_BOLD)
             setApplyEmbeddedStyles(true)
             setApplyEmbeddedFontSizes(false)
             setFractionalTextSize(0.058f)
@@ -60,7 +66,7 @@ class ExoPlayerPlatformView(
                     Color.TRANSPARENT,
                     CaptionStyleCompat.EDGE_TYPE_OUTLINE,
                     Color.BLACK,
-                    Typeface.DEFAULT_BOLD
+                    thaiTypeface
                 )
             )
         }

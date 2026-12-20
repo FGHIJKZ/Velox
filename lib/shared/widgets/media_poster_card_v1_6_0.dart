@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/services/app_settings_v1_6_1.dart';
 
-import '../../app/theme_v7.dart';
+import '../../app/theme_v1_6_5.dart';
 import '../../core/models/media_item_v1_4_6.dart';
 import 'focusable_card.dart';
 import 'poster_image.dart';

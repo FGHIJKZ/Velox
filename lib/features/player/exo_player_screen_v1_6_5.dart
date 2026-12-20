@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import '../../app/theme_v7.dart';
 import '../../core/api/media_server_api_v1_6_2.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/media_item_v1_4_6.dart';
@@ -14,6 +13,7 @@ import '../../core/providers.dart';
 import '../../core/services/player_prefs_v1_4_8.dart';
 import '../../shared/widgets/velox_loader_v1_6_0.dart';
 import 'player_args.dart';
+import 'yamby_track_drawer_v1_6_5.dart';
 
 class _ExoTrackItem {
   const _ExoTrackItem({
@@ -46,17 +46,17 @@ class _ExoTrackItem {
 /// Embedded AndroidX Media3 ExoPlayer screen sharing Velox's Yamby OSD,
 /// gestures (brightness/volume opposite-side swipe, horizontal swipe seek,
 /// long-press 2x, tap-to-hide), sticky audio/subtitle prefs, and progress sync.
-class ExoPlayerScreenV160 extends ConsumerStatefulWidget {
-  const ExoPlayerScreenV160({super.key, required this.args});
+class ExoPlayerScreenV165 extends ConsumerStatefulWidget {
+  const ExoPlayerScreenV165({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<ExoPlayerScreenV160> createState() =>
-      _ExoPlayerScreenV160State();
+  ConsumerState<ExoPlayerScreenV165> createState() =>
+      _ExoPlayerScreenV165State();
 }
 
-class _ExoPlayerScreenV160State extends ConsumerState<ExoPlayerScreenV160>
+class _ExoPlayerScreenV165State extends ConsumerState<ExoPlayerScreenV165>
     with SingleTickerProviderStateMixin {
   static const _control = MethodChannel('com.velox.player/exo_control');
   static const _events = EventChannel('com.velox.player/exo_events');
@@ -945,136 +945,124 @@ class _ExoPlayerScreenV160State extends ConsumerState<ExoPlayerScreenV160>
                                                 },
                                               ),
                                             ),
-                                            // Audio track popup
-                                            PopupMenuButton<_ExoTrackItem>(
-                                              tooltip: s.audio,
-                                              color: VeloxColors.surface,
-                                              onSelected: (t) {
-                                                _control.invokeMethod(
-                                                  'selectTrack',
-                                                  {
-                                                    'type': 'audio',
-                                                    'groupIndex': t.groupIndex,
-                                                    'trackIndex': t.trackIndex,
+                                            // Audio track Yamby side drawer
+                                            GestureDetector(
+                                              onTap: () {
+                                                _osdTimer?.cancel();
+                                                final options = <YambyTrackOption<_ExoTrackItem>>[
+                                                  for (final t in audioTracks)
+                                                    () {
+                                                      final labels = formatYambyTrackLabels(
+                                                        language: t.language,
+                                                        title: t.label,
+                                                        codec: t.codec,
+                                                        isThai: s.isThai,
+                                                        fallbackLabel: t.displayName,
+                                                      );
+                                                      return YambyTrackOption<_ExoTrackItem>(
+                                                        value: t,
+                                                        primaryLabel: labels.primary,
+                                                        secondaryLabel: labels.secondary,
+                                                        selected: t.selected,
+                                                      );
+                                                    }(),
+                                                ];
+                                                showYambyTrackDrawer<_ExoTrackItem>(
+                                                  context: context,
+                                                  options: options,
+                                                  onSelected: (t) {
+                                                    _control.invokeMethod(
+                                                      'selectTrack',
+                                                      {
+                                                        'type': 'audio',
+                                                        'groupIndex': t.groupIndex,
+                                                        'trackIndex': t.trackIndex,
+                                                      },
+                                                    );
+                                                    ref
+                                                        .read(
+                                                          playerPrefsProviderV148
+                                                              .notifier,
+                                                        )
+                                                        .setAudioLang(
+                                                          t.language,
+                                                          fallbackTitle: t.label,
+                                                        );
+                                                    _refreshTracks();
+                                                    _showOsd();
                                                   },
                                                 );
-                                                ref
-                                                    .read(
-                                                      playerPrefsProviderV148
-                                                          .notifier,
-                                                    )
-                                                    .setAudioLang(
-                                                      t.language,
-                                                      fallbackTitle: t.label,
-                                                    );
-                                                _refreshTracks();
                                               },
-                                              itemBuilder: (_) => [
-                                                for (final t in audioTracks)
-                                                  PopupMenuItem(
-                                                    value: t,
-                                                    child: Row(
-                                                      children: [
-                                                        Icon(
-                                                          t.selected
-                                                              ? Icons
-                                                                  .check_rounded
-                                                              : Icons
-                                                                  .audiotrack_rounded,
-                                                          size: 16,
-                                                          color: t.selected
-                                                              ? VeloxColors
-                                                                  .indigoGlow
-                                                              : VeloxColors
-                                                                  .mutedForeground,
-                                                        ),
-                                                        const SizedBox(width: 8),
-                                                        Flexible(
-                                                          child: Text(
-                                                            t.displayName,
-                                                            overflow: TextOverflow
-                                                                .ellipsis,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                              ],
                                               child: const _ExoCircleBtn(
                                                 icon: Icons.music_note_rounded,
                                               ),
                                             ),
                                             const SizedBox(width: 8),
-                                            // Subtitle track popup
-                                            PopupMenuButton<_ExoTrackItem?>(
-                                              tooltip: s.subtitles,
-                                              color: VeloxColors.surface,
-                                              onSelected: (t) {
-                                                final prefs = ref.read(
-                                                  playerPrefsProviderV148
-                                                      .notifier,
-                                                );
-                                                if (t == null) {
-                                                  _control.invokeMethod(
-                                                    'selectTrack',
-                                                    {
-                                                      'type': 'subtitle',
-                                                      'groupIndex': -1,
-                                                      'trackIndex': -1,
-                                                    },
-                                                  );
-                                                  prefs.setSubLang('off');
-                                                } else {
-                                                  _control.invokeMethod(
-                                                    'selectTrack',
-                                                    {
-                                                      'type': 'subtitle',
-                                                      'groupIndex': t.groupIndex,
-                                                      'trackIndex': t.trackIndex,
-                                                    },
-                                                  );
-                                                  prefs.setSubLang(
-                                                    t.language,
-                                                    fallbackTitle: t.label,
-                                                  );
-                                                }
-                                                _refreshTracks();
-                                              },
-                                              itemBuilder: (_) => [
-                                                PopupMenuItem<_ExoTrackItem?>(
-                                                  value: null,
-                                                  child: Text(s.subOff),
-                                                ),
-                                                for (final t in subTracks)
-                                                  PopupMenuItem<_ExoTrackItem?>(
-                                                    value: t,
-                                                    child: Row(
-                                                      children: [
-                                                        Icon(
-                                                          t.selected
-                                                              ? Icons
-                                                                  .check_rounded
-                                                              : Icons
-                                                                  .subtitles_outlined,
-                                                          size: 16,
-                                                          color: t.selected
-                                                              ? VeloxColors
-                                                                  .indigoGlow
-                                                              : VeloxColors
-                                                                  .mutedForeground,
-                                                        ),
-                                                        const SizedBox(width: 8),
-                                                        Flexible(
-                                                          child: Text(
-                                                            t.displayName,
-                                                            overflow: TextOverflow
-                                                                .ellipsis,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
+                                            // Subtitle track Yamby side drawer
+                                            GestureDetector(
+                                              onTap: () {
+                                                _osdTimer?.cancel();
+                                                final anySubSelected = subTracks.any((t) => t.selected);
+                                                final options = <YambyTrackOption<_ExoTrackItem?>>[
+                                                  YambyTrackOption<_ExoTrackItem?>(
+                                                    value: null,
+                                                    primaryLabel: s.subOff,
+                                                    selected: !anySubSelected,
                                                   ),
-                                              ],
+                                                  for (final t in subTracks)
+                                                    () {
+                                                      final labels = formatYambyTrackLabels(
+                                                        language: t.language,
+                                                        title: t.label,
+                                                        codec: t.codec,
+                                                        isThai: s.isThai,
+                                                        fallbackLabel: t.displayName,
+                                                      );
+                                                      return YambyTrackOption<_ExoTrackItem?>(
+                                                        value: t,
+                                                        primaryLabel: labels.primary,
+                                                        secondaryLabel: labels.secondary,
+                                                        selected: t.selected,
+                                                      );
+                                                    }(),
+                                                ];
+                                                showYambyTrackDrawer<_ExoTrackItem?>(
+                                                  context: context,
+                                                  options: options,
+                                                  onSelected: (t) {
+                                                    final prefs = ref.read(
+                                                      playerPrefsProviderV148
+                                                          .notifier,
+                                                    );
+                                                    if (t == null) {
+                                                      _control.invokeMethod(
+                                                        'selectTrack',
+                                                        {
+                                                          'type': 'subtitle',
+                                                          'groupIndex': -1,
+                                                          'trackIndex': -1,
+                                                        },
+                                                      );
+                                                      prefs.setSubLang('off');
+                                                    } else {
+                                                      _control.invokeMethod(
+                                                        'selectTrack',
+                                                        {
+                                                          'type': 'subtitle',
+                                                          'groupIndex': t.groupIndex,
+                                                          'trackIndex': t.trackIndex,
+                                                        },
+                                                      );
+                                                      prefs.setSubLang(
+                                                        t.language,
+                                                        fallbackTitle: t.label,
+                                                      );
+                                                    }
+                                                    _refreshTracks();
+                                                    _showOsd();
+                                                  },
+                                                );
+                                              },
                                               child: const _ExoCircleBtn(
                                                 icon: Icons.subtitles_outlined,
                                               ),

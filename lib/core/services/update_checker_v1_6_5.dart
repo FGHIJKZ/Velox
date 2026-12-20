@@ -19,12 +19,12 @@ class AppUpdateInfoV161 {
   final String notes;
 }
 
-class UpdateCheckerV164 {
-  UpdateCheckerV164({Future<String?> Function(String url)? fetcher})
+class UpdateCheckerV165 {
+  UpdateCheckerV165({Future<String?> Function(String url)? fetcher})
       : _fetcher = fetcher ?? _defaultHttpGet;
 
-  static const int currentVersionCode = 10604;
-  static const String currentVersionName = '1.6.4';
+  static const int currentVersionCode = 10605;
+  static const String currentVersionName = '1.6.5';
   static const String defaultManifestUrl =
       'https://raw.githubusercontent.com/FGHIJKZ/Velox/main/update.json';
 
@@ -47,7 +47,7 @@ class UpdateCheckerV164 {
 
   static AppUpdateInfoV161? parseIfNewer(
     String rawJson, {
-    int currentVersionCode = UpdateCheckerV164.currentVersionCode,
+    int currentVersionCode = UpdateCheckerV165.currentVersionCode,
   }) {
     try {
       final decoded = jsonDecode(rawJson);
@@ -156,7 +156,7 @@ class AppUpdateControllerV161 extends Notifier<AppUpdateStateV161> {
     if (state.checking) return state.availableUpdate;
     state = state.copyWith(checking: true, clearError: true);
     _lastCheckedAt = DateTime.now();
-    final info = await UpdateCheckerV164().checkForUpdate();
+    final info = await UpdateCheckerV165().checkForUpdate();
     state = state.copyWith(
       checking: false,
       availableUpdate: info,

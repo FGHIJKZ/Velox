@@ -55,7 +55,7 @@ class VeloxColors {
   );
 }
 
-ThemeData buildVeloxDarkThemeV7() {
+ThemeData buildVeloxDarkThemeV165() {
   const scheme = ColorScheme.dark(
     primary: VeloxColors.accent,
     onPrimary: Colors.white,
@@ -73,6 +73,8 @@ ThemeData buildVeloxDarkThemeV7() {
   return ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
+    fontFamily: 'NotoSansThai',
+    fontFamilyFallback: const ['Roboto', 'sans-serif'],
     colorScheme: scheme,
     scaffoldBackgroundColor: VeloxColors.background,
     canvasColor: VeloxColors.background,

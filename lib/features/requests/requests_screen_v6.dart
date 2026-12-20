@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme_v7.dart';
+import '../../app/theme_v1_6_5.dart';
 import '../../core/api/seerr_api_v6.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/providers.dart';

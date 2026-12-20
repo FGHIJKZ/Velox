@@ -11,7 +11,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import '../../app/theme_v7.dart';
+import '../../app/theme_v1_6_5.dart';
 import '../../core/api/media_server_api_v1_6_2.dart';
 import '../../core/i18n/app_strings_v1_4_4.dart';
 import '../../core/models/download_task_v4.dart';
@@ -23,6 +23,7 @@ import '../../shared/widgets/velox_loader_v1_6_0.dart';
 import '../../shared/widgets/glass_components_v3.dart';
 import '../downloads/download_controller_v4.dart';
 import 'player_args.dart';
+import 'yamby_track_drawer_v1_6_5.dart';
 
 enum SubtitleSizePreset {
   small(32.0, 1.15),
@@ -69,17 +70,17 @@ enum AspectFitMode {
   }
 }
 
-class VideoPlayerScreenV163 extends ConsumerStatefulWidget {
-  const VideoPlayerScreenV163({super.key, required this.args});
+class VideoPlayerScreenV165 extends ConsumerStatefulWidget {
+  const VideoPlayerScreenV165({super.key, required this.args});
 
   final PlayerArgs args;
 
   @override
-  ConsumerState<VideoPlayerScreenV163> createState() =>
-      _VideoPlayerScreenV163State();
+  ConsumerState<VideoPlayerScreenV165> createState() =>
+      _VideoPlayerScreenV165State();
 }
 
-class _VideoPlayerScreenV163State extends ConsumerState<VideoPlayerScreenV163>
+class _VideoPlayerScreenV165State extends ConsumerState<VideoPlayerScreenV165>
     with SingleTickerProviderStateMixin {
   static const _speedSteps = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
@@ -1353,216 +1354,176 @@ class _VideoPlayerScreenV163State extends ConsumerState<VideoPlayerScreenV163>
   }
 
   Widget _buildAudioPopup(AppStrings s) {
-    final tracks = _player.state.tracks.audio
-        .where((t) => t.id != 'auto' && t.id != 'no')
-        .toList();
-    final current = _player.state.track.audio;
-
-    return PopupMenuButton<AudioTrack>(
-      tooltip: s.audio,
-      offset: const Offset(0, -180),
-      color: VeloxColors.surface.withValues(alpha: 0.96),
-      onSelected: (track) {
-        _player.setAudioTrack(track);
-        if (track.id != 'no') {
-          ref.read(playerPrefsProviderV148.notifier).setAudioLang(
-                track.language,
-                fallbackTitle: track.title,
+    return GestureDetector(
+      onTap: () {
+        _osdTimer?.cancel();
+        final tracks = _player.state.tracks.audio
+            .where((t) => t.id != 'auto' && t.id != 'no')
+            .toList();
+        final current = _player.state.track.audio;
+        final options = <YambyTrackOption<AudioTrack>>[
+          YambyTrackOption<AudioTrack>(
+            value: AudioTrack.no(),
+            primaryLabel: s.sleepOff,
+            selected: current.id == 'no',
+          ),
+          for (final t in tracks)
+            () {
+              final labels = formatYambyTrackLabels(
+                language: t.language,
+                title: t.title,
+                codec: t.codec,
+                isThai: s.isThai,
+                fallbackLabel: 'Audio #${t.id}',
               );
-        }
-        _showOsd();
+              return YambyTrackOption<AudioTrack>(
+                value: t,
+                primaryLabel: labels.primary,
+                secondaryLabel: labels.secondary,
+                selected: t.id == current.id,
+              );
+            }(),
+        ];
+        showYambyTrackDrawer<AudioTrack>(
+          context: context,
+          options: options,
+          onSelected: (track) {
+            _player.setAudioTrack(track);
+            if (track.id != 'no') {
+              ref.read(playerPrefsProviderV148.notifier).setAudioLang(
+                    track.language,
+                    fallbackTitle: track.title,
+                  );
+            }
+            _showOsd();
+          },
+        );
       },
-      itemBuilder: (_) => [
-        PopupMenuItem<AudioTrack>(
-          value: AudioTrack.no(),
-          child: Row(
-            children: [
-              Icon(
-                current.id == 'no' ? Icons.check_rounded : Icons.volume_off,
-                size: 16,
-                color: current.id == 'no'
-                    ? VeloxColors.accent
-                    : VeloxColors.mutedForeground,
-              ),
-              const SizedBox(width: 8),
-              Text(s.sleepOff),
-            ],
-          ),
-        ),
-        for (final t in tracks)
-          PopupMenuItem<AudioTrack>(
-            value: t,
-            child: Row(
-              children: [
-                Icon(
-                  t.id == current.id
-                      ? Icons.check_rounded
-                      : Icons.audiotrack_rounded,
-                  size: 16,
-                  color: t.id == current.id
-                      ? VeloxColors.accent
-                      : VeloxColors.mutedForeground,
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        [
-                          if (t.language != null && t.language!.isNotEmpty)
-                            t.language!.toUpperCase(),
-                          if (t.codec != null && t.codec!.isNotEmpty)
-                            '(${t.codec!.toLowerCase()})',
-                        ].join(' ').ifEmpty(t.title ?? 'Audio #${t.id}'),
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: t.id == current.id
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: t.id == current.id
-                              ? VeloxColors.indigoGlow
-                              : Colors.white,
-                        ),
-                      ),
-                      if (t.title != null && t.title!.isNotEmpty)
-                        Text(
-                          t.title!,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: VeloxColors.mutedForeground,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
       child: const _PlayerCircleBtn(icon: Icons.music_note_rounded),
     );
   }
 
   Widget _buildSubtitlePopup(AppStrings s) {
-    final embedded = _player.state.tracks.subtitle
-        .where((t) => t.id != 'auto' && t.id != 'no')
-        .toList();
-    final current = _player.state.track.subtitle;
-    final externalOnline = _currentArgs.isOffline
-        ? const <MediaStream>[]
-        : (_activeSource?.externalSubtitles ?? const <MediaStream>[]);
-    final externalOffline = _currentArgs.isOffline
-        ? (_currentArgs.offlineTask?.subtitles ?? const <DownloadedSubtitle>[])
-        : const <DownloadedSubtitle>[];
+    return GestureDetector(
+      onTap: () {
+        _osdTimer?.cancel();
+        final embedded = _player.state.tracks.subtitle
+            .where((t) => t.id != 'auto' && t.id != 'no')
+            .toList();
+        final current = _player.state.track.subtitle;
+        final externalOnline = _currentArgs.isOffline
+            ? const <MediaStream>[]
+            : (_activeSource?.externalSubtitles ?? const <MediaStream>[]);
+        final externalOffline = _currentArgs.isOffline
+            ? (_currentArgs.offlineTask?.subtitles ??
+                const <DownloadedSubtitle>[])
+            : const <DownloadedSubtitle>[];
 
-    return PopupMenuButton<Object>(
-      tooltip: s.subtitles,
-      offset: const Offset(0, -220),
-      color: VeloxColors.surface.withValues(alpha: 0.96),
-      onSelected: (choice) {
-        final prefsNotifier = ref.read(playerPrefsProviderV148.notifier);
-        if (choice is SubtitleTrack) {
-          _player.setSubtitleTrack(choice);
-          if (choice.id == 'no') {
-            prefsNotifier.setSubLang('off');
-          } else {
-            prefsNotifier.setSubLang(choice.language, fallbackTitle: choice.title);
-          }
-        } else if (choice is MediaStream && _api != null) {
-          final url = _api!.buildExternalSubtitleUrl(
-            _currentArgs.item!.id,
-            _activeSource!.id,
-            choice,
-          );
-          _player.setSubtitleTrack(
-            SubtitleTrack.uri(
-              url,
-              title: choice.label,
-              language: choice.language,
-            ),
-          );
-          prefsNotifier.setSubLang(
-            choice.language,
-            fallbackTitle: '${choice.title ?? ''} ${choice.displayTitle ?? ''}',
-          );
-        } else if (choice is DownloadedSubtitle) {
-          _player.setSubtitleTrack(
-            SubtitleTrack.uri(
-              choice.localPath,
-              title: choice.title,
-              language: choice.language,
-            ),
-          );
-          prefsNotifier.setSubLang(choice.language, fallbackTitle: choice.title);
-        }
-        _showOsd();
+        final options = <YambyTrackOption<Object>>[
+          YambyTrackOption<Object>(
+            value: SubtitleTrack.no(),
+            primaryLabel: s.subOff,
+            selected: current.id == 'no',
+          ),
+          for (final t in embedded)
+            () {
+              final labels = formatYambyTrackLabels(
+                language: t.language,
+                title: t.title,
+                codec: t.codec,
+                isThai: s.isThai,
+                fallbackLabel: 'Subtitle #${t.id}',
+              );
+              return YambyTrackOption<Object>(
+                value: t,
+                primaryLabel: labels.primary,
+                secondaryLabel: labels.secondary,
+                selected: t.id == current.id,
+              );
+            }(),
+          for (final ext in externalOnline)
+            () {
+              final labels = formatYambyTrackLabels(
+                language: ext.language,
+                title: ext.title ?? ext.displayTitle,
+                codec: ext.codec ?? 'ext',
+                isThai: s.isThai,
+                fallbackLabel: ext.label,
+              );
+              return YambyTrackOption<Object>(
+                value: ext,
+                primaryLabel: labels.primary,
+                secondaryLabel: labels.secondary ?? ext.label,
+                selected: current.title == ext.label,
+              );
+            }(),
+          for (final ext in externalOffline)
+            () {
+              final labels = formatYambyTrackLabels(
+                language: ext.language,
+                title: ext.title,
+                codec: 'offline',
+                isThai: s.isThai,
+              );
+              return YambyTrackOption<Object>(
+                value: ext,
+                primaryLabel: labels.primary,
+                secondaryLabel: labels.secondary,
+                selected: current.title == ext.title,
+              );
+            }(),
+        ];
+
+        showYambyTrackDrawer<Object>(
+          context: context,
+          options: options,
+          onSelected: (choice) {
+            final prefsNotifier = ref.read(playerPrefsProviderV148.notifier);
+            if (choice is SubtitleTrack) {
+              _player.setSubtitleTrack(choice);
+              if (choice.id == 'no') {
+                prefsNotifier.setSubLang('off');
+              } else {
+                prefsNotifier.setSubLang(
+                  choice.language,
+                  fallbackTitle: choice.title,
+                );
+              }
+            } else if (choice is MediaStream && _api != null) {
+              final url = _api!.buildExternalSubtitleUrl(
+                _currentArgs.item!.id,
+                _activeSource!.id,
+                choice,
+              );
+              _player.setSubtitleTrack(
+                SubtitleTrack.uri(
+                  url,
+                  title: choice.label,
+                  language: choice.language,
+                ),
+              );
+              prefsNotifier.setSubLang(
+                choice.language,
+                fallbackTitle:
+                    '${choice.title ?? ''} ${choice.displayTitle ?? ''}',
+              );
+            } else if (choice is DownloadedSubtitle) {
+              _player.setSubtitleTrack(
+                SubtitleTrack.uri(
+                  choice.localPath,
+                  title: choice.title,
+                  language: choice.language,
+                ),
+              );
+              prefsNotifier.setSubLang(
+                choice.language,
+                fallbackTitle: choice.title,
+              );
+            }
+            _showOsd();
+          },
+        );
       },
-      itemBuilder: (_) => [
-        PopupMenuItem<Object>(
-          value: SubtitleTrack.no(),
-          child: Row(
-            children: [
-              Icon(
-                current.id == 'no'
-                    ? Icons.check_rounded
-                    : Icons.subtitles_off_outlined,
-                size: 16,
-                color: current.id == 'no'
-                    ? VeloxColors.accent
-                    : VeloxColors.mutedForeground,
-              ),
-              const SizedBox(width: 8),
-              Text(s.subOff),
-            ],
-          ),
-        ),
-        for (final t in embedded)
-          PopupMenuItem<Object>(
-            value: t,
-            child: Row(
-              children: [
-                Icon(
-                  t.id == current.id
-                      ? Icons.check_rounded
-                      : Icons.subtitles_rounded,
-                  size: 16,
-                  color: t.id == current.id
-                      ? VeloxColors.accent
-                      : VeloxColors.mutedForeground,
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    [
-                      if (t.title != null && t.title!.isNotEmpty) t.title!,
-                      if (t.language != null && t.language!.isNotEmpty)
-                        t.language!.toUpperCase(),
-                      if (t.codec != null && t.codec!.isNotEmpty)
-                        '(${t.codec!.toLowerCase()})',
-                    ].join(' ').ifEmpty('Subtitle #${t.id}'),
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        for (final ext in externalOnline)
-          PopupMenuItem<Object>(
-            value: ext,
-            child: Text('${ext.label} (EXT)', style: const TextStyle(fontSize: 13)),
-          ),
-        for (final ext in externalOffline)
-          PopupMenuItem<Object>(
-            value: ext,
-            child:
-                Text('${ext.title} (Offline)', style: const TextStyle(fontSize: 13)),
-          ),
-      ],
       child: const _PlayerCircleBtn(icon: Icons.subtitles_outlined),
     );
   }
@@ -1740,6 +1701,8 @@ class _VideoPlayerScreenV163State extends ConsumerState<VideoPlayerScreenV163>
     final subtitleConfig = SubtitleViewConfiguration(
       style: TextStyle(
         height: 1.35,
+        fontFamily: 'NotoSansThai',
+        fontFamilyFallback: const ['Roboto', 'sans-serif'],
         fontSize: _inPipMode ? 18.0 : ref.watch(appSettingsProviderV161.select((c) => c.subFontSize)),
         letterSpacing: 0.15,
         color: Color(ref.watch(appSettingsProviderV161.select((c) => c.subColorHex))),
@@ -2554,11 +2517,6 @@ class _PlayerCircleBtn extends StatelessWidget {
     );
   }
 }
-
-extension on String {
-  String ifEmpty(String fallback) => isEmpty ? fallback : this;
-}
-
 
 class _YambyVerticalHudV145 extends StatelessWidget {
   const _YambyVerticalHudV145({

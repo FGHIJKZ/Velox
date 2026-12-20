@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/theme_v7.dart';
+import '../../app/theme_v1_6_5.dart';
 import '../../core/services/app_settings_v1_6_1.dart';
 
 /// 120FPS pure-vector custom loading animation supporting 6 selectable styles.

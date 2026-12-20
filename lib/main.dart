@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'app/router.dart';
-import 'app/theme_v7.dart';
+import 'app/theme_v1_6_5.dart';
 import 'core/api/ssl_trust_registry.dart';
 import 'core/providers.dart';
 import 'core/storage/app_database_v1_4_3.dart';
@@ -44,7 +44,7 @@ class _KinoStreamAppState extends State<KinoStreamApp> {
 
   @override
   Widget build(BuildContext context) {
-    final darkTheme = buildVeloxDarkThemeV7();
+    final darkTheme = buildVeloxDarkThemeV165();
     return MaterialApp.router(
       title: 'Velox',
       debugShowCheckedModeBanner: false,
