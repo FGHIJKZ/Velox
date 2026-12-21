@@ -2,6 +2,7 @@ package com.velox.player.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,17 +62,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -226,11 +235,15 @@ fun DetailScreen(
                 if (!logoId.isNullOrBlank() && !logoTag.isNullOrBlank()) api.buildImageUrl(logoId, "Logo", logoTag, 540) else null
             }
 
+            val screenHeightDp = LocalConfiguration.current.screenHeightDp
+            val backdropHeight = (screenHeightDp / 2).coerceAtLeast(360).dp
+            val contentTopPadding = ((screenHeightDp / 2) - 180).coerceAtLeast(180).dp
+
             // Layer 1: Yamby Full-Bleed Parallax Backdrop (respects showFanart)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(415.dp)
+                    .height(backdropHeight)
                     .graphicsLayer {
                         translationY = -scroll.value * 0.30f
                         alpha = (1f - scroll.value / 850f).coerceIn(0.15f, 1f)
@@ -263,9 +276,9 @@ fun DetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(scroll)
-                    .padding(top = 198.dp, bottom = 48.dp),
+                    .padding(top = contentTopPadding, bottom = 48.dp),
             ) {
-                Column(modifier = Modifier.padding(horizontal = 18.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 24.dp)) {
                     if (logoUrl != null) {
                         AsyncImage(
                             model = logoUrl,
@@ -273,8 +286,9 @@ fun DetailScreen(
                             contentScale = ContentScale.Fit,
                             alignment = Alignment.BottomStart,
                             modifier = Modifier
-                                .heightIn(max = 96.dp)
-                                .widthIn(max = 280.dp),
+                                .height(120.dp)
+                                .widthIn(max = 280.dp)
+                                .padding(bottom = 12.dp),
                         )
                     } else {
                         Text(
@@ -286,16 +300,16 @@ fun DetailScreen(
                     }
 
                     if (activeItem.isEpisode) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             text = "${activeItem.episodeCode} : ${activeItem.name}",
                             color = Color.White,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Normal,
                         )
                     }
 
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -307,16 +321,16 @@ fun DetailScreen(
                                 Text(
                                     text = String.format(Locale.US, "%.1f", activeItem.communityRating),
                                     color = Color.White,
-                                    fontSize = 13.5.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
                             }
                         }
                         if (activeItem.effectiveYear != null) {
-                            Text("${activeItem.effectiveYear}", color = VeloxColors.Muted, fontSize = 13.5.sp)
+                            Text("${activeItem.effectiveYear}", color = Color.White.copy(alpha = 0.88f), fontSize = 14.sp)
                         }
                         if (activeItem.runtimeMinutes != null) {
-                            Text(strings.durationLabel(activeItem.runtimeMinutes!!), color = VeloxColors.Muted, fontSize = 13.5.sp)
+                            Text(strings.durationLabel(activeItem.runtimeMinutes!!), color = Color.White.copy(alpha = 0.88f), fontSize = 14.sp)
                         }
                     }
 
@@ -329,8 +343,8 @@ fun DetailScreen(
                                 primary = src.shortBadge,
                                 secondary = null,
                                 showChevron = versions.size > 1,
-                                containerColor = Color(0x661C222D),
-                                verticalPadding = 6.dp,
+                                containerColor = Color.Transparent,
+                                borderColor = Color(0x45FFFFFF),
                                 onClick = { if (versions.size > 1) versionMenuOpen = true },
                             )
                             DropdownMenu(
@@ -354,7 +368,7 @@ fun DetailScreen(
                         }
 
                         if (audioStreams.isNotEmpty()) {
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(8.dp))
                             val (aPri, aSec) = formatYambyTrackLabels(
                                 chosenAudio?.language,
                                 chosenAudio?.title ?: chosenAudio?.displayTitle,
@@ -368,8 +382,8 @@ fun DetailScreen(
                                     primary = aPri,
                                     secondary = aSec,
                                     showChevron = audioStreams.size > 1,
-                                    containerColor = Color(0x802B3A4D),
-                                    verticalPadding = 5.dp,
+                                    containerColor = Color(0xCC26323F),
+                                    borderColor = Color(0x2EFFFFFF),
                                     onClick = { if (audioStreams.size > 1) audioMenuOpen = true },
                                 )
                                 DropdownMenu(
@@ -397,7 +411,7 @@ fun DetailScreen(
                         }
 
                         if (subStreams.isNotEmpty()) {
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(8.dp))
                             val (sPri, sSec) = if (chosenSub == null) {
                                 strings.subOff to null
                             } else {
@@ -415,8 +429,8 @@ fun DetailScreen(
                                     primary = sPri,
                                     secondary = sSec,
                                     showChevron = true,
-                                    containerColor = Color(0x803C2E4A),
-                                    verticalPadding = 5.dp,
+                                    containerColor = Color(0xCC342A42),
+                                    borderColor = Color(0x2EFFFFFF),
                                     onClick = { subMenuOpen = true },
                                 )
                                 DropdownMenu(
@@ -470,10 +484,19 @@ fun DetailScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .widthIn(min = if (hasResume) 226.dp else 132.dp, max = 278.dp)
+                                    .weight(1f, fill = false)
+                                    .widthIn(min = 116.dp)
                                     .height(48.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (hasResume) Color(0xFF424752) else accent)
+                                    .drawBehind {
+                                        drawRect(if (hasResume) Color(0xFF424752) else accent)
+                                        if (hasResume) {
+                                            drawRect(
+                                                color = accent,
+                                                size = Size(size.width * fillFraction, size.height),
+                                            )
+                                        }
+                                    }
                                     .bounceClickable(
                                         onLongClick = if (settings.holdPlayAltEngine) {
                                             {
@@ -498,29 +521,24 @@ fun DetailScreen(
                                             chosenSubLang,
                                         )
                                     },
+                                contentAlignment = Alignment.Center,
                             ) {
                                 if (hasResume) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxHeight()
-                                            .fillMaxWidth(fillFraction)
-                                            .background(accent),
-                                    )
-                                    // Two pixel-aligned label layers clipped at the progress boundary for high contrast
+                                    // drawWithContent precedes padding so clipRect matches the full button width
                                     Row(
                                         modifier = Modifier
-                                            .fillMaxSize()
+                                            .fillMaxHeight()
                                             .drawWithContent {
                                                 clipRect(right = size.width * fillFraction) {
                                                     this@drawWithContent.drawContent()
                                                 }
                                             }
-                                            .padding(horizontal = 16.dp),
+                                            .padding(horizontal = 24.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.Center,
                                     ) {
-                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF071B36), modifier = Modifier.size(22.dp))
-                                        Spacer(Modifier.width(6.dp))
+                                        YambyResumePlayIcon(tint = Color(0xFF071B36))
+                                        Spacer(Modifier.width(8.dp))
                                         Text(
                                             text = playLabel,
                                             color = Color(0xFF071B36),
@@ -532,18 +550,18 @@ fun DetailScreen(
                                     }
                                     Row(
                                         modifier = Modifier
-                                            .fillMaxSize()
+                                            .fillMaxHeight()
                                             .drawWithContent {
                                                 clipRect(left = size.width * fillFraction) {
                                                     this@drawWithContent.drawContent()
                                                 }
                                             }
-                                            .padding(horizontal = 16.dp),
+                                            .padding(horizontal = 24.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.Center,
                                     ) {
-                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFFF1F5F9), modifier = Modifier.size(22.dp))
-                                        Spacer(Modifier.width(6.dp))
+                                        YambyResumePlayIcon(tint = Color(0xFFF1F5F9))
+                                        Spacer(Modifier.width(8.dp))
                                         Text(
                                             text = playLabel,
                                             color = Color(0xFFF1F5F9),
@@ -556,12 +574,12 @@ fun DetailScreen(
                                 } else {
                                     Row(
                                         modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(horizontal = 16.dp),
+                                            .fillMaxHeight()
+                                            .padding(horizontal = 24.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.Center,
                                     ) {
-                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF071B36), modifier = Modifier.size(22.dp))
+                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF071B36), modifier = Modifier.size(20.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text(
                                             text = playLabel,
@@ -684,15 +702,18 @@ fun DetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp),
+                            .padding(horizontal = 24.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val seasonLabel = seasons.getOrNull(selectedSeasonIdx)?.name ?: strings.episodes
+                        val seasonLabel = when {
+                            strings.isThai && seasons.isNotEmpty() -> "ตอนจากซีซัน ${selectedSeasonIdx + 1}"
+                            else -> seasons.getOrNull(selectedSeasonIdx)?.name ?: strings.episodes
+                        }
                         Text(
                             text = seasonLabel,
                             color = Color.White,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f),
                         )
                         if (seasons.size > 1) {
@@ -721,7 +742,7 @@ fun DetailScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 18.dp),
+                        contentPadding = PaddingValues(horizontal = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(episodes, key = { it.id }) { ep ->
@@ -730,7 +751,7 @@ fun DetailScreen(
                             }
                             Column(
                                 modifier = Modifier
-                                    .width(160.dp)
+                                    .width(190.dp)
                                     .bounceClickable { onOpenItem(ep.id) },
                             ) {
                                 Box(
@@ -800,11 +821,11 @@ fun DetailScreen(
                         color = Color.White,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 18.dp),
+                        modifier = Modifier.padding(horizontal = 24.dp),
                     )
                     Spacer(Modifier.height(10.dp))
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 18.dp),
+                        contentPadding = PaddingValues(horizontal = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(activeItem.people.take(18), key = { "${it.id}_${it.name}" }) { person ->
@@ -844,11 +865,11 @@ fun DetailScreen(
                         color = Color.White,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 18.dp),
+                        modifier = Modifier.padding(horizontal = 24.dp),
                     )
                     Spacer(Modifier.height(10.dp))
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 18.dp),
+                        contentPadding = PaddingValues(horizontal = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         src.videoStream?.let { v ->
@@ -896,7 +917,7 @@ fun DetailScreen(
                 if (extLinks.isNotEmpty()) {
                     Spacer(Modifier.height(20.dp))
                     Row(
-                        modifier = Modifier.padding(horizontal = 18.dp),
+                        modifier = Modifier.padding(horizontal = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         extLinks.forEach { (label, url) ->
@@ -927,11 +948,11 @@ fun DetailScreen(
                         color = Color.White,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 18.dp),
+                        modifier = Modifier.padding(horizontal = 24.dp),
                     )
                     Spacer(Modifier.height(10.dp))
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 18.dp),
+                        contentPadding = PaddingValues(horizontal = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(similar, key = { it.id }) { sim ->
@@ -1021,35 +1042,103 @@ private fun MediaInfoCard(title: String, lines: List<String>) {
 }
 
 @Composable
+private fun YambyResumePlayIcon(
+    tint: Color,
+    modifier: Modifier = Modifier.size(18.dp),
+) {
+    Canvas(modifier = modifier) {
+        val barWidth = size.width * 0.16f
+        val barHeight = size.height * 0.72f
+        val barTop = (size.height - barHeight) / 2f
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(size.width * 0.08f, barTop),
+            size = Size(barWidth, barHeight),
+            cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+        )
+        val triLeft = size.width * 0.34f
+        val triRight = size.width * 0.92f
+        val triPath = Path().apply {
+            moveTo(triLeft, barTop)
+            lineTo(triRight, size.height / 2f)
+            lineTo(triLeft, barTop + barHeight)
+            close()
+        }
+        drawPath(path = triPath, color = tint)
+    }
+}
+
+@Composable
 private fun YambySpecChip(
     icon: ImageVector,
     primary: String,
     secondary: String?,
     showChevron: Boolean,
-    containerColor: Color = Color(0x661C222D),
-    verticalPadding: Dp = 5.dp,
+    containerColor: Color,
+    borderColor: Color = Color(0x2EFFFFFF),
     onClick: () -> Unit,
 ) {
+    val hasSecondary = !secondary.isNullOrBlank()
+    val compactLineStyle = LineHeightStyle(
+        alignment = LineHeightStyle.Alignment.Center,
+        trim = LineHeightStyle.Trim.Both,
+    )
+    val noPad = PlatformTextStyle(includeFontPadding = false)
     Row(
         modifier = Modifier
+            .heightIn(min = if (hasSecondary) 40.dp else 32.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(containerColor)
-            .border(0.8.dp, Color(0x28FFFFFF), RoundedCornerShape(8.dp))
+            .border(0.8.dp, borderColor, RoundedCornerShape(8.dp))
             .bounceClickable(scaleDown = 0.96f, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = verticalPadding),
+            .padding(horizontal = 12.dp, vertical = if (hasSecondary) 4.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(17.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.90f),
+            modifier = Modifier.size(16.dp),
+        )
         Spacer(Modifier.width(9.dp))
-        Column {
-            Text(primary, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!secondary.isNullOrBlank()) {
-                Text(secondary, color = VeloxColors.Muted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = primary,
+                color = Color.White.copy(alpha = 0.94f),
+                style = TextStyle(
+                    fontSize = 12.5.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    platformStyle = noPad,
+                    lineHeightStyle = compactLineStyle,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (hasSecondary) {
+                Text(
+                    text = secondary!!,
+                    color = Color.White.copy(alpha = 0.62f),
+                    style = TextStyle(
+                        fontSize = 11.sp,
+                        lineHeight = 13.5.sp,
+                        fontWeight = FontWeight.Normal,
+                        platformStyle = noPad,
+                        lineHeightStyle = compactLineStyle,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         if (showChevron) {
             Spacer(Modifier.width(8.dp))
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = VeloxColors.Muted, modifier = Modifier.size(16.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.65f),
+                modifier = Modifier.size(15.dp),
+            )
         }
     }
 }
