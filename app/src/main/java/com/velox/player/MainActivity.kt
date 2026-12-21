@@ -298,17 +298,19 @@ private fun VeloxRootApp(
                     }
 
                     composable(
-                        route = "library?viewId={viewId}&title={title}&genre={genre}&sortBy={sortBy}",
+                        route = "library?viewId={viewId}&title={title}&genre={genre}&studio={studio}&sortBy={sortBy}",
                         arguments = listOf(
                             navArgument("viewId") { type = NavType.StringType; defaultValue = "" },
                             navArgument("title") { type = NavType.StringType; defaultValue = "Library" },
                             navArgument("genre") { type = NavType.StringType; defaultValue = "" },
+                            navArgument("studio") { type = NavType.StringType; defaultValue = "" },
                             navArgument("sortBy") { type = NavType.StringType; defaultValue = "DateCreated" },
                         ),
                     ) { entry ->
                         val viewId = entry.arguments?.getString("viewId")?.takeIf { it.isNotBlank() }
                         val title = entry.arguments?.getString("title")?.takeIf { it.isNotBlank() } ?: strings.library
                         val genre = entry.arguments?.getString("genre")?.takeIf { it.isNotBlank() }
+                        val studio = entry.arguments?.getString("studio")?.takeIf { it.isNotBlank() }
                         val sortBy = entry.arguments?.getString("sortBy")?.takeIf { it.isNotBlank() } ?: "DateCreated"
                         LibraryScreen(
                             api = api,
@@ -318,6 +320,7 @@ private fun VeloxRootApp(
                             viewId = viewId,
                             title = title,
                             initialGenre = genre,
+                            initialStudio = studio,
                             initialSortBy = sortBy,
                             onBack = { nav.popBackStack() },
                             onOpenItem = { id -> nav.navigate("detail/${Uri.encode(id)}") },
@@ -329,19 +332,37 @@ private fun VeloxRootApp(
                         arguments = listOf(navArgument("itemId") { type = NavType.StringType }),
                     ) { entry ->
                         val itemId = entry.arguments?.getString("itemId").orEmpty()
-                        DetailScreen(
-                            itemId = itemId,
-                            api = api,
-                            settings = settings,
-                            strings = strings,
-                            onBack = { nav.popBackStack() },
-                            onOpenItem = { id -> nav.navigate("detail/${Uri.encode(id)}") },
-                            onOpenPerson = { id, name -> nav.navigate("person/${Uri.encode(id)}/${Uri.encode(name)}") },
-                            onOpenGenre = { g ->
-                                nav.navigate("library?viewId=&title=${Uri.encode(strings.library)}&genre=${Uri.encode(g)}")
-                            },
-                            onPlay = onLaunchPlayer,
-                        )
+                        var detailHideNav by remember(itemId) { mutableStateOf(false) }
+                        Box(Modifier.fillMaxSize()) {
+                            DetailScreen(
+                                itemId = itemId,
+                                api = api,
+                                settings = settings,
+                                strings = strings,
+                                onBack = { nav.popBackStack() },
+                                onOpenItem = { id -> nav.navigate("detail/${Uri.encode(id)}") },
+                                onOpenPerson = { id, name -> nav.navigate("person/${Uri.encode(id)}/${Uri.encode(name)}") },
+                                onOpenGenre = { g ->
+                                    nav.navigate("library?viewId=&title=${Uri.encode(strings.library)}&genre=${Uri.encode(g)}&studio=&sortBy=DateCreated")
+                                },
+                                onOpenStudio = { s ->
+                                    nav.navigate("library?viewId=&title=${Uri.encode(s)}&genre=&studio=${Uri.encode(s)}&sortBy=DateCreated")
+                                },
+                                onScrollDownChanged = { detailHideNav = it },
+                                onPlay = onLaunchPlayer,
+                            )
+                            VeloxFloatingNavBar(
+                                selectedIndex = mainTab,
+                                onSelect = { tab ->
+                                    hideNavOnScroll = false
+                                    mainTab = tab
+                                    nav.popBackStack("main", inclusive = false)
+                                },
+                                floating = settings.homeFloat,
+                                hidden = settings.homeFloatHide && detailHideNav,
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            )
+                        }
                     }
 
                     composable(

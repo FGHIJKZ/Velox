@@ -318,6 +318,7 @@ class MediaServerApi(
     suspend fun getLibraryItems(
         parentId: String? = null,
         genre: String? = null,
+        studio: String? = null,
         sortBy: String = "DateCreated",
         sortOrder: String = "Descending",
         startIndex: Int = 0,
@@ -330,6 +331,7 @@ class MediaServerApi(
                 "Recursive" to "true",
                 "IncludeItemTypes" to "Movie,Series",
                 "Genres" to genre,
+                "Studios" to studio,
                 "SortBy" to sortBy,
                 "SortOrder" to sortOrder,
                 "StartIndex" to "$startIndex",

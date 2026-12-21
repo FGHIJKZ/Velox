@@ -230,14 +230,14 @@ class VeloxMainViewModel : ViewModel() {
         }
     }
 
-    private fun libKey(serverId: String, viewId: String?, genre: String?, sortBy: String): String =
-        "$serverId|${viewId.orEmpty()}|${genre.orEmpty()}|$sortBy"
+    private fun libKey(serverId: String, viewId: String?, genre: String?, studio: String?, sortBy: String): String =
+        "$serverId|${viewId.orEmpty()}|${genre.orEmpty()}|${studio.orEmpty()}|$sortBy"
 
-    fun getCachedLibrary(serverId: String, viewId: String?, genre: String?, sortBy: String): List<MediaItem>? =
-        synchronized(libraryCache) { libraryCache[libKey(serverId, viewId, genre, sortBy)] }
+    fun getCachedLibrary(serverId: String, viewId: String?, genre: String?, sortBy: String, studio: String? = null): List<MediaItem>? =
+        synchronized(libraryCache) { libraryCache[libKey(serverId, viewId, genre, studio, sortBy)] }
 
-    fun putCachedLibrary(serverId: String, viewId: String?, genre: String?, sortBy: String, items: List<MediaItem>) {
-        synchronized(libraryCache) { libraryCache[libKey(serverId, viewId, genre, sortBy)] = items }
+    fun putCachedLibrary(serverId: String, viewId: String?, genre: String?, sortBy: String, items: List<MediaItem>, studio: String? = null) {
+        synchronized(libraryCache) { libraryCache[libKey(serverId, viewId, genre, studio, sortBy)] = items }
     }
 
     fun getCachedGenres(serverId: String, viewId: String?): List<String>? =

@@ -36,11 +36,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -105,6 +105,10 @@ import com.velox.player.ui.theme.VeloxColors
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -118,6 +122,8 @@ fun DetailScreen(
     onOpenItem: (String) -> Unit,
     onOpenPerson: (String, String) -> Unit,
     onOpenGenre: (String) -> Unit,
+    onOpenStudio: (String) -> Unit = {},
+    onScrollDownChanged: (Boolean) -> Unit = {},
     onPlay: (
         item: MediaItem,
         sourceId: String?,
@@ -147,9 +153,11 @@ fun DetailScreen(
     var versionMenuOpen by remember { mutableStateOf(false) }
     var audioMenuOpen by remember { mutableStateOf(false) }
     var subMenuOpen by remember { mutableStateOf(false) }
+    var moreMenuOpen by remember { mutableStateOf(false) }
+    var refreshNonce by remember(itemId) { mutableIntStateOf(0) }
     var expandOverview by remember(itemId) { mutableStateOf(false) }
 
-    LaunchedEffect(itemId) {
+    LaunchedEffect(itemId, refreshNonce) {
         loading = true
         runCatching {
             val detail = api.getItemDetail(itemId)
@@ -198,6 +206,17 @@ fun DetailScreen(
     }
 
     val scroll = rememberScrollState()
+    var lastScrollVal by remember(itemId) { mutableIntStateOf(0) }
+    LaunchedEffect(scroll.value) {
+        val cur = scroll.value
+        if (cur > lastScrollVal + 18 && cur > 120) {
+            onScrollDownChanged(true)
+            lastScrollVal = cur
+        } else if (cur < lastScrollVal - 18 || cur < 40) {
+            onScrollDownChanged(false)
+            lastScrollVal = cur
+        }
+    }
     val barAlpha = ((scroll.value - 380f) / 220f).coerceIn(0f, 1f)
 
     Box(
@@ -285,7 +304,7 @@ fun DetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(scroll)
-                    .padding(top = contentTopPadding, bottom = 48.dp),
+                    .padding(top = contentTopPadding, bottom = 112.dp),
             ) {
                 Column(modifier = Modifier.padding(horizontal = 24.dp)) {
                     if (logoUrl != null) {
@@ -332,14 +351,14 @@ fun DetailScreen(
                                     painter = painterResource(R.drawable.ic_yamby_star),
                                     contentDescription = null,
                                     tint = accent,
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(15.dp),
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = String.format(Locale.US, "%.1f", activeItem.communityRating),
                                     color = Color.White,
                                     fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.Normal,
                                 )
                             }
                         }
@@ -363,7 +382,7 @@ fun DetailScreen(
                                     text = "${activeItem.criticRating}%",
                                     color = Color.White,
                                     fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight.Normal,
                                 )
                             }
                         }
@@ -375,15 +394,23 @@ fun DetailScreen(
                                     .height(20.dp)
                                     .widthIn(min = 20.dp)
                                     .clip(RoundedCornerShape(4.dp))
-                                    .border(1.2.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 5.dp),
+                                    .border(1.2.dp, accent, RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 4.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = officialRating,
                                     color = Color.White.copy(alpha = 0.92f),
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    style = TextStyle(
+                                        fontSize = 12.sp,
+                                        lineHeight = 14.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                        lineHeightStyle = LineHeightStyle(
+                                            alignment = LineHeightStyle.Alignment.Center,
+                                            trim = LineHeightStyle.Trim.Both,
+                                        ),
+                                    ),
                                 )
                             }
                         }
@@ -392,6 +419,7 @@ fun DetailScreen(
                                 text = "${activeItem.effectiveYear}",
                                 color = Color.White.copy(alpha = 0.88f),
                                 fontSize = 14.sp,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.align(Alignment.CenterVertically),
                             )
                         }
@@ -400,6 +428,7 @@ fun DetailScreen(
                                 text = strings.durationLabel(activeItem.runtimeMinutes!!),
                                 color = Color.White.copy(alpha = 0.88f),
                                 fontSize = 14.sp,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier.align(Alignment.CenterVertically),
                             )
                         }
@@ -418,13 +447,21 @@ fun DetailScreen(
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(Color(0xFF1F3854))
                                         .bounceClickable { onOpenGenre(g) }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
                                 ) {
                                     Text(
                                         text = g,
                                         color = Color.White.copy(alpha = 0.92f),
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Normal,
+                                        style = TextStyle(
+                                            fontSize = 12.sp,
+                                            lineHeight = 14.sp,
+                                            fontWeight = FontWeight.Normal,
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                            lineHeightStyle = LineHeightStyle(
+                                                alignment = LineHeightStyle.Alignment.Center,
+                                                trim = LineHeightStyle.Trim.Both,
+                                            ),
+                                        ),
                                     )
                                 }
                             }
@@ -635,8 +672,8 @@ fun DetailScreen(
                                         Text(
                                             text = playLabel,
                                             color = Color(0xFF071B36),
-                                            fontSize = 14.5.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -658,8 +695,8 @@ fun DetailScreen(
                                         Text(
                                             text = playLabel,
                                             color = Color(0xFFF1F5F9),
-                                            fontSize = 14.5.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -677,8 +714,8 @@ fun DetailScreen(
                                         Text(
                                             text = playLabel,
                                             color = Color(0xFF071B36),
-                                            fontSize = 14.5.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -758,7 +795,7 @@ fun DetailScreen(
                         Text(
                             text = tagline,
                             color = Color.White,
-                            fontSize = 15.5.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Medium,
                             fontStyle = FontStyle.Italic,
                         )
@@ -784,7 +821,8 @@ fun DetailScreen(
                         Text(
                             text = "${if (strings.isThai) "ผู้กำกับ" else "Director"}: ${director.name}",
                             color = Color.White.copy(alpha = 0.78f),
-                            fontSize = 13.5.sp,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier.clickable { onOpenPerson(director.id, director.name) },
                         )
                     }
@@ -796,7 +834,7 @@ fun DetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp),
+                            .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val seasonLabel = when {
@@ -836,7 +874,7 @@ fun DetailScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 24.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(episodes, key = { it.id }) { ep ->
@@ -915,11 +953,11 @@ fun DetailScreen(
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     Spacer(Modifier.height(10.dp))
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 24.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(activeItem.people.take(20), key = { "${it.id}_${it.name}" }) { person ->
@@ -946,8 +984,8 @@ fun DetailScreen(
                                 Text(
                                     text = person.name,
                                     color = Color.White,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Normal,
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -957,7 +995,8 @@ fun DetailScreen(
                                     Text(
                                         text = person.role,
                                         color = VeloxColors.Muted,
-                                        fontSize = 11.sp,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Normal,
                                         textAlign = TextAlign.Center,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -969,6 +1008,7 @@ fun DetailScreen(
                                         text = person.type,
                                         color = VeloxColors.Muted.copy(alpha = 0.72f),
                                         fontSize = 10.sp,
+                                        fontWeight = FontWeight.Normal,
                                         textAlign = TextAlign.Center,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -988,11 +1028,11 @@ fun DetailScreen(
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     Spacer(Modifier.height(10.dp))
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 24.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         itemsIndexed(activeItem.chapters, key = { idx, ch -> "ch_${idx}_${ch.startPositionTicks}" }) { idx, ch ->
@@ -1071,11 +1111,11 @@ fun DetailScreen(
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     Spacer(Modifier.height(10.dp))
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 24.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         itemsIndexed(activeItem.backdropImageTags, key = { idx, tag -> "bg_${idx}_$tag" }) { idx, tag ->
@@ -1104,11 +1144,11 @@ fun DetailScreen(
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     Spacer(Modifier.height(10.dp))
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 24.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(collections, key = { "col_${it.id}" }) { col ->
@@ -1125,7 +1165,7 @@ fun DetailScreen(
                     }
                 }
 
-                // 4. Studios — Yamby underlined comma-separated text links
+                // 4. Studios — Yamby clickable underlined comma-separated text links
                 if (activeItem.studios.isNotEmpty()) {
                     Spacer(Modifier.height(22.dp))
                     Text(
@@ -1133,11 +1173,11 @@ fun DetailScreen(
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     Spacer(Modifier.height(8.dp))
                     FlowRow(
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -1149,6 +1189,7 @@ fun DetailScreen(
                                     color = Color.White.copy(alpha = 0.85f),
                                     fontSize = 13.sp,
                                     textDecoration = TextDecoration.Underline,
+                                    modifier = Modifier.clickable { onOpenStudio(studio) },
                                 )
                                 if (idx < studios.lastIndex) {
                                     Text(
@@ -1170,11 +1211,11 @@ fun DetailScreen(
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     Spacer(Modifier.height(10.dp))
                     FlowRow(
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -1215,11 +1256,11 @@ fun DetailScreen(
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     Spacer(Modifier.height(10.dp))
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 24.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(extLinks, key = { "${it.first}_${it.second}" }) { (label, url) ->
@@ -1254,11 +1295,11 @@ fun DetailScreen(
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     Spacer(Modifier.height(10.dp))
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 24.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(similar, key = { it.id }) { sim ->
@@ -1284,7 +1325,7 @@ fun DetailScreen(
                         color = Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     Spacer(Modifier.height(10.dp))
                     sourcesToShow.forEach { ms ->
@@ -1341,11 +1382,78 @@ fun DetailScreen(
                     scope.launch { runCatching { api.setFavorite(itemId, next) } }
                 },
             ) {
-                Icon(
-                    imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
-                    contentDescription = null,
-                    tint = if (isFav) Color(0xFFFF5A7A) else Color.White,
-                )
+                if (isFav) {
+                    Icon(
+                        imageVector = Icons.Rounded.Favorite,
+                        contentDescription = null,
+                        tint = Color(0xFFFF5A7A),
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_yamby_heart_plus),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Box {
+                IconButton(onClick = { moreMenuOpen = true }) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = null,
+                        tint = Color.White,
+                    )
+                }
+                DropdownMenu(
+                    expanded = moreMenuOpen,
+                    onDismissRequest = { moreMenuOpen = false },
+                    containerColor = VeloxColors.Elevated,
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(if (strings.isThai) "รีเฟรชข้อมูล" else "Refresh", color = Color.White) },
+                        onClick = {
+                            moreMenuOpen = false
+                            refreshNonce++
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (isPlayed) {
+                                    if (strings.isThai) "ทำเครื่องหมายว่ายังไม่ดู" else "Mark as unplayed"
+                                } else {
+                                    if (strings.isThai) "ทำเครื่องหมายว่าดูแล้ว" else "Mark as played"
+                                },
+                                color = Color.White,
+                            )
+                        },
+                        onClick = {
+                            moreMenuOpen = false
+                            val next = !isPlayed
+                            isPlayed = next
+                            scope.launch { runCatching { api.setPlayed(itemId, next) } }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (isFav) {
+                                    if (strings.isThai) "นำออกจากรายการถูกใจ" else "Remove from favorites"
+                                } else {
+                                    if (strings.isThai) "เพิ่มในรายการถูกใจ" else "Add to favorites"
+                                },
+                                color = Color.White,
+                            )
+                        },
+                        onClick = {
+                            moreMenuOpen = false
+                            val next = !isFav
+                            isFav = next
+                            scope.launch { runCatching { api.setFavorite(itemId, next) } }
+                        },
+                    )
+                }
             }
         }
     }
@@ -1360,10 +1468,14 @@ private fun formatChapterTime(ms: Long): String {
     else String.format(Locale.US, "%02d:%02d", m, s)
 }
 
-private fun formatEmbyDateTime(iso: String?): String? {
+internal fun formatEmbyDateTime(iso: String?, zoneId: ZoneId = ZoneId.systemDefault()): String? {
     if (iso.isNullOrBlank()) return null
+    val clean = iso.trim()
+    val formatter = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm", Locale.US)
+    val zoned = runCatching { Instant.parse(clean).atZone(zoneId) }.getOrNull()
+        ?: runCatching { OffsetDateTime.parse(clean).atZoneSameInstant(zoneId) }.getOrNull()
+    if (zoned != null) return zoned.format(formatter)
     return runCatching {
-        val clean = iso.trim()
         val datePart = clean.substring(0, 10).replace("-", "/")
         val timePart = if (clean.length >= 16) clean.substring(11, 16) else ""
         if (timePart.isNotEmpty()) "$datePart $timePart" else datePart
@@ -1393,12 +1505,12 @@ private fun YambyMediaInfoBlock(
                 add("${if (isThai) "เพิ่มแล้ว" else "Added"}: $dt")
             }
         }.joinToString("   ")
-        Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
             if (headerName.isNotBlank()) {
                 Text(
                     text = headerName,
                     color = Color.White,
-                    fontSize = 13.5.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                 )
             }
@@ -1408,14 +1520,14 @@ private fun YambyMediaInfoBlock(
                     text = metaLine,
                     color = Color.White.copy(alpha = 0.88f),
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Normal,
                 )
             }
         }
         if (source.mediaStreams.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 24.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 itemsIndexed(source.mediaStreams, key = { idx, st -> "ms_${source.id}_${idx}_${st.index}" }) { _, st ->
@@ -1513,8 +1625,9 @@ private fun YambyStreamInfoCard(
             Text(
                 text = line,
                 color = Color.White.copy(alpha = 0.72f),
-                fontSize = 11.5.sp,
-                lineHeight = 16.sp,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Normal,
+                lineHeight = 16.5.sp,
             )
         }
     }
@@ -1595,9 +1708,9 @@ private fun YambySpecChip(
                 text = primary,
                 color = Color.White.copy(alpha = 0.94f),
                 style = TextStyle(
-                    fontSize = 12.5.sp,
-                    lineHeight = 15.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp,
+                    lineHeight = 14.5.sp,
+                    fontWeight = FontWeight.Normal,
                     platformStyle = noPad,
                     lineHeightStyle = compactLineStyle,
                 ),

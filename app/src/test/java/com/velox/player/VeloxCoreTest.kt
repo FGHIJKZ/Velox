@@ -11,12 +11,14 @@ import com.velox.player.data.model.ServerType
 import com.velox.player.data.model.VeloxBackupPayload
 import com.velox.player.data.model.normalizeServerUrl
 import com.velox.player.ui.i18n.formatYambyTrackLabels
+import com.velox.player.ui.screens.formatEmbyDateTime
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.ZoneId
 
 class VeloxCoreTest {
     @Test
@@ -143,5 +145,18 @@ class VeloxCoreTest {
             ),
         )
         assertEquals("1080p H264", fhdFallback.shortBadge)
+    }
+
+    @Test
+    fun formatEmbyDateTimeConvertsUtcToLocalTimezone() {
+        val bangkok = ZoneId.of("Asia/Bangkok")
+        assertEquals(
+            "2024/12/29 17:28",
+            formatEmbyDateTime("2024-12-29T10:28:15.0000000Z", bangkok),
+        )
+        assertEquals(
+            "2024/12/29 17:28",
+            formatEmbyDateTime("2024-12-29T10:28:15+00:00", bangkok),
+        )
     }
 }

@@ -56,12 +56,14 @@ fun LibraryScreen(
     viewId: String?,
     title: String,
     initialGenre: String?,
+    initialStudio: String? = null,
     initialSortBy: String = "DateCreated",
     onBack: () -> Unit,
     onOpenItem: (String) -> Unit,
 ) {
     val accent = LocalVeloxAccent.current
     val serverId = api.server.id
+    val studioFilter = initialStudio?.takeIf { it.isNotBlank() }
     var selectedGenre by remember(viewId, initialGenre) { mutableStateOf(initialGenre?.takeIf { it.isNotBlank() }) }
     var sortBy by remember(viewId, initialSortBy) { mutableStateOf(initialSortBy.ifBlank { "DateCreated" }) }
     var sortMenuOpen by remember { mutableStateOf(false) }
@@ -69,11 +71,11 @@ fun LibraryScreen(
     var genres by remember(serverId, viewId) {
         mutableStateOf(vm.getCachedGenres(serverId, viewId).orEmpty())
     }
-    var items by remember(serverId, viewId, selectedGenre, sortBy) {
-        mutableStateOf(vm.getCachedLibrary(serverId, viewId, selectedGenre, sortBy).orEmpty())
+    var items by remember(serverId, viewId, selectedGenre, studioFilter, sortBy) {
+        mutableStateOf(vm.getCachedLibrary(serverId, viewId, selectedGenre, sortBy, studioFilter).orEmpty())
     }
-    var loading by remember(serverId, viewId, selectedGenre, sortBy) {
-        mutableStateOf(vm.getCachedLibrary(serverId, viewId, selectedGenre, sortBy) == null)
+    var loading by remember(serverId, viewId, selectedGenre, studioFilter, sortBy) {
+        mutableStateOf(vm.getCachedLibrary(serverId, viewId, selectedGenre, sortBy, studioFilter) == null)
     }
 
     LaunchedEffect(serverId, viewId) {
@@ -87,8 +89,8 @@ fun LibraryScreen(
         genres = fetched
     }
 
-    LaunchedEffect(serverId, viewId, selectedGenre, sortBy) {
-        val cached = vm.getCachedLibrary(serverId, viewId, selectedGenre, sortBy)
+    LaunchedEffect(serverId, viewId, selectedGenre, studioFilter, sortBy) {
+        val cached = vm.getCachedLibrary(serverId, viewId, selectedGenre, sortBy, studioFilter)
         if (cached != null) {
             items = cached
             loading = false
@@ -99,12 +101,13 @@ fun LibraryScreen(
             api.getLibraryItems(
                 parentId = viewId,
                 genre = selectedGenre,
+                studio = studioFilter,
                 sortBy = sortBy,
                 sortOrder = if (sortBy == "SortName") "Ascending" else "Descending",
                 limit = 120,
             )
         }.getOrDefault(emptyList())
-        vm.putCachedLibrary(serverId, viewId, selectedGenre, sortBy, fetched)
+        vm.putCachedLibrary(serverId, viewId, selectedGenre, sortBy, fetched, studioFilter)
         items = fetched
         loading = false
     }
