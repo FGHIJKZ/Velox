@@ -21,6 +21,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -43,7 +44,7 @@ private const val LIST_FIELDS =
     "Overview,PrimaryImageAspectRatio,ProductionYear,PremiereDate,CommunityRating,OfficialRating,RunTimeTicks,Genres,ProviderIds,RecursiveItemCount,ChildCount,UserData"
 
 private const val DETAIL_FIELDS =
-    "Overview,Genres,People,MediaSources,MediaStreams,Chapters,ProductionYear,PremiereDate,CommunityRating,CriticRating,OfficialRating,Taglines,Studios,Tags,TagItems,ExternalUrls,Path,RunTimeTicks,ProviderIds,RecursiveItemCount,ChildCount,UserData"
+    "Overview,Genres,People,MediaSources,MediaStreams,Chapters,ProductionYear,PremiereDate,DateCreated,CommunityRating,CriticRating,OfficialRating,Taglines,Studios,Tags,TagItems,ExternalUrls,Path,RunTimeTicks,ProviderIds,RecursiveItemCount,ChildCount,UserData"
 
 private val jsonParser = Json { ignoreUnknownKeys = true; isLenient = true }
 private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -740,6 +741,7 @@ private fun parseItem(o: JsonObject): MediaItem {
         overview = o["Overview"]?.jsonPrimitive?.contentOrNull,
         productionYear = o["ProductionYear"]?.jsonPrimitive?.intOrNull,
         premiereDate = o["PremiereDate"]?.jsonPrimitive?.contentOrNull,
+        dateCreated = o["DateCreated"]?.jsonPrimitive?.contentOrNull,
         communityRating = o["CommunityRating"]?.jsonPrimitive?.doubleOrNull,
         criticRating = o["CriticRating"]?.jsonPrimitive?.intOrNull,
         officialRating = o["OfficialRating"]?.jsonPrimitive?.contentOrNull,
@@ -819,13 +821,21 @@ private fun parseMediaSource(o: JsonObject): MediaSource {
                     type = s["Type"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                     codec = s["Codec"]?.jsonPrimitive?.contentOrNull,
                     language = s["Language"]?.jsonPrimitive?.contentOrNull,
+                    displayLanguage = s["DisplayLanguage"]?.jsonPrimitive?.contentOrNull,
                     title = s["Title"]?.jsonPrimitive?.contentOrNull,
                     displayTitle = s["DisplayTitle"]?.jsonPrimitive?.contentOrNull,
+                    bitRate = s["BitRate"]?.jsonPrimitive?.longOrNull,
+                    bitDepth = s["BitDepth"]?.jsonPrimitive?.intOrNull,
+                    averageFrameRate = s["AverageFrameRate"]?.jsonPrimitive?.floatOrNull,
+                    profile = s["Profile"]?.jsonPrimitive?.contentOrNull,
+                    colorSpace = s["ColorSpace"]?.jsonPrimitive?.contentOrNull,
+                    pixelFormat = s["PixelFormat"]?.jsonPrimitive?.contentOrNull,
                     channels = s["Channels"]?.jsonPrimitive?.intOrNull,
                     width = s["Width"]?.jsonPrimitive?.intOrNull,
                     height = s["Height"]?.jsonPrimitive?.intOrNull,
                     videoRange = s["VideoRange"]?.jsonPrimitive?.contentOrNull,
                     isDefault = s["IsDefault"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    isForced = s["IsForced"]?.jsonPrimitive?.booleanOrNull ?: false,
                     isExternal = s["IsExternal"]?.jsonPrimitive?.booleanOrNull ?: false,
                     deliveryUrl = s["DeliveryUrl"]?.jsonPrimitive?.contentOrNull,
                 )
