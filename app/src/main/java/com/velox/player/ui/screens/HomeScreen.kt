@@ -30,7 +30,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Settings
@@ -79,6 +78,7 @@ import com.velox.player.ui.VeloxMainViewModel
 import com.velox.player.ui.components.VeloxContinueCard
 import com.velox.player.ui.components.VeloxExpressiveLoader
 import com.velox.player.ui.components.VeloxPosterCard
+import com.velox.player.ui.components.YambyPosterOverlays
 import com.velox.player.ui.components.bounceClickable
 import com.velox.player.ui.i18n.VeloxStrings
 import com.velox.player.ui.theme.LocalVeloxAccent
@@ -483,7 +483,7 @@ fun HomeScreen(
                                 }
                                 Column(
                                     modifier = Modifier
-                                        .width(176.dp)
+                                        .width(160.dp)
                                         .bounceClickable { onOpenLibrary(v.id, v.name) },
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
@@ -491,9 +491,9 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .aspectRatio(16f / 9f)
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .clip(RoundedCornerShape(10.dp))
                                             .background(VeloxColors.Elevated)
-                                            .border(0.8.dp, VeloxColors.CardBorder, RoundedCornerShape(14.dp)),
+                                            .border(0.8.dp, VeloxColors.CardBorder, RoundedCornerShape(10.dp)),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         AsyncImage(
@@ -568,7 +568,7 @@ fun HomeScreen(
                             )
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 items(libItems, key = { "${lib.id}_${it.id}" }) { item ->
                                     VeloxPosterCard(
@@ -588,7 +588,7 @@ fun HomeScreen(
                         SectionHeader(title = strings.latestAdded)
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             items(home.latest, key = { it.id }) { item ->
                                 VeloxPosterCard(
@@ -654,6 +654,7 @@ private fun WeeklyTop10Section(
     onOpenAll: () -> Unit,
     onOpenItem: (String) -> Unit,
 ) {
+    val accent = LocalVeloxAccent.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -668,8 +669,8 @@ private fun WeeklyTop10Section(
             Text(
                 text = if (strings.isThai) "ยอดนิยมประจำสัปดาห์นี้" else "Weekly Popular",
                 color = Color.White,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -696,31 +697,21 @@ private fun WeeklyTop10Section(
                 )
             }
         }
-        Row(
+        Text(
+            text = if (strings.isThai) "เพิ่มเติม" else "More",
+            color = accent,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .bounceClickable(scaleDown = 0.92f, onClick = onOpenAll)
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (strings.isThai) "ดูทั้งหมด" else "See all",
-                color = Color(0xFFD2D8E2),
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = Color(0xFFD2D8E2),
-                modifier = Modifier.size(18.dp),
-            )
-        }
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        )
     }
 
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         itemsIndexed(items, key = { _, it -> "top10_${it.id}" }) { idx, item ->
             Top10RankedCard(
@@ -746,9 +737,9 @@ private fun Top10RankedCard(
     blurRadius: Float,
     onClick: () -> Unit,
 ) {
-    val leadSpace = if (rank >= 10) 46.dp else 30.dp
-    val posterWidth = 118.dp
-    val posterHeight = 177.dp
+    val leadSpace = if (rank >= 10) 40.dp else 26.dp
+    val posterWidth = 100.dp
+    val posterHeight = 150.dp
     val imgUrl = remember(item.id, item.primaryImageTag) {
         api.buildImageUrl(item.id, "Primary", item.primaryImageTag, 360)
     }
@@ -761,13 +752,6 @@ private fun Top10RankedCard(
                 .filter { it.isNotEmpty() }
                 .any { rating == it || rating.contains(it) }
         }
-    }
-    val badge = item.resolutionBadge
-    val badgeColor = when (badge) {
-        "4K" -> Color(0xFF9333EA)
-        "1080p" -> Color(0xFFE11D2E)
-        "720p" -> Color(0xFF0EA5E9)
-        else -> Color(0xFF475569)
     }
     val subLine = remember(item.effectiveYear, item.genres) {
         buildList {
@@ -795,18 +779,18 @@ private fun Top10RankedCard(
                 Text(
                     text = "$rank",
                     color = VeloxColors.Background,
-                    fontSize = 68.sp,
+                    fontSize = 58.sp,
                     fontWeight = FontWeight.Black,
-                    letterSpacing = if (rank >= 10) (-6).sp else 0.sp,
+                    letterSpacing = if (rank >= 10) (-5).sp else 0.sp,
                 )
                 Text(
                     text = "$rank",
                     style = TextStyle(
-                        fontSize = 68.sp,
+                        fontSize = 58.sp,
                         fontWeight = FontWeight.Black,
                         color = Color(0xFFDCE2EC),
-                        letterSpacing = if (rank >= 10) (-6).sp else 0.sp,
-                        drawStyle = Stroke(width = 4.5f, join = StrokeJoin.Round),
+                        letterSpacing = if (rank >= 10) (-5).sp else 0.sp,
+                        drawStyle = Stroke(width = 4.0f, join = StrokeJoin.Round),
                     ),
                 )
             }
@@ -816,9 +800,9 @@ private fun Top10RankedCard(
                     .align(Alignment.TopEnd)
                     .width(posterWidth)
                     .height(posterHeight)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(VeloxColors.Elevated)
-                    .border(0.7.dp, VeloxColors.CardBorder, RoundedCornerShape(12.dp)),
+                    .border(0.8.dp, VeloxColors.CardBorder, RoundedCornerShape(10.dp)),
             ) {
                 AsyncImage(
                     model = imgUrl,
@@ -839,59 +823,16 @@ private fun Top10RankedCard(
                             .background(Color(0xDD0A0D12)),
                     )
                 }
-
-                if (showRating && item.communityRating != null && item.communityRating > 0) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xB80A0D12))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Star,
-                            contentDescription = null,
-                            tint = Color(0xFFFACC15),
-                            modifier = Modifier.size(11.dp),
-                        )
-                        Text(
-                            text = String.format(Locale.US, "%.1f", item.communityRating),
-                            color = Color.White,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-
-                if (badge != null) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(6.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(badgeColor)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = badge,
-                            color = Color.White,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                    }
-                }
+                YambyPosterOverlays(item = item, showRating = showRating)
             }
         }
 
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             text = item.name,
-            color = Color.White,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.SemiBold,
+            color = VeloxColors.Foreground,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = leadSpace),
@@ -900,7 +841,7 @@ private fun Top10RankedCard(
             Text(
                 text = subLine,
                 color = VeloxColors.Muted,
-                fontSize = 12.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = leadSpace),

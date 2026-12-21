@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,16 +53,21 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import com.velox.player.BuildConfig
 import com.velox.player.R
-import com.velox.player.data.api.buildVeloxOkHttpClient
 import com.velox.player.data.model.UpdateInfo
 import com.velox.player.ui.i18n.VeloxStrings
 import com.velox.player.ui.theme.LocalVeloxAccent
 import com.velox.player.ui.theme.VeloxColors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 private data class UpdateNoteSection(
@@ -119,10 +125,20 @@ private fun cleanOldCachedApks(cacheDir: File, keepName: String) {
     }
 }
 
+private fun formatMbShort(bytes: Long): String =
+    String.format(Locale.US, "%.1f", bytes / (1024.0 * 1024.0))
+
+private fun buildUpdateDownloadClient(): OkHttpClient = OkHttpClient.Builder()
+    .connectTimeout(20, TimeUnit.SECONDS)
+    .readTimeout(90, TimeUnit.SECONDS)
+    .writeTimeout(30, TimeUnit.SECONDS)
+    .retryOnConnectionFailure(true)
+    .build()
+
 /**
  * Classic Velox v1.7.0 Update Dialog: opaque card (no background text bleed-through),
- * smooth inner gradient header wash, atomic .part->.apk download with cached APK reuse,
- * categorized note badges, live download progress bar, and optional/forced update control.
+ * smooth inner gradient header wash, dedicated resilient APK downloader with live MB status,
+ * cancel support, atomic .part->.apk caching, and optional/forced update control.
  */
 @Composable
 fun VeloxUpdateDialog(
@@ -142,10 +158,26 @@ fun VeloxUpdateDialog(
         mutableStateOf(targetApk.exists() && targetApk.length() > 1_000_000L)
     }
     var downloading by remember { mutableStateOf(false) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
+    var downloadedBytes by remember { mutableLongStateOf(0L) }
+    var totalBytes by remember { mutableLongStateOf(0L) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val sections = remember(update.notes, strings.isThai) { parseUpdateNotes(update.notes, strings.isThai) }
     val pct = (progress.coerceIn(0f, 1f) * 100f).roundToInt()
+    val statusText = when {
+        downloadedBytes == 0L -> if (strings.isThai) "กำลังเชื่อมต่อเซิร์ฟเวอร์..." else "Connecting..."
+        totalBytes > 0L -> if (strings.isThai) {
+            "กำลังดาวน์โหลด ${formatMbShort(downloadedBytes)} / ${formatMbShort(totalBytes)} MB"
+        } else {
+            "Downloading ${formatMbShort(downloadedBytes)} / ${formatMbShort(totalBytes)} MB"
+        }
+        else -> if (strings.isThai) {
+            "กำลังดาวน์โหลด ${formatMbShort(downloadedBytes)} MB..."
+        } else {
+            "Downloading ${formatMbShort(downloadedBytes)} MB..."
+        }
+    }
 
     fun installApk(file: File) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
@@ -299,20 +331,22 @@ fun VeloxUpdateDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = if (strings.isThai) "กำลังดาวน์โหลดไฟล์ติดตั้ง..." else "Downloading update...",
+                            text = statusText,
                             color = accent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Text(
-                            text = "$pct%",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        if (totalBytes > 0L && downloadedBytes > 0L) {
+                            Text(
+                                text = "$pct%",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                     Spacer(Modifier.height(6.dp))
-                    if (progress > 0f) {
+                    if (totalBytes > 0L && progress > 0f) {
                         LinearProgressIndicator(
                             progress = { progress },
                             modifier = Modifier
@@ -356,31 +390,51 @@ fun VeloxUpdateDialog(
                                 }
                             return@Button
                         }
-                        scope.launch {
+                        downloadJob?.cancel()
+                        downloadJob = scope.launch {
                             downloading = true
                             progress = 0f
+                            downloadedBytes = 0L
+                            totalBytes = 0L
                             errorMsg = null
                             val partFile = File(context.cacheDir, "velox_v${update.versionName}.apk.part")
+                            var cancelled = false
                             val downloadedFile = withContext(Dispatchers.IO) {
-                                runCatching {
+                                try {
                                     if (partFile.exists()) partFile.delete()
-                                    val client = buildVeloxOkHttpClient(false)
-                                    val req = Request.Builder().url(update.apkUrl).get().build()
+                                    val client = buildUpdateDownloadClient()
+                                    val req = Request.Builder()
+                                        .url(update.apkUrl)
+                                        .header("Accept-Encoding", "identity")
+                                        .get()
+                                        .build()
                                     client.newCall(req).execute().use { resp ->
                                         if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
                                         val body = resp.body ?: throw IllegalStateException("Empty body")
                                         val total = body.contentLength()
+                                        withContext(Dispatchers.Main) {
+                                            totalBytes = total.coerceAtLeast(0L)
+                                        }
                                         var readTotal = 0L
+                                        var lastUiMs = 0L
                                         body.byteStream().use { input ->
                                             partFile.outputStream().use { output ->
                                                 val buf = ByteArray(16 * 1024)
                                                 while (true) {
+                                                    ensureActive()
                                                     val n = input.read(buf)
                                                     if (n <= 0) break
                                                     output.write(buf, 0, n)
                                                     readTotal += n
-                                                    if (total > 0L) {
-                                                        progress = (readTotal.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                                                    val now = System.currentTimeMillis()
+                                                    if (now - lastUiMs >= 80L || (total > 0L && readTotal >= total)) {
+                                                        lastUiMs = now
+                                                        val snapRead = readTotal
+                                                        val snapPct = if (total > 0L) (readTotal.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                                                        withContext(Dispatchers.Main) {
+                                                            downloadedBytes = snapRead
+                                                            progress = snapPct
+                                                        }
                                                     }
                                                 }
                                             }
@@ -399,13 +453,20 @@ fun VeloxUpdateDialog(
                                         cleanOldCachedApks(context.cacheDir, targetApk.name)
                                         targetApk
                                     }
-                                }.onFailure { e ->
+                                } catch (ce: CancellationException) {
+                                    cancelled = true
                                     runCatching { if (partFile.exists()) partFile.delete() }
-                                    errorMsg = if (strings.isThai) "ดาวน์โหลดไม่สำเร็จ: ${e.message}" else "Download failed: ${e.message}"
-                                }.getOrNull()
+                                    throw ce
+                                } catch (e: Throwable) {
+                                    runCatching { if (partFile.exists()) partFile.delete() }
+                                    val msg = if (strings.isThai) "ดาวน์โหลดไม่สำเร็จ: ${e.message}" else "Download failed: ${e.message}"
+                                    withContext(Dispatchers.Main) { errorMsg = msg }
+                                    null
+                                }
                             }
                             downloading = false
-                            if (downloadedFile != null && downloadedFile.exists()) {
+                            downloadJob = null
+                            if (!cancelled && downloadedFile != null && downloadedFile.exists()) {
                                 cachedReady = true
                                 runCatching { installApk(downloadedFile) }
                                     .onFailure { e ->
@@ -435,7 +496,9 @@ fun VeloxUpdateDialog(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = when {
-                            downloading -> if (strings.isThai) "กำลังดาวน์โหลด $pct%" else "Downloading $pct%"
+                            downloading && downloadedBytes == 0L -> if (strings.isThai) "กำลังเชื่อมต่อ..." else "Connecting..."
+                            downloading && totalBytes > 0L -> if (strings.isThai) "กำลังดาวน์โหลด $pct%" else "Downloading $pct%"
+                            downloading -> if (strings.isThai) "กำลังดาวน์โหลด..." else "Downloading..."
                             cachedReady -> if (strings.isThai) "ติดตั้งเลย (ดาวน์โหลดไว้แล้ว)" else "Install Now (Downloaded)"
                             errorMsg != null -> if (strings.isThai) "ลองดาวน์โหลดอีกครั้ง" else "Retry Download"
                             else -> if (strings.isThai) "ดาวน์โหลดและติดตั้ง" else "Download & Install"
@@ -445,19 +508,33 @@ fun VeloxUpdateDialog(
                     )
                 }
 
-                if (!isForced) {
+                if (downloading || !isForced) {
                     Spacer(Modifier.height(10.dp))
                     OutlinedButton(
-                        enabled = !downloading,
-                        onClick = onDismiss,
+                        enabled = true,
+                        onClick = {
+                            if (downloading) {
+                                downloadJob?.cancel()
+                                downloading = false
+                                downloadJob = null
+                                downloadedBytes = 0L
+                                totalBytes = 0L
+                                progress = 0f
+                            } else {
+                                onDismiss()
+                            }
+                        },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp),
                     ) {
                         Text(
-                            text = if (strings.isThai) "ภายหลัง" else "Later",
-                            color = VeloxColors.Muted,
+                            text = when {
+                                downloading -> if (strings.isThai) "ยกเลิกการดาวน์โหลด" else "Cancel Download"
+                                else -> if (strings.isThai) "ภายหลัง" else "Later"
+                            },
+                            color = if (downloading) Color(0xFFFCA5A5) else VeloxColors.Muted,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 14.sp,
                         )

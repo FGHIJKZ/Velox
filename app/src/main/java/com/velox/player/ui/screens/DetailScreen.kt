@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -32,16 +33,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Videocam
@@ -61,14 +61,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -82,6 +85,7 @@ import com.velox.player.ui.components.VeloxPosterCard
 import com.velox.player.ui.components.bounceClickable
 import com.velox.player.ui.i18n.VeloxStrings
 import com.velox.player.ui.i18n.formatYambyTrackLabels
+import com.velox.player.ui.theme.LocalVeloxAccent
 import com.velox.player.ui.theme.VeloxColors
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -110,6 +114,7 @@ fun DetailScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val accent = LocalVeloxAccent.current
     var loading by remember(itemId) { mutableStateOf(true) }
     var item by remember(itemId) { mutableStateOf<MediaItem?>(null) }
     var versions by remember(itemId) { mutableStateOf<List<MediaItem>>(emptyList()) }
@@ -268,8 +273,8 @@ fun DetailScreen(
                             contentScale = ContentScale.Fit,
                             alignment = Alignment.BottomStart,
                             modifier = Modifier
-                                .height(72.dp)
-                                .widthIn(max = 260.dp),
+                                .heightIn(max = 96.dp)
+                                .widthIn(max = 280.dp),
                         )
                     } else {
                         Text(
@@ -315,7 +320,7 @@ fun DetailScreen(
                         }
                     }
 
-                    // Interactive Yamby Version / Audio / Subtitle Chips (2-line like Yamby!)
+                    // Interactive Yamby Version / Audio / Subtitle Chips (3 distinct tinted surfaces)
                     if (src != null) {
                         Spacer(Modifier.height(14.dp))
                         Box {
@@ -324,6 +329,8 @@ fun DetailScreen(
                                 primary = src.shortBadge,
                                 secondary = null,
                                 showChevron = versions.size > 1,
+                                containerColor = Color(0x661C222D),
+                                verticalPadding = 6.dp,
                                 onClick = { if (versions.size > 1) versionMenuOpen = true },
                             )
                             DropdownMenu(
@@ -334,7 +341,7 @@ fun DetailScreen(
                                 versions.forEachIndexed { idx, v ->
                                     val badge = v.mediaSources.firstOrNull()?.shortBadge ?: v.name
                                     DropdownMenuItem(
-                                        text = { Text("${v.name} ($badge)", color = if (idx == selectedVersionIdx) VeloxColors.SkyAccent else Color.White) },
+                                        text = { Text("${v.name} ($badge)", color = if (idx == selectedVersionIdx) accent else Color.White) },
                                         onClick = {
                                             selectedVersionIdx = idx
                                             selectedAudioIdx = 0
@@ -347,7 +354,7 @@ fun DetailScreen(
                         }
 
                         if (audioStreams.isNotEmpty()) {
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(6.dp))
                             val (aPri, aSec) = formatYambyTrackLabels(
                                 chosenAudio?.language,
                                 chosenAudio?.title ?: chosenAudio?.displayTitle,
@@ -361,6 +368,8 @@ fun DetailScreen(
                                     primary = aPri,
                                     secondary = aSec,
                                     showChevron = audioStreams.size > 1,
+                                    containerColor = Color(0x802B3A4D),
+                                    verticalPadding = 5.dp,
                                     onClick = { if (audioStreams.size > 1) audioMenuOpen = true },
                                 )
                                 DropdownMenu(
@@ -373,7 +382,7 @@ fun DetailScreen(
                                         DropdownMenuItem(
                                             text = {
                                                 Column {
-                                                    Text(p, color = if (idx == selectedAudioIdx) VeloxColors.SkyAccent else Color.White, fontWeight = FontWeight.Medium)
+                                                    Text(p, color = if (idx == selectedAudioIdx) accent else Color.White, fontWeight = FontWeight.Medium)
                                                     if (!s2.isNullOrBlank()) Text(s2, color = VeloxColors.Muted, fontSize = 11.5.sp)
                                                 }
                                             },
@@ -388,7 +397,7 @@ fun DetailScreen(
                         }
 
                         if (subStreams.isNotEmpty()) {
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(6.dp))
                             val (sPri, sSec) = if (chosenSub == null) {
                                 strings.subOff to null
                             } else {
@@ -406,6 +415,8 @@ fun DetailScreen(
                                     primary = sPri,
                                     secondary = sSec,
                                     showChevron = true,
+                                    containerColor = Color(0x803C2E4A),
+                                    verticalPadding = 5.dp,
                                     onClick = { subMenuOpen = true },
                                 )
                                 DropdownMenu(
@@ -414,7 +425,7 @@ fun DetailScreen(
                                     containerColor = VeloxColors.Elevated,
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text(strings.subOff, color = if (selectedSubIdx == -1) VeloxColors.SkyAccent else Color.White) },
+                                        text = { Text(strings.subOff, color = if (selectedSubIdx == -1) accent else Color.White) },
                                         onClick = {
                                             selectedSubIdx = -1
                                             subMenuOpen = false
@@ -425,7 +436,7 @@ fun DetailScreen(
                                         DropdownMenuItem(
                                             text = {
                                                 Column {
-                                                    Text(p, color = if (idx == selectedSubIdx) VeloxColors.SkyAccent else Color.White, fontWeight = FontWeight.Medium)
+                                                    Text(p, color = if (idx == selectedSubIdx) accent else Color.White, fontWeight = FontWeight.Medium)
                                                     if (!s2.isNullOrBlank()) Text(s2, color = VeloxColors.Muted, fontSize = 11.5.sp)
                                                 }
                                             },
@@ -440,7 +451,7 @@ fun DetailScreen(
                         }
                     }
 
-                    // Yamby Compact Left-Aligned Play / Split-Progress Resume + Engine Dropdown
+                    // Yamby Compact Left-Aligned Play / Split-Progress Resume (8dp radius, dual-clipped text) + Engine Dropdown
                     if (playableTarget != null) {
                         Spacer(Modifier.height(16.dp))
                         val hasResume = playableTarget.playbackPositionTicks > 0L && playableTarget.progressFraction in 0.01f..0.96f
@@ -451,17 +462,18 @@ fun DetailScreen(
                         }
                         val chosenAudioLang = chosenAudio?.language
                         val chosenSubLang = if (selectedSubIdx == -1) "off" else chosenSub?.language
+                        val fillFraction = playableTarget.progressFraction.coerceIn(0.08f, 0.96f)
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Box(
                                 modifier = Modifier
                                     .widthIn(min = if (hasResume) 226.dp else 132.dp, max = 278.dp)
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (hasResume) Color(0xFF3A3F4B) else VeloxColors.SkyAccent)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (hasResume) Color(0xFF424752) else accent)
                                     .bounceClickable(
                                         onLongClick = if (settings.holdPlayAltEngine) {
                                             {
@@ -491,27 +503,75 @@ fun DetailScreen(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxHeight()
-                                            .fillMaxWidth(playableTarget.progressFraction.coerceIn(0.12f, 0.92f))
-                                            .background(VeloxColors.SkyAccent),
+                                            .fillMaxWidth(fillFraction)
+                                            .background(accent),
                                     )
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = VeloxColors.OnSkyAccent, modifier = Modifier.size(22.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = playLabel,
-                                        color = VeloxColors.OnSkyAccent,
-                                        fontSize = 14.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    // Two pixel-aligned label layers clipped at the progress boundary for high contrast
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .drawWithContent {
+                                                clipRect(right = size.width * fillFraction) {
+                                                    this@drawWithContent.drawContent()
+                                                }
+                                            }
+                                            .padding(horizontal = 16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                    ) {
+                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF071B36), modifier = Modifier.size(22.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = playLabel,
+                                            color = Color(0xFF071B36),
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .drawWithContent {
+                                                clipRect(left = size.width * fillFraction) {
+                                                    this@drawWithContent.drawContent()
+                                                }
+                                            }
+                                            .padding(horizontal = 16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                    ) {
+                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFFF1F5F9), modifier = Modifier.size(22.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = playLabel,
+                                            color = Color(0xFFF1F5F9),
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                    ) {
+                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color(0xFF071B36), modifier = Modifier.size(22.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = playLabel,
+                                            color = Color(0xFF071B36),
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
 
@@ -519,12 +579,12 @@ fun DetailScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(VeloxColors.SkyAccent)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(accent)
                                         .bounceClickable { engineMenuOpen = true },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = VeloxColors.OnSkyAccent, modifier = Modifier.size(24.dp))
+                                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = Color(0xFF071B36), modifier = Modifier.size(24.dp))
                                 }
                                 DropdownMenu(
                                     expanded = engineMenuOpen,
@@ -561,7 +621,7 @@ fun DetailScreen(
                                     )
                                     if (hasResume) {
                                         DropdownMenuItem(
-                                            text = { Text(if (strings.isThai) "เริ่มเล่นตั้งแต่ต้น" else "Play from start", color = VeloxColors.SkyAccent) },
+                                            text = { Text(if (strings.isThai) "เริ่มเล่นตั้งแต่ต้น" else "Play from start", color = accent) },
                                             onClick = {
                                                 engineMenuOpen = false
                                                 onPlay(
@@ -670,19 +730,19 @@ fun DetailScreen(
                             }
                             Column(
                                 modifier = Modifier
-                                    .width(204.dp)
+                                    .width(160.dp)
                                     .bounceClickable { onOpenItem(ep.id) },
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .aspectRatio(16f / 9f)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(VeloxColors.Elevated)
                                         .border(
                                             width = if (ep.id == activeItem.id) 1.5.dp else 0.8.dp,
-                                            color = if (ep.id == activeItem.id) VeloxColors.SkyAccent else VeloxColors.CardBorder,
-                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (ep.id == activeItem.id) accent else VeloxColors.CardBorder,
+                                            shape = RoundedCornerShape(10.dp),
                                         ),
                                 ) {
                                     AsyncImage(
@@ -721,10 +781,10 @@ fun DetailScreen(
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     text = "${ep.episodeCode} : ${ep.name}",
-                                    color = if (ep.id == activeItem.id) VeloxColors.SkyAccent else Color.White,
-                                    fontSize = 13.sp,
+                                    color = if (ep.id == activeItem.id) accent else VeloxColors.Foreground,
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Medium,
-                                    maxLines = 2,
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
@@ -853,7 +913,7 @@ fun DetailScreen(
                             ) {
                                 Text(label, color = VeloxColors.SkyAccent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.width(5.dp))
-                                Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = VeloxColors.Muted, modifier = Modifier.size(14.dp))
+                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = VeloxColors.Muted, modifier = Modifier.size(14.dp))
                             }
                         }
                     }
@@ -920,9 +980,9 @@ fun DetailScreen(
                 },
             ) {
                 Icon(
-                    imageVector = if (isPlayed) Icons.Rounded.CheckCircle else Icons.Outlined.CheckCircle,
+                    imageVector = Icons.Outlined.CheckCircle,
                     contentDescription = null,
-                    tint = if (isPlayed) VeloxColors.Emerald else Color.White,
+                    tint = if (isPlayed) accent else Color.White,
                 )
             }
             IconButton(
@@ -966,15 +1026,17 @@ private fun YambySpecChip(
     primary: String,
     secondary: String?,
     showChevron: Boolean,
+    containerColor: Color = Color(0x661C222D),
+    verticalPadding: Dp = 5.dp,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xCC1A1E28))
-            .border(0.8.dp, Color(0x28FFFFFF), RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(8.dp))
+            .background(containerColor)
+            .border(0.8.dp, Color(0x28FFFFFF), RoundedCornerShape(8.dp))
             .bounceClickable(scaleDown = 0.96f, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = verticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.88f), modifier = Modifier.size(17.dp))

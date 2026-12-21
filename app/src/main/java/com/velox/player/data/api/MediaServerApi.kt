@@ -41,9 +41,6 @@ import javax.net.ssl.X509TrustManager
 private const val LIST_FIELDS =
     "Overview,PrimaryImageAspectRatio,ProductionYear,PremiereDate,CommunityRating,OfficialRating,RunTimeTicks,Genres,ProviderIds,RecursiveItemCount,ChildCount,UserData"
 
-private const val TOP10_FIELDS =
-    "$LIST_FIELDS,MediaSources,MediaStreams"
-
 private const val DETAIL_FIELDS =
     "Overview,Genres,People,MediaSources,MediaStreams,Chapters,ProductionYear,PremiereDate,CommunityRating,OfficialRating,RunTimeTicks,ProviderIds,RecursiveItemCount,ChildCount,UserData"
 
@@ -245,7 +242,7 @@ class MediaServerApi(
                 "/Users/${server.userId}/Items",
                 mapOf(
                     "Ids" to rankedIds.joinToString(","),
-                    "Fields" to TOP10_FIELDS,
+                    "Fields" to LIST_FIELDS,
                 ),
             )
             val byId = parseItems(itemsObj["Items"]?.jsonArray).associateBy { it.id }
@@ -261,7 +258,7 @@ class MediaServerApi(
                         "/Users/${server.userId}/Items",
                         mapOf(
                             "Ids" to missingSeriesIds.joinToString(","),
-                            "Fields" to TOP10_FIELDS,
+                            "Fields" to LIST_FIELDS,
                         ),
                     )
                     parseItems(sObj["Items"]?.jsonArray).associateBy { it.id }
@@ -293,7 +290,7 @@ class MediaServerApi(
                         "SortBy" to "PlayCount,CommunityRating,DateCreated",
                         "SortOrder" to "Descending",
                         "Limit" to "${limit * 3}",
-                        "Fields" to TOP10_FIELDS,
+                        "Fields" to LIST_FIELDS,
                     ),
                 )
                 parseItems(obj["Items"]?.jsonArray)

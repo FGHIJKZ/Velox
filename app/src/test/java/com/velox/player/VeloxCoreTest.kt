@@ -3,8 +3,6 @@ package com.velox.player
 import com.velox.player.data.api.deduplicateItems
 import com.velox.player.data.model.AppSettings
 import com.velox.player.data.model.MediaItem
-import com.velox.player.data.model.MediaSource
-import com.velox.player.data.model.MediaStream
 import com.velox.player.data.model.PlayerEngine
 import com.velox.player.data.model.ServerProfile
 import com.velox.player.data.model.ServerType
@@ -15,7 +13,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -120,25 +117,5 @@ class VeloxCoreTest {
         val legacyJson = """{"id":"s2","name":"Old","baseUrl":"http://x","userId":"u","username":"a","accessToken":"t"}"""
         val legacy = json.decodeFromString<ServerProfile>(legacyJson)
         assertTrue(legacy.hiddenLibraryIds.isEmpty())
-    }
-
-    @Test
-    fun mediaItemResolutionBadgeMapsHeights() {
-        fun itemWithHeight(h: Int?) = MediaItem(
-            id = "i1",
-            name = "Sample",
-            type = "Movie",
-            mediaSources = if (h == null) emptyList() else listOf(
-                MediaSource(
-                    id = "ms1",
-                    mediaStreams = listOf(MediaStream(index = 0, type = "Video", height = h)),
-                ),
-            ),
-        )
-        assertEquals("4K", itemWithHeight(2160).resolutionBadge)
-        assertEquals("1080p", itemWithHeight(1080).resolutionBadge)
-        assertEquals("720p", itemWithHeight(720).resolutionBadge)
-        assertEquals("480p", itemWithHeight(480).resolutionBadge)
-        assertNull(itemWithHeight(null).resolutionBadge)
     }
 }

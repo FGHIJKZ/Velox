@@ -30,10 +30,12 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -72,6 +74,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -426,17 +430,104 @@ fun VeloxMiniWavyProgress(
     }
 }
 
+/**
+ * Exact Yamby poster overlays (ec.AbstractC1709.m5013):
+ * - Top-right: 21dp navy pill/circle showing episode count (or check when played)
+ * - Bottom-right: 38dp diagonal triangle with -45° rotated rating numeral
+ */
+@Composable
+fun BoxScope.YambyPosterOverlays(
+    item: MediaItem,
+    showRating: Boolean = true,
+) {
+    val epCount = if (item.isSeries) {
+        item.unplayedItemCount ?: item.episodeCount
+    } else {
+        (item.unplayedItemCount ?: item.episodeCount)?.takeIf { it > 1 }
+    }
+    if (item.played) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(3.dp)
+                .size(21.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF234B7A)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = Color(0xFFD3E4FF),
+                modifier = Modifier.size(13.dp),
+            )
+        }
+    } else if (epCount != null && epCount > 0) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(3.dp)
+                .defaultMinSize(minWidth = 21.dp, minHeight = 21.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF234B7A))
+                .padding(horizontal = if (epCount >= 100) 5.dp else 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "$epCount",
+                color = Color(0xFFD3E4FF),
+                fontSize = if (epCount >= 100) 10.sp else 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+
+    if (showRating && item.communityRating != null && item.communityRating > 0.0) {
+        val ratingText = if (item.communityRating >= 9.95) {
+            "10"
+        } else {
+            String.format(Locale.US, "%.1f", item.communityRating)
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(38.dp)
+                .drawBehind {
+                    val p = Path().apply {
+                        moveTo(size.width, 0f)
+                        lineTo(size.width, size.height)
+                        lineTo(0f, size.height)
+                        close()
+                    }
+                    drawPath(p, color = Color(0xFFC4D5E8))
+                },
+        ) {
+            Text(
+                text = ratingText,
+                color = Color(0xFF0E1B2B),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 3.dp, bottom = 3.dp)
+                    .rotate(-45f),
+            )
+        }
+    }
+}
+
 @Composable
 fun VeloxPosterCard(
     item: MediaItem,
     api: MediaServerApi,
     showRating: Boolean = true,
-    width: Dp = 114.dp,
+    width: Dp = 100.dp,
     blurRating: String = "",
     blurRadius: Float = 16f,
     onClick: () -> Unit,
 ) {
-    val accent = LocalVeloxAccent.current
     val imgUrl = remember(item.id, item.primaryImageTag) {
         api.buildImageUrl(item.id, "Primary", item.primaryImageTag, 360)
     }
@@ -459,9 +550,9 @@ fun VeloxPosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .background(VeloxColors.Elevated)
-                .border(0.8.dp, VeloxColors.CardBorder, RoundedCornerShape(12.dp)),
+                .border(0.8.dp, VeloxColors.CardBorder, RoundedCornerShape(10.dp)),
         ) {
             AsyncImage(
                 model = imgUrl,
@@ -500,40 +591,7 @@ fun VeloxPosterCard(
                     }
                 }
             }
-            val epCount = if (item.isSeries) (item.unplayedItemCount ?: item.episodeCount) else null
-            if (epCount != null && epCount > 0) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.85f))
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = "$epCount",
-                        color = Color(0xFF071B36),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-            if (showRating && item.communityRating != null && item.communityRating > 0.0) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .clip(RoundedCornerShape(topStart = 10.dp))
-                        .background(Color(0xDD10151E))
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        text = String.format(Locale.US, "%.1f", item.communityRating),
-                        color = accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                }
-            }
+            YambyPosterOverlays(item = item, showRating = showRating)
         }
         Spacer(Modifier.height(6.dp))
         Text(
@@ -582,17 +640,17 @@ fun VeloxContinueCard(
 
     Column(
         modifier = Modifier
-            .width(214.dp)
+            .width(180.dp)
             .bounceClickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
+                .height(100.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .background(VeloxColors.Elevated)
-                .border(0.8.dp, VeloxColors.CardBorder, RoundedCornerShape(12.dp)),
+                .border(0.8.dp, VeloxColors.CardBorder, RoundedCornerShape(10.dp)),
         ) {
             AsyncImage(
                 model = url,
