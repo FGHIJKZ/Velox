@@ -17,7 +17,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,6 +28,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +47,7 @@ import com.velox.player.data.model.PlayerEngine
 import com.velox.player.data.model.UpdateInfo
 import com.velox.player.data.storage.VeloxPrefs
 import com.velox.player.player.PlayerActivity
+import com.velox.player.ui.VeloxMainViewModel
 import com.velox.player.ui.components.VeloxFloatingNavBar
 import com.velox.player.ui.components.VeloxSplashOverlay
 import com.velox.player.ui.components.VeloxUpdateDialog
@@ -116,6 +123,7 @@ private fun VeloxRootApp(
     onLaunchPlayer: (MediaItem, String?, PlayerEngine, Long, String?, String?) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val mainVm: VeloxMainViewModel = viewModel()
     val servers by prefs.serversFlow.collectAsState(initial = null)
     val strings = remember(settings.language) { VeloxStrings(settings.language == "th") }
     var splashDismissed by remember { mutableStateOf(false) }
@@ -174,7 +182,19 @@ private fun VeloxRootApp(
             } else {
                 val nav = rememberNavController()
                 var mainTab by remember { mutableIntStateOf(0) }
+                val homeListState = remember(api.server.id) { LazyListState() }
+                val lifecycleOwner = LocalLifecycleOwner.current
                 val yambyEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+
+                DisposableEffect(lifecycleOwner, api) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            mainVm.refreshRealtimeRows(api)
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
 
                 val animDur = if (settings.listAnimation) 340 else 0
                 val popDur = if (settings.listAnimation) 280 else 0
@@ -199,16 +219,28 @@ private fun VeloxRootApp(
                             when (mainTab) {
                                 0 -> HomeScreen(
                                     api = api,
+                                    vm = mainVm,
+                                    listState = homeListState,
                                     servers = loadedServers,
+                                    hiddenLibraryIds = activeServer?.hiddenLibraryIds ?: emptySet(),
                                     settings = settings,
                                     strings = strings,
                                     onSwitchServer = { id ->
                                         scope.launch { prefs.setActiveServer(id) }
                                     },
+                                    onToggleLibrary = { libId ->
+                                        activeServer?.let { srv ->
+                                            scope.launch { prefs.toggleHiddenLibrary(srv.id, libId) }
+                                        }
+                                    },
                                     onOpenServers = { nav.navigate("servers") },
                                     onOpenSettings = { nav.navigate("settings") },
                                     onOpenLibrary = { viewId, title ->
-                                        nav.navigate("library?viewId=${Uri.encode(viewId)}&title=${Uri.encode(title)}&genre=")
+                                        nav.navigate("library?viewId=${Uri.encode(viewId)}&title=${Uri.encode(title)}&genre=&sortBy=DateCreated")
+                                    },
+                                    onOpenTop10All = {
+                                        val topTitle = if (strings.isThai) "ยอดนิยมประจำสัปดาห์นี้" else "Weekly Popular"
+                                        nav.navigate("library?viewId=&title=${Uri.encode(topTitle)}&genre=&sortBy=${Uri.encode("PlayCount,CommunityRating,DateCreated")}")
                                     },
                                     onOpenItem = { id -> nav.navigate("detail/${Uri.encode(id)}") },
                                     onScrollDownChanged = { hideNavOnScroll = it },
@@ -216,6 +248,7 @@ private fun VeloxRootApp(
                                 )
                                 1 -> SearchScreen(
                                     api = api,
+                                    vm = mainVm,
                                     settings = settings,
                                     strings = strings,
                                     onOpenItem = { id -> nav.navigate("detail/${Uri.encode(id)}") },
@@ -223,6 +256,7 @@ private fun VeloxRootApp(
                                 )
                                 else -> FavoritesScreen(
                                     api = api,
+                                    vm = mainVm,
                                     settings = settings,
                                     strings = strings,
                                     onOpenItem = { id -> nav.navigate("detail/${Uri.encode(id)}") },
@@ -258,28 +292,33 @@ private fun VeloxRootApp(
                             settings = settings,
                             prefs = prefs,
                             strings = strings,
+                            onOpenServers = { nav.navigate("servers") },
                             onBack = { nav.popBackStack() },
                         )
                     }
 
                     composable(
-                        route = "library?viewId={viewId}&title={title}&genre={genre}",
+                        route = "library?viewId={viewId}&title={title}&genre={genre}&sortBy={sortBy}",
                         arguments = listOf(
                             navArgument("viewId") { type = NavType.StringType; defaultValue = "" },
                             navArgument("title") { type = NavType.StringType; defaultValue = "Library" },
                             navArgument("genre") { type = NavType.StringType; defaultValue = "" },
+                            navArgument("sortBy") { type = NavType.StringType; defaultValue = "DateCreated" },
                         ),
                     ) { entry ->
                         val viewId = entry.arguments?.getString("viewId")?.takeIf { it.isNotBlank() }
                         val title = entry.arguments?.getString("title")?.takeIf { it.isNotBlank() } ?: strings.library
                         val genre = entry.arguments?.getString("genre")?.takeIf { it.isNotBlank() }
+                        val sortBy = entry.arguments?.getString("sortBy")?.takeIf { it.isNotBlank() } ?: "DateCreated"
                         LibraryScreen(
                             api = api,
+                            vm = mainVm,
                             settings = settings,
                             strings = strings,
                             viewId = viewId,
                             title = title,
                             initialGenre = genre,
+                            initialSortBy = sortBy,
                             onBack = { nav.popBackStack() },
                             onOpenItem = { id -> nav.navigate("detail/${Uri.encode(id)}") },
                         )

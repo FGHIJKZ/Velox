@@ -40,36 +40,62 @@ import androidx.compose.ui.unit.sp
 import com.velox.player.data.api.MediaServerApi
 import com.velox.player.data.model.AppSettings
 import com.velox.player.data.model.MediaItem
+import com.velox.player.ui.VeloxMainViewModel
 import com.velox.player.ui.components.VeloxExpressiveLoader
 import com.velox.player.ui.components.VeloxPosterCard
 import com.velox.player.ui.i18n.VeloxStrings
+import com.velox.player.ui.theme.LocalVeloxAccent
 import com.velox.player.ui.theme.VeloxColors
 
 @Composable
 fun LibraryScreen(
     api: MediaServerApi,
+    vm: VeloxMainViewModel,
     settings: AppSettings,
     strings: VeloxStrings,
     viewId: String?,
     title: String,
     initialGenre: String?,
+    initialSortBy: String = "DateCreated",
     onBack: () -> Unit,
     onOpenItem: (String) -> Unit,
 ) {
-    var genres by remember { mutableStateOf<List<String>>(emptyList()) }
-    var selectedGenre by remember { mutableStateOf(initialGenre?.takeIf { it.isNotBlank() }) }
-    var sortBy by remember { mutableStateOf("DateCreated") }
+    val accent = LocalVeloxAccent.current
+    val serverId = api.server.id
+    var selectedGenre by remember(viewId, initialGenre) { mutableStateOf(initialGenre?.takeIf { it.isNotBlank() }) }
+    var sortBy by remember(viewId, initialSortBy) { mutableStateOf(initialSortBy.ifBlank { "DateCreated" }) }
     var sortMenuOpen by remember { mutableStateOf(false) }
-    var items by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
 
-    LaunchedEffect(viewId) {
-        genres = runCatching { api.getGenres(viewId) }.getOrDefault(emptyList())
+    var genres by remember(serverId, viewId) {
+        mutableStateOf(vm.getCachedGenres(serverId, viewId).orEmpty())
+    }
+    var items by remember(serverId, viewId, selectedGenre, sortBy) {
+        mutableStateOf(vm.getCachedLibrary(serverId, viewId, selectedGenre, sortBy).orEmpty())
+    }
+    var loading by remember(serverId, viewId, selectedGenre, sortBy) {
+        mutableStateOf(vm.getCachedLibrary(serverId, viewId, selectedGenre, sortBy) == null)
     }
 
-    LaunchedEffect(viewId, selectedGenre, sortBy) {
+    LaunchedEffect(serverId, viewId) {
+        val cachedG = vm.getCachedGenres(serverId, viewId)
+        if (cachedG != null) {
+            genres = cachedG
+            return@LaunchedEffect
+        }
+        val fetched = runCatching { api.getGenres(viewId) }.getOrDefault(emptyList())
+        vm.putCachedGenres(serverId, viewId, fetched)
+        genres = fetched
+    }
+
+    LaunchedEffect(serverId, viewId, selectedGenre, sortBy) {
+        val cached = vm.getCachedLibrary(serverId, viewId, selectedGenre, sortBy)
+        if (cached != null) {
+            items = cached
+            loading = false
+            return@LaunchedEffect
+        }
         loading = true
-        items = runCatching {
+        val fetched = runCatching {
             api.getLibraryItems(
                 parentId = viewId,
                 genre = selectedGenre,
@@ -78,6 +104,8 @@ fun LibraryScreen(
                 limit = 120,
             )
         }.getOrDefault(emptyList())
+        vm.putCachedLibrary(serverId, viewId, selectedGenre, sortBy, fetched)
+        items = fetched
         loading = false
     }
 
@@ -115,13 +143,14 @@ fun LibraryScreen(
                 ) {
                     val sortOptions = listOf(
                         "DateCreated" to if (strings.isThai) "เพิ่มล่าสุด" else "Recently Added",
+                        "PlayCount,CommunityRating,DateCreated" to if (strings.isThai) "ยอดนิยม" else "Popular",
                         "CommunityRating" to if (strings.isThai) "คะแนนสูงสุด" else "Top Rated",
                         "ProductionYear" to if (strings.isThai) "ปีที่ฉาย" else "Release Year",
                         "SortName" to if (strings.isThai) "ชื่อเรื่อง (ก-ฮ)" else "Title (A-Z)",
                     )
                     sortOptions.forEach { (key, label) ->
                         DropdownMenuItem(
-                            text = { Text(label, color = if (sortBy == key) VeloxColors.SkyAccent else Color.White) },
+                            text = { Text(label, color = if (sortBy == key) accent else Color.White) },
                             onClick = {
                                 sortBy = key
                                 sortMenuOpen = false

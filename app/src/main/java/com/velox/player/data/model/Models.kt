@@ -36,6 +36,7 @@ data class ServerProfile(
     val allowInsecureSsl: Boolean = true,
     val isActive: Boolean = true,
     val altUrls: List<String> = emptyList(),
+    val hiddenLibraryIds: Set<String> = emptySet(),
 ) {
     val apiBase: String
         get() {
@@ -172,10 +173,22 @@ data class MediaItem(
     val providerIds: Map<String, String> = emptyMap(),
     val playbackPositionTicks: Long = 0L,
     val played: Boolean = false,
+    val playCount: Int = 0,
     val isFavorite: Boolean = false,
     val unplayedItemCount: Int? = null,
     val alternateItemIds: List<String> = emptyList(),
 ) {
+    val resolutionBadge: String?
+        get() {
+            val h = mediaSources.mapNotNull { it.videoStream?.height }.maxOrNull() ?: return null
+            return when {
+                h >= 2000 -> "4K"
+                h >= 1000 -> "1080p"
+                h >= 700 -> "720p"
+                h > 0 -> "${h}p"
+                else -> null
+            }
+        }
     val isSeries: Boolean get() = type.equals("Series", ignoreCase = true)
     val isEpisode: Boolean get() = type.equals("Episode", ignoreCase = true)
     val isMovie: Boolean get() = type.equals("Movie", ignoreCase = true)

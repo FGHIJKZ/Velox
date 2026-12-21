@@ -41,6 +41,9 @@ import javax.net.ssl.X509TrustManager
 private const val LIST_FIELDS =
     "Overview,PrimaryImageAspectRatio,ProductionYear,PremiereDate,CommunityRating,OfficialRating,RunTimeTicks,Genres,ProviderIds,RecursiveItemCount,ChildCount,UserData"
 
+private const val TOP10_FIELDS =
+    "$LIST_FIELDS,MediaSources,MediaStreams"
+
 private const val DETAIL_FIELDS =
     "Overview,Genres,People,MediaSources,MediaStreams,Chapters,ProductionYear,PremiereDate,CommunityRating,OfficialRating,RunTimeTicks,ProviderIds,RecursiveItemCount,ChildCount,UserData"
 
@@ -215,6 +218,89 @@ class MediaServerApi(
             ),
         )
         return deduplicateItems(parseItems(obj["Items"]?.jsonArray)).take(limit)
+    }
+
+    /**
+     * Unified weekly Top 10 (Movies + Series) for the server:
+     * 1. Tries Playback Reporting plugin (/user_usage_stats/submit_custom_query) for real global 7-day plays.
+     * 2. Falls back / tops up with /Users/{userId}/Items sorted by PlayCount,CommunityRating,DateCreated.
+     */
+    suspend fun getWeeklyTop10(limit: Int = 10): List<MediaItem> {
+        val pluginItems = runCatching {
+            val sql =
+                "SELECT ItemId, COUNT(*) AS Plays FROM PlaybackActivity " +
+                    "WHERE DateCreated >= datetime('now', '-7 days') " +
+                    "AND ItemType IN ('Movie','Episode') " +
+                    "GROUP BY ItemId ORDER BY Plays DESC LIMIT 40"
+            val escapedSql = sql.replace("\\", "\\\\").replace("\"", "\\\"")
+            val payload = """{"CustomQueryString":"$escapedSql","ReplaceUserId":false}"""
+            val resp = postJson("/user_usage_stats/submit_custom_query", payload)
+            val rows = resp["results"]?.jsonArray.orEmpty()
+            val rankedIds = rows.mapNotNull { el ->
+                runCatching { el.jsonArray.firstOrNull()?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } }.getOrNull()
+            }.distinct()
+            if (rankedIds.isEmpty()) return@runCatching emptyList()
+
+            val itemsObj = getJson(
+                "/Users/${server.userId}/Items",
+                mapOf(
+                    "Ids" to rankedIds.joinToString(","),
+                    "Fields" to TOP10_FIELDS,
+                ),
+            )
+            val byId = parseItems(itemsObj["Items"]?.jsonArray).associateBy { it.id }
+            val ordered = rankedIds.mapNotNull { byId[it] }
+
+            val missingSeriesIds = ordered
+                .filter { it.isEpisode && !it.seriesId.isNullOrBlank() && !byId.containsKey(it.seriesId) }
+                .mapNotNull { it.seriesId }
+                .distinct()
+            val seriesById = if (missingSeriesIds.isNotEmpty()) {
+                runCatching {
+                    val sObj = getJson(
+                        "/Users/${server.userId}/Items",
+                        mapOf(
+                            "Ids" to missingSeriesIds.joinToString(","),
+                            "Fields" to TOP10_FIELDS,
+                        ),
+                    )
+                    parseItems(sObj["Items"]?.jsonArray).associateBy { it.id }
+                }.getOrDefault(emptyMap())
+            } else emptyMap()
+
+            val normalized = mutableListOf<MediaItem>()
+            val seenIds = HashSet<String>()
+            for (item in ordered) {
+                val target = if (item.isEpisode && !item.seriesId.isNullOrBlank()) {
+                    byId[item.seriesId] ?: seriesById[item.seriesId] ?: continue
+                } else {
+                    item
+                }
+                if (target.id.isNotBlank() && seenIds.add(target.id)) {
+                    normalized.add(target)
+                }
+            }
+            normalized
+        }.getOrDefault(emptyList())
+
+        val fallbackItems = if (pluginItems.size < limit) {
+            runCatching {
+                val obj = getJson(
+                    "/Users/${server.userId}/Items",
+                    mapOf(
+                        "Recursive" to "true",
+                        "IncludeItemTypes" to "Movie,Series",
+                        "SortBy" to "PlayCount,CommunityRating,DateCreated",
+                        "SortOrder" to "Descending",
+                        "Limit" to "${limit * 3}",
+                        "Fields" to TOP10_FIELDS,
+                    ),
+                )
+                parseItems(obj["Items"]?.jsonArray)
+            }.getOrDefault(emptyList())
+        } else emptyList()
+
+        return deduplicateItems(pluginItems + fallbackItems).take(limit)
     }
 
     suspend fun getLibraryItems(
@@ -654,6 +740,7 @@ private fun parseItem(o: JsonObject): MediaItem {
         providerIds = providerMap,
         playbackPositionTicks = userData?.get("PlaybackPositionTicks")?.jsonPrimitive?.longOrNull ?: 0L,
         played = userData?.get("Played")?.jsonPrimitive?.booleanOrNull ?: false,
+        playCount = userData?.get("PlayCount")?.jsonPrimitive?.intOrNull ?: 0,
         isFavorite = userData?.get("IsFavorite")?.jsonPrimitive?.booleanOrNull ?: false,
         unplayedItemCount = userData?.get("UnplayedItemCount")?.jsonPrimitive?.intOrNull,
     )

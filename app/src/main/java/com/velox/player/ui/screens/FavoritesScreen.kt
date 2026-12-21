@@ -14,10 +14,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -26,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.velox.player.data.api.MediaServerApi
 import com.velox.player.data.model.AppSettings
-import com.velox.player.data.model.MediaItem
+import com.velox.player.ui.VeloxMainViewModel
 import com.velox.player.ui.components.VeloxExpressiveLoader
 import com.velox.player.ui.components.VeloxPosterCard
 import com.velox.player.ui.i18n.VeloxStrings
@@ -35,18 +31,18 @@ import com.velox.player.ui.theme.VeloxColors
 @Composable
 fun FavoritesScreen(
     api: MediaServerApi,
+    vm: VeloxMainViewModel,
     settings: AppSettings,
     strings: VeloxStrings,
     onOpenItem: (String) -> Unit,
     onOpenPerson: (String, String) -> Unit,
 ) {
-    var items by remember(api.server.id) { mutableStateOf<List<MediaItem>>(emptyList()) }
-    var loading by remember(api.server.id) { mutableStateOf(true) }
+    val state = vm.favoritesState
+    val items = if (state.serverId == api.server.id) state.items else emptyList()
+    val showSpinner = state.serverId != api.server.id || (!state.loaded && state.loading)
 
     LaunchedEffect(api.server.id) {
-        loading = true
-        items = runCatching { api.getFavorites() }.getOrDefault(emptyList())
-        loading = false
+        vm.ensureFavoritesLoaded(api)
     }
 
     Column(
@@ -62,7 +58,7 @@ fun FavoritesScreen(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
         )
-        if (loading) {
+        if (showSpinner) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 VeloxExpressiveLoader()
             }

@@ -60,6 +60,21 @@ class VeloxPrefs(private val context: Context) {
         saveServers(updated)
     }
 
+    suspend fun toggleHiddenLibrary(serverId: String, libraryId: String) {
+        val updated = getServers().map { srv ->
+            if (srv.id != serverId) srv
+            else {
+                val next = if (libraryId in srv.hiddenLibraryIds) {
+                    srv.hiddenLibraryIds - libraryId
+                } else {
+                    srv.hiddenLibraryIds + libraryId
+                }
+                srv.copy(hiddenLibraryIds = next)
+            }
+        }
+        saveServers(updated)
+    }
+
     suspend fun deleteServer(serverId: String) {
         val remaining = getServers().filterNot { it.id == serverId }.toMutableList()
         if (remaining.isNotEmpty() && remaining.none { it.isActive }) {

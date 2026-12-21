@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.FilterList
@@ -91,7 +93,6 @@ import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -187,6 +188,7 @@ fun SettingsScreen(
     settings: AppSettings,
     prefs: VeloxPrefs,
     strings: VeloxStrings,
+    onOpenServers: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -519,6 +521,13 @@ fun SettingsScreen(
                         // 2. ทั่วไป
                         SettingsGroup(if (isThai) "ทั่วไป" else "General")
                         SettingsRow(
+                            icon = Icons.Rounded.Dns,
+                            title = if (isThai) "จัดการเซิร์ฟเวอร์" else "Manage Servers",
+                            subtitle = if (isThai) "เพิ่ม สลับ หรือลบเซิร์ฟเวอร์ Emby / Jellyfin" else "Add, switch, or remove Emby / Jellyfin servers",
+                            showArrow = true,
+                            onClick = onOpenServers,
+                        )
+                        SettingsRow(
                             icon = Icons.Rounded.Cached,
                             title = if (isThai) "แคชรูปภาพ" else "Image Cache",
                             subtitle = if (cacheCalculating) {
@@ -741,7 +750,7 @@ fun SettingsScreen(
                             onClick = { showGestureLeftDialog = true },
                         )
                         SettingsRow(
-                            icon = Icons.Rounded.VolumeUp,
+                            icon = Icons.AutoMirrored.Rounded.VolumeUp,
                             title = if (isThai) "ปัดแนวตั้งบนหน้าจอด้านขวา" else "Right Vertical Swipe",
                             subtitle = labelOf(gestureOptions, settings.gestureRight),
                             onClick = { showGestureRightDialog = true },
@@ -910,7 +919,7 @@ fun SettingsScreen(
 
                         SettingsGroup(if (isThai) "เสียงและแคชเครื่องเล่น" else "Audio & Player Cache")
                         SettingsSlider(
-                            icon = Icons.Rounded.VolumeUp,
+                            icon = Icons.AutoMirrored.Rounded.VolumeUp,
                             title = if (isThai) "อัตราขยายระดับเสียง (+${settings.volumeBoost}%)" else "Volume Boost (+${settings.volumeBoost}%)",
                             subtitle = if (isThai) "ตั้งค่าเป็น 0 เพื่อปิดการใช้งาน การเพิ่มค่านี้อาจทำให้เสียงผิดเพี้ยนได้" else "0 disables boost; high values may distort audio",
                             value = settings.volumeBoost.toFloat(),
@@ -1011,7 +1020,7 @@ fun SettingsScreen(
                             onCheckedChange = { v -> update { it.copy(mpvTurboStartup = v) } },
                         )
                         SettingsSwitch(
-                            icon = Icons.Rounded.VolumeUp,
+                            icon = Icons.AutoMirrored.Rounded.VolumeUp,
                             title = if (isThai) "บังคับสเตอริโอ" else "Force Stereo Downmix",
                             checked = settings.mpvForceStereo,
                             onCheckedChange = { v -> update { it.copy(mpvForceStereo = v) } },

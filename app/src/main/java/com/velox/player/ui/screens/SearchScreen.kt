@@ -22,45 +22,34 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.velox.player.data.api.MediaServerApi
 import com.velox.player.data.model.AppSettings
-import com.velox.player.data.model.MediaItem
+import com.velox.player.ui.VeloxMainViewModel
 import com.velox.player.ui.components.VeloxExpressiveLoader
 import com.velox.player.ui.components.VeloxPosterCard
 import com.velox.player.ui.i18n.VeloxStrings
 import com.velox.player.ui.theme.VeloxColors
-import kotlinx.coroutines.delay
 
 @Composable
 fun SearchScreen(
     api: MediaServerApi,
+    vm: VeloxMainViewModel,
     settings: AppSettings,
     strings: VeloxStrings,
     onOpenItem: (String) -> Unit,
     onOpenPerson: (String, String) -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-
-    LaunchedEffect(query) {
-        if (query.trim().length < 2) {
-            results = emptyList()
-            return@LaunchedEffect
-        }
-        delay(320)
-        loading = true
-        results = runCatching { api.searchItems(query) }.getOrDefault(emptyList())
-        loading = false
+    LaunchedEffect(api.server.id) {
+        vm.ensureSearchServer(api.server.id)
     }
+
+    val query = if (vm.searchServerId == api.server.id) vm.searchQuery else ""
+    val results = if (vm.searchServerId == api.server.id) vm.searchResults else emptyList()
+    val loading = vm.searchServerId == api.server.id && vm.searchLoading
 
     Column(
         modifier = Modifier
@@ -71,12 +60,12 @@ fun SearchScreen(
     ) {
         OutlinedTextField(
             value = query,
-            onValueChange = { query = it },
+            onValueChange = { vm.updateSearchQuery(api, it) },
             placeholder = { Text(if (strings.isThai) "ค้นหาหนัง ซีรีส์ หรือนักแสดง..." else "Search movies, series, people...") },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = VeloxColors.Muted) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
+                    IconButton(onClick = { vm.updateSearchQuery(api, "") }) {
                         Icon(Icons.Rounded.Close, contentDescription = null, tint = VeloxColors.Muted)
                     }
                 }
