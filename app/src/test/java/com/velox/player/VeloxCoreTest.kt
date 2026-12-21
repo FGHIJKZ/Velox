@@ -54,6 +54,7 @@ class VeloxCoreTest {
         assertEquals(400, emptySettings.imageCacheLimitMb)
         assertEquals(PlayerEngine.MPV, emptySettings.defaultEngine)
         assertTrue(emptySettings.homeFloat)
+        assertTrue(emptySettings.homeFloatHide)
         assertFalse(emptySettings.mpvDebugStats)
 
         val customSettings = emptySettings.copy(

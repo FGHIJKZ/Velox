@@ -53,7 +53,7 @@ data class AppSettings(
     val themeModeNight: String = "dark",
     val language: String = "th",
     val homeFloat: Boolean = true,
-    val homeFloatHide: Boolean = false,
+    val homeFloatHide: Boolean = true,
     val listAnimation: Boolean = true,
     val loadingStyle: String = "dots",
     // General / Cache / Library

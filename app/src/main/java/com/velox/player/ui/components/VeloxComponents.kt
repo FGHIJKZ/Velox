@@ -526,6 +526,7 @@ fun VeloxPosterCard(
     width: Dp = 100.dp,
     blurRating: String = "",
     blurRadius: Float = 16f,
+    centerText: Boolean = false,
     onClick: () -> Unit,
 ) {
     val imgUrl = remember(item.id, item.primaryImageTag) {
@@ -550,9 +551,8 @@ fun VeloxPosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(VeloxColors.Elevated)
-                .border(0.8.dp, VeloxColors.CardBorder, RoundedCornerShape(10.dp)),
+                .clip(RoundedCornerShape(8.dp))
+                .background(VeloxColors.Elevated),
         ) {
             AsyncImage(
                 model = imgUrl,
@@ -597,17 +597,21 @@ fun VeloxPosterCard(
         Text(
             text = item.name,
             color = VeloxColors.Foreground,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 12.5.sp,
+            fontWeight = if (centerText) FontWeight.Normal else FontWeight.Medium,
+            textAlign = if (centerText) TextAlign.Center else TextAlign.Start,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
         )
         if (item.effectiveYear != null) {
             Text(
                 text = "${item.effectiveYear}",
                 color = VeloxColors.Muted,
                 fontSize = 11.5.sp,
+                textAlign = if (centerText) TextAlign.Center else TextAlign.Start,
                 maxLines = 1,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -811,12 +815,17 @@ fun VeloxFloatingNavBar(
         label = "pillSlide",
     )
     val slideY by animateDpAsState(
-        targetValue = if (hidden) 110.dp else 0.dp,
+        targetValue = if (hidden) 140.dp else 0.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMediumLow,
         ),
         label = "pillHideY",
+    )
+    val pillAlpha by animateFloatAsState(
+        targetValue = if (hidden) 0f else 1f,
+        animationSpec = tween(durationMillis = 180),
+        label = "pillHideAlpha",
     )
 
     Box(
@@ -824,14 +833,14 @@ fun VeloxFloatingNavBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(bottom = 12.dp)
-            .offset(y = slideY),
+            .offset(y = slideY)
+            .graphicsLayer { alpha = pillAlpha },
         contentAlignment = Alignment.Center,
     ) {
         Surface(
             shape = CircleShape,
             color = VeloxColors.PillNavBg,
             shadowElevation = 14.dp,
-            modifier = Modifier.border(0.8.dp, Color(0x2AFFFFFF), CircleShape),
         ) {
             Box(modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)) {
                 // Sliding circular spring highlight
@@ -840,7 +849,7 @@ fun VeloxFloatingNavBar(
                         .offset(x = indicatorOffset)
                         .size(slotSize)
                         .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.24f)),
+                        .background(Color(0xFF1F3854)),
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(slotGap),
@@ -849,7 +858,7 @@ fun VeloxFloatingNavBar(
                     items.forEachIndexed { idx, (activeIcon, idleIcon, desc) ->
                         val selected = idx == selectedIndex
                         val tint by animateColorAsState(
-                            targetValue = if (selected) accent else Color(0xFFB4BCD0),
+                            targetValue = if (selected) Color.White else Color(0xFFD0D6E0),
                             label = "navTint",
                         )
                         Box(

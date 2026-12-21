@@ -17,10 +17,10 @@ import androidx.compose.ui.platform.LocalContext
 import com.velox.player.data.model.AppSettings
 
 object VeloxColors {
-    val Background = Color(0xFF0A0D12)
+    val Background = Color(0xFF111318)
     val OledBlack = Color(0xFF000000)
-    val Surface = Color(0xFF12161E)
-    val Elevated = Color(0xFF1A1F2A)
+    val Surface = Color(0xFF171A20)
+    val Elevated = Color(0xFF1E222A)
     val CardBorder = Color(0x22FFFFFF)
     val SkyAccent = Color(0xFF9CC7FF)
     val SkyAccentSoft = Color(0xFF23446D)
@@ -31,7 +31,7 @@ object VeloxColors {
     val Emerald = Color(0xFF22C55E)
     val Amber = Color(0xFFF59E0B)
     val Destructive = Color(0xFFEF4444)
-    val PillNavBg = Color(0xEA161B24)
+    val PillNavBg = Color(0xF01C2027)
 }
 
 val LocalVeloxAccent = staticCompositionLocalOf { VeloxColors.SkyAccent }

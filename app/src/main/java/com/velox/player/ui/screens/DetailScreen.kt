@@ -58,6 +58,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -206,15 +207,16 @@ fun DetailScreen(
     }
 
     val scroll = rememberScrollState()
-    var lastScrollVal by remember(itemId) { mutableIntStateOf(0) }
-    LaunchedEffect(scroll.value) {
-        val cur = scroll.value
-        if (cur > lastScrollVal + 18 && cur > 120) {
-            onScrollDownChanged(true)
-            lastScrollVal = cur
-        } else if (cur < lastScrollVal - 18 || cur < 40) {
-            onScrollDownChanged(false)
-            lastScrollVal = cur
+    LaunchedEffect(itemId, scroll) {
+        var lastScrollVal = scroll.value
+        snapshotFlow { scroll.value }.collect { cur ->
+            if (cur > lastScrollVal + 18 && cur > 90) {
+                onScrollDownChanged(true)
+                lastScrollVal = cur
+            } else if (cur < lastScrollVal - 18 || cur < 40) {
+                onScrollDownChanged(false)
+                lastScrollVal = cur
+            }
         }
     }
     val barAlpha = ((scroll.value - 380f) / 220f).coerceIn(0f, 1f)
@@ -290,9 +292,10 @@ fun DetailScreen(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0f to Color(0x88000000),
-                                0.42f to Color(0x28000000),
-                                0.78f to Color(0xD80A0D12),
+                                0f to Color.Transparent,
+                                0.25f to Color.Transparent,
+                                0.50f to VeloxColors.Background.copy(alpha = 0.15f),
+                                0.75f to VeloxColors.Background.copy(alpha = 0.40f),
                                 1f to VeloxColors.Background,
                             ),
                         ),
@@ -316,7 +319,7 @@ fun DetailScreen(
                             modifier = Modifier
                                 .height(120.dp)
                                 .widthIn(max = 280.dp)
-                                .padding(bottom = 12.dp),
+                                .padding(bottom = 16.dp),
                         )
                     } else {
                         Text(
@@ -434,24 +437,24 @@ fun DetailScreen(
                         }
                     }
 
-                    // Yamby Genre Pills — directly below metadata, above spec chips
+                    // Yamby Genre Pills (C2109.mo247) — primaryContainer 60% + onPrimaryContainer, padding(6, 2)
                     if (activeItem.genres.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(8.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             activeItem.genres.take(6).forEach { g ->
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0xFF1F3854))
+                                        .background(Color(0x991F3854))
                                         .bounceClickable { onOpenGenre(g) }
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
                                 ) {
                                     Text(
                                         text = g,
-                                        color = Color.White.copy(alpha = 0.92f),
+                                        color = Color(0xFFD3E3FD),
                                         style = TextStyle(
                                             fontSize = 12.sp,
                                             lineHeight = 14.sp,
@@ -468,9 +471,9 @@ fun DetailScreen(
                         }
                     }
 
-                    // Interactive Yamby Version / Audio / Subtitle Chips (3 distinct tinted surfaces)
+                    // Interactive Yamby Version / Audio / Subtitle Chips (m5348: outlined video, borderless tinted audio/sub)
                     if (src != null) {
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(8.dp))
                         Box {
                             YambySpecChip(
                                 icon = Icons.Rounded.Videocam,
@@ -511,8 +514,8 @@ fun DetailScreen(
                                     primary = aPri,
                                     secondary = aSec,
                                     showChevron = audioStreams.size > 1,
-                                    containerColor = Color(0xCC26323F),
-                                    borderColor = Color(0x2EFFFFFF),
+                                    containerColor = Color(0x802B3A4A),
+                                    borderColor = Color.Transparent,
                                     onClick = { if (audioStreams.size > 1) audioMenuOpen = true },
                                 )
                                 DropdownMenu(
@@ -558,8 +561,8 @@ fun DetailScreen(
                                     primary = sPri,
                                     secondary = sSec,
                                     showChevron = true,
-                                    containerColor = Color(0xCC342A42),
-                                    borderColor = Color(0x2EFFFFFF),
+                                    containerColor = Color(0x803F304E),
+                                    borderColor = Color.Transparent,
                                     onClick = { subMenuOpen = true },
                                 )
                                 DropdownMenu(
@@ -597,7 +600,7 @@ fun DetailScreen(
 
                     // Yamby Compact Left-Aligned Play / Split-Progress Resume (8dp radius, dual-clipped text) + Engine Dropdown
                     if (playableTarget != null) {
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(8.dp))
                         val hasResume = playableTarget.playbackPositionTicks > 0L && playableTarget.progressFraction in 0.01f..0.96f
                         val playLabel = if (hasResume) {
                             "${strings.resume} (${strings.remainingLabel(playableTarget.remainingSeconds)})"
@@ -788,10 +791,10 @@ fun DetailScreen(
                         }
                     }
 
-                    // Yamby Tagline + Overview (3 lines expandable) + Director
+                    // Yamby Tagline + Overview (3 lines expandable) + Director (m5348 exact spacing)
                     val tagline = activeItem.tagline?.trim().orEmpty()
                     if (tagline.isNotEmpty()) {
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(24.dp))
                         Text(
                             text = tagline,
                             color = Color.White,
@@ -803,7 +806,7 @@ fun DetailScreen(
 
                     val overview = activeItem.overview?.trim().orEmpty()
                     if (overview.isNotEmpty()) {
-                        Spacer(Modifier.height(if (tagline.isNotEmpty()) 6.dp else 16.dp))
+                        Spacer(Modifier.height(if (tagline.isNotEmpty()) 4.dp else 24.dp))
                         Text(
                             text = overview,
                             color = Color.White.copy(alpha = 0.86f),
@@ -817,7 +820,7 @@ fun DetailScreen(
 
                     val director = activeItem.people.firstOrNull { it.type.equals("Director", ignoreCase = true) }
                     if (director != null) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             text = "${if (strings.isThai) "ผู้กำกับ" else "Director"}: ${director.name}",
                             color = Color.White.copy(alpha = 0.78f),
@@ -844,7 +847,7 @@ fun DetailScreen(
                         Text(
                             text = seasonLabel,
                             color = Color.White,
-                            fontSize = 16.sp,
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f),
                         )
@@ -951,7 +954,7 @@ fun DetailScreen(
                     Text(
                         text = if (strings.isThai) "นักแสดง" else "Cast",
                         color = Color.White,
-                        fontSize = 16.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
@@ -977,14 +980,15 @@ fun DetailScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .aspectRatio(2f / 3f)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(8.dp))
                                         .background(VeloxColors.Elevated),
                                 )
-                                Spacer(Modifier.height(6.dp))
+                                Spacer(Modifier.height(5.dp))
                                 Text(
                                     text = person.name,
                                     color = Color.White,
                                     fontSize = 12.sp,
+                                    lineHeight = 15.sp,
                                     fontWeight = FontWeight.Normal,
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
@@ -996,6 +1000,7 @@ fun DetailScreen(
                                         text = person.role,
                                         color = VeloxColors.Muted,
                                         fontSize = 10.5.sp,
+                                        lineHeight = 13.5.sp,
                                         fontWeight = FontWeight.Normal,
                                         textAlign = TextAlign.Center,
                                         maxLines = 1,
@@ -1008,6 +1013,7 @@ fun DetailScreen(
                                         text = person.type,
                                         color = VeloxColors.Muted.copy(alpha = 0.72f),
                                         fontSize = 10.sp,
+                                        lineHeight = 13.sp,
                                         fontWeight = FontWeight.Normal,
                                         textAlign = TextAlign.Center,
                                         maxLines = 1,
@@ -1026,7 +1032,7 @@ fun DetailScreen(
                     Text(
                         text = if (strings.isThai) "บท" else "Chapters",
                         color = Color.White,
-                        fontSize = 16.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
@@ -1060,8 +1066,8 @@ fun DetailScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .aspectRatio(16f / 9f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF2B2E33)),
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFF24262B)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -1109,7 +1115,7 @@ fun DetailScreen(
                     Text(
                         text = if (strings.isThai) "แฟนอาร์ต" else "Fanart",
                         color = Color.White,
-                        fontSize = 16.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
@@ -1129,7 +1135,7 @@ fun DetailScreen(
                                 modifier = Modifier
                                     .width(268.dp)
                                     .aspectRatio(16f / 9f)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(VeloxColors.Elevated),
                             )
                         }
@@ -1142,7 +1148,7 @@ fun DetailScreen(
                     Text(
                         text = if (strings.isThai) "รวมอยู่ในคอลเลกชัน" else "Included In",
                         color = Color.White,
-                        fontSize = 16.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
@@ -1158,6 +1164,7 @@ fun DetailScreen(
                                 showRating = settings.showRatingOnPoster,
                                 blurRating = settings.blurRating,
                                 blurRadius = settings.blurRadius,
+                                centerText = true,
                             ) {
                                 onOpenItem(col.id)
                             }
@@ -1165,37 +1172,41 @@ fun DetailScreen(
                     }
                 }
 
-                // 4. Studios — Yamby clickable underlined comma-separated text links
+                // 4. Studios — Yamby C2109.m5390 clickable underlined comma-separated text links (14.5sp)
                 if (activeItem.studios.isNotEmpty()) {
                     Spacer(Modifier.height(22.dp))
                     Text(
                         text = if (strings.isThai) "สตูดิโอ" else "Studios",
                         color = Color.White,
-                        fontSize = 16.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     Spacer(Modifier.height(8.dp))
                     FlowRow(
                         modifier = Modifier.padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         val studios = activeItem.studios.take(12)
                         studios.forEachIndexed { idx, studio ->
-                            Row {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = studio,
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    fontSize = 13.sp,
+                                    color = Color.White.copy(alpha = 0.80f),
+                                    fontSize = 14.5.sp,
                                     textDecoration = TextDecoration.Underline,
-                                    modifier = Modifier.clickable { onOpenStudio(studio) },
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .clickable { onOpenStudio(studio) }
+                                        .padding(horizontal = 2.dp, vertical = 2.dp),
                                 )
                                 if (idx < studios.lastIndex) {
                                     Text(
-                                        text = ", ",
-                                        color = Color.White.copy(alpha = 0.72f),
-                                        fontSize = 13.sp,
+                                        text = ",",
+                                        color = Color.White.copy(alpha = 0.80f),
+                                        fontSize = 14.5.sp,
+                                        modifier = Modifier.padding(end = 4.dp),
                                     )
                                 }
                             }
@@ -1209,7 +1220,7 @@ fun DetailScreen(
                     Text(
                         text = if (strings.isThai) "แท็ก" else "Tags",
                         color = Color.White,
-                        fontSize = 16.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
@@ -1254,14 +1265,14 @@ fun DetailScreen(
                     Text(
                         text = if (strings.isThai) "ลิงก์" else "Links",
                         color = Color.White,
-                        fontSize = 16.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     Spacer(Modifier.height(10.dp))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(extLinks, key = { "${it.first}_${it.second}" }) { (label, url) ->
                             Row(
@@ -1293,7 +1304,7 @@ fun DetailScreen(
                     Text(
                         text = if (strings.isThai) "แนะนำ" else "Recommended",
                         color = Color.White,
-                        fontSize = 16.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
@@ -1309,6 +1320,7 @@ fun DetailScreen(
                                 showRating = settings.showRatingOnPoster,
                                 blurRating = settings.blurRating,
                                 blurRadius = settings.blurRadius,
+                                centerText = true,
                             ) {
                                 onOpenItem(sim.id)
                             }
@@ -1316,14 +1328,14 @@ fun DetailScreen(
                     }
                 }
 
-                // 8. Media Info — Exact Yamby m5383 layout: plain file header + horizontal stream cards
+                // 8. Media Info — Exact Yamby m5383 layout: plain file header + horizontal 180x300 stream cards
                 val sourcesToShow = playableTarget?.mediaSources.orEmpty()
                 if (sourcesToShow.isNotEmpty()) {
                     Spacer(Modifier.height(22.dp))
                     Text(
                         text = if (strings.isThai) "ข้อมูลสื่อ" else "Media Info",
                         color = Color.White,
-                        fontSize = 16.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
@@ -1340,24 +1352,25 @@ fun DetailScreen(
             }
         }
 
-        // Layer 3: Pinned Floating Top Bar
+        // Layer 3: Pinned Floating Top Bar (Yamby m5352: 16dp horizontal, compact 40dp right icons)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(VeloxColors.Background.copy(alpha = barAlpha))
                 .statusBarsPadding()
                 .height(56.dp)
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = Color.White)
             }
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = item?.name.orEmpty(),
                 color = Color.White.copy(alpha = barAlpha),
                 fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -1368,11 +1381,13 @@ fun DetailScreen(
                     isPlayed = next
                     scope.launch { runCatching { api.setPlayed(itemId, next) } }
                 },
+                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.CheckCircle,
                     contentDescription = null,
                     tint = if (isPlayed) accent else Color.White,
+                    modifier = Modifier.size(24.dp),
                 )
             }
             IconButton(
@@ -1381,28 +1396,31 @@ fun DetailScreen(
                     isFav = next
                     scope.launch { runCatching { api.setFavorite(itemId, next) } }
                 },
+                modifier = Modifier.size(40.dp),
             ) {
                 if (isFav) {
                     Icon(
                         imageVector = Icons.Rounded.Favorite,
                         contentDescription = null,
                         tint = Color(0xFFFF5A7A),
+                        modifier = Modifier.size(24.dp),
                     )
                 } else {
                     Icon(
                         painter = painterResource(R.drawable.ic_yamby_heart_plus),
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }
             Box {
-                IconButton(onClick = { moreMenuOpen = true }) {
+                IconButton(onClick = { moreMenuOpen = true }, modifier = Modifier.size(40.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
                         contentDescription = null,
                         tint = Color.White,
+                        modifier = Modifier.size(24.dp),
                     )
                 }
                 DropdownMenu(
@@ -1505,30 +1523,22 @@ private fun YambyMediaInfoBlock(
                 add("${if (isThai) "เพิ่มแล้ว" else "Added"}: $dt")
             }
         }.joinToString("   ")
-        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-            if (headerName.isNotBlank()) {
-                Text(
-                    text = headerName,
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-            if (metaLine.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = metaLine,
-                    color = Color.White.copy(alpha = 0.88f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal,
-                )
-            }
+        val combinedHeader = listOf(headerName, metaLine).filter { it.isNotBlank() }.joinToString("\n")
+        if (combinedHeader.isNotBlank()) {
+            Text(
+                text = combinedHeader,
+                color = Color.White.copy(alpha = 0.90f),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 20.sp,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
         }
         if (source.mediaStreams.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 itemsIndexed(source.mediaStreams, key = { idx, st -> "ms_${source.id}_${idx}_${st.index}" }) { _, st ->
                     YambyStreamInfoCard(stream = st, isThai = isThai)
@@ -1593,10 +1603,10 @@ private fun YambyStreamInfoCard(
     }
     Column(
         modifier = Modifier
-            .width(188.dp)
-            .heightIn(min = 248.dp)
+            .width(180.dp)
+            .height(300.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF1E2126))
+            .background(Color(0xFF1B1E24))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
@@ -1682,7 +1692,11 @@ private fun YambySpecChip(
             .heightIn(min = if (hasSecondary) 40.dp else 32.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(containerColor)
-            .border(0.8.dp, borderColor, RoundedCornerShape(8.dp))
+            .then(
+                if (borderColor != Color.Transparent) {
+                    Modifier.border(0.8.dp, borderColor, RoundedCornerShape(8.dp))
+                } else Modifier,
+            )
             .bounceClickable(scaleDown = 0.96f, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = if (hasSecondary) 4.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,

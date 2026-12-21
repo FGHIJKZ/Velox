@@ -359,7 +359,7 @@ private fun VeloxRootApp(
                                     nav.popBackStack("main", inclusive = false)
                                 },
                                 floating = settings.homeFloat,
-                                hidden = settings.homeFloatHide && detailHideNav,
+                                hidden = detailHideNav,
                                 modifier = Modifier.align(Alignment.BottomCenter),
                             )
                         }
