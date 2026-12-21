@@ -35,7 +35,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Favorite
@@ -267,7 +266,7 @@ fun DetailScreen(
 
             val screenHeightDp = LocalConfiguration.current.screenHeightDp
             val backdropHeight = (screenHeightDp / 2).coerceAtLeast(360).dp
-            val contentTopPadding = ((screenHeightDp / 2) - 180).coerceAtLeast(180).dp
+            val contentTopPadding = ((screenHeightDp / 2) - 165).coerceAtLeast(195).dp
 
             // Layer 1: Yamby Full-Bleed Parallax Backdrop (respects showFanart)
             Box(
@@ -324,9 +323,13 @@ fun DetailScreen(
                     } else {
                         Text(
                             text = if (activeItem.isEpisode && !activeItem.seriesName.isNullOrBlank()) activeItem.seriesName else activeItem.name,
-                            color = Color.White,
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White.copy(alpha = 0.80f),
+                            fontSize = 30.sp,
+                            lineHeight = 36.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(bottom = 8.dp),
                         )
                     }
 
@@ -354,19 +357,20 @@ fun DetailScreen(
                                     painter = painterResource(R.drawable.ic_yamby_star),
                                     contentDescription = null,
                                     tint = accent,
-                                    modifier = Modifier.size(15.dp),
+                                    modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = String.format(Locale.US, "%.1f", activeItem.communityRating),
                                     color = Color.White,
                                     fontSize = 14.sp,
+                                    lineHeight = 20.sp,
                                     fontWeight = FontWeight.Normal,
                                 )
                             }
                         }
                         if (activeItem.criticRating != null && activeItem.criticRating > 0) {
-                            val isFresh = activeItem.criticRating >= 60
+                            val isFresh = activeItem.criticRating >= 50
                             Row(
                                 modifier = Modifier.align(Alignment.CenterVertically),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -377,45 +381,32 @@ fun DetailScreen(
                                         else R.drawable.ic_yamby_tomato_rotten,
                                     ),
                                     contentDescription = null,
-                                    tint = if (isFresh) accent else Color(0xFF0FC755),
-                                    modifier = Modifier.size(16.dp),
+                                    tint = accent,
+                                    modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = "${activeItem.criticRating}%",
                                     color = Color.White,
                                     fontSize = 14.sp,
+                                    lineHeight = 20.sp,
                                     fontWeight = FontWeight.Normal,
                                 )
                             }
                         }
                         val officialRating = activeItem.officialRating?.trim()?.takeIf { it.isNotEmpty() }
                         if (officialRating != null) {
-                            Box(
+                            Text(
+                                text = officialRating,
+                                color = accent,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier
                                     .align(Alignment.CenterVertically)
-                                    .height(20.dp)
-                                    .widthIn(min = 20.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .border(1.2.dp, accent, RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 4.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = officialRating,
-                                    color = Color.White.copy(alpha = 0.92f),
-                                    style = TextStyle(
-                                        fontSize = 12.sp,
-                                        lineHeight = 14.sp,
-                                        fontWeight = FontWeight.Normal,
-                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                        lineHeightStyle = LineHeightStyle(
-                                            alignment = LineHeightStyle.Alignment.Center,
-                                            trim = LineHeightStyle.Trim.Both,
-                                        ),
-                                    ),
-                                )
-                            }
+                                    .border(1.dp, accent, RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
                         }
                         if (activeItem.effectiveYear != null) {
                             Text(
@@ -455,25 +446,18 @@ fun DetailScreen(
                                     Text(
                                         text = g,
                                         color = Color(0xFFD3E3FD),
-                                        style = TextStyle(
-                                            fontSize = 12.sp,
-                                            lineHeight = 14.sp,
-                                            fontWeight = FontWeight.Normal,
-                                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                            lineHeightStyle = LineHeightStyle(
-                                                alignment = LineHeightStyle.Alignment.Center,
-                                                trim = LineHeightStyle.Trim.Both,
-                                            ),
-                                        ),
+                                        fontSize = 14.sp,
+                                        lineHeight = 20.sp,
+                                        fontWeight = FontWeight.Normal,
                                     )
                                 }
                             }
                         }
                     }
 
-                    // Interactive Yamby Version / Audio / Subtitle Chips (m5348: outlined video, borderless tinted audio/sub)
+                    // Interactive Yamby Version / Audio / Subtitle Chips (m5348: outlined video, translucent audio/sub)
                     if (src != null) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(10.dp))
                         Box {
                             YambySpecChip(
                                 icon = Icons.Rounded.Videocam,
@@ -505,7 +489,7 @@ fun DetailScreen(
                         }
 
                         if (audioStreams.isNotEmpty()) {
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(10.dp))
                             val aPri = chosenAudio?.displayTitle?.takeIf { it.isNotBlank() } ?: chosenAudio?.bestTitle.orEmpty()
                             val aSec = chosenAudio?.title?.takeIf { it.isNotBlank() && !it.equals(aPri, ignoreCase = true) }
                             Box {
@@ -513,9 +497,9 @@ fun DetailScreen(
                                     icon = Icons.Rounded.MusicNote,
                                     primary = aPri,
                                     secondary = aSec,
-                                    showChevron = audioStreams.size > 1,
+                                    showChevron = true,
                                     containerColor = Color(0x802B3A4A),
-                                    borderColor = Color.Transparent,
+                                    borderColor = Color(0x2EFFFFFF),
                                     onClick = { if (audioStreams.size > 1) audioMenuOpen = true },
                                 )
                                 DropdownMenu(
@@ -544,7 +528,7 @@ fun DetailScreen(
                         }
 
                         if (subStreams.isNotEmpty()) {
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(10.dp))
                             val sPri = if (chosenSub == null) {
                                 strings.subOff
                             } else {
@@ -600,7 +584,7 @@ fun DetailScreen(
 
                     // Yamby Compact Left-Aligned Play / Split-Progress Resume (8dp radius, dual-clipped text) + Engine Dropdown
                     if (playableTarget != null) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(12.dp))
                         val hasResume = playableTarget.playbackPositionTicks > 0L && playableTarget.progressFraction in 0.01f..0.96f
                         val playLabel = if (hasResume) {
                             "${strings.resume} (${strings.remainingLabel(playableTarget.remainingSeconds)})"
@@ -833,7 +817,7 @@ fun DetailScreen(
 
                 // Horizontal 16:9 Episodes Carousel with Yamby Duration Pill + Wavy Progress + < # > Switcher
                 if (episodes.isNotEmpty()) {
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(18.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -847,7 +831,7 @@ fun DetailScreen(
                         Text(
                             text = seasonLabel,
                             color = Color.White,
-                            fontSize = 18.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f),
                         )
@@ -950,15 +934,15 @@ fun DetailScreen(
 
                 // Cast — Yamby Portrait Rounded-Rect Cards with 3 centered lines
                 if (activeItem.people.isNotEmpty()) {
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(18.dp))
                     Text(
                         text = if (strings.isThai) "นักแสดง" else "Cast",
                         color = Color.White,
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -980,15 +964,15 @@ fun DetailScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .aspectRatio(2f / 3f)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(VeloxColors.Elevated),
                                 )
                                 Spacer(Modifier.height(5.dp))
                                 Text(
                                     text = person.name,
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    lineHeight = 15.sp,
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 17.sp,
                                     fontWeight = FontWeight.Normal,
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
@@ -999,8 +983,8 @@ fun DetailScreen(
                                     Text(
                                         text = person.role,
                                         color = VeloxColors.Muted,
-                                        fontSize = 10.5.sp,
-                                        lineHeight = 13.5.sp,
+                                        fontSize = 11.sp,
+                                        lineHeight = 14.sp,
                                         fontWeight = FontWeight.Normal,
                                         textAlign = TextAlign.Center,
                                         maxLines = 1,
@@ -1012,8 +996,8 @@ fun DetailScreen(
                                     Text(
                                         text = person.type,
                                         color = VeloxColors.Muted.copy(alpha = 0.72f),
-                                        fontSize = 10.sp,
-                                        lineHeight = 13.sp,
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 13.5.sp,
                                         fontWeight = FontWeight.Normal,
                                         textAlign = TextAlign.Center,
                                         maxLines = 1,
@@ -1028,15 +1012,15 @@ fun DetailScreen(
 
                 // 1. Chapters — Yamby 16:9 Scene Cards with Clapper Placeholder + Centered Name & Time Below
                 if (activeItem.chapters.isNotEmpty() && playableTarget != null) {
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(18.dp))
                     Text(
                         text = if (strings.isThai) "บท" else "Chapters",
                         color = Color.White,
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1109,17 +1093,17 @@ fun DetailScreen(
                     }
                 }
 
-                // 2. Fanart / Backdrops (show even for 1 backdrop, 268dp wide like Yamby)
+                // 2. Fanart / Backdrops (Yamby d2.C1428: height 150dp, aspectRatio 1.77f, 10dp radius)
                 if (activeItem.backdropImageTags.isNotEmpty() && settings.showFanart) {
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(18.dp))
                     Text(
                         text = if (strings.isThai) "แฟนอาร์ต" else "Fanart",
                         color = Color.White,
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1133,9 +1117,9 @@ fun DetailScreen(
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .width(268.dp)
-                                    .aspectRatio(16f / 9f)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .height(150.dp)
+                                    .aspectRatio(1.77f)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(VeloxColors.Elevated),
                             )
                         }
@@ -1144,15 +1128,15 @@ fun DetailScreen(
 
                 // 3. Included In Collections (BoxSets)
                 if (collections.isNotEmpty()) {
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(18.dp))
                     Text(
                         text = if (strings.isThai) "รวมอยู่ในคอลเลกชัน" else "Included In",
                         color = Color.White,
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1174,11 +1158,11 @@ fun DetailScreen(
 
                 // 4. Studios — Yamby C2109.m5390 clickable underlined comma-separated text links (14.5sp)
                 if (activeItem.studios.isNotEmpty()) {
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(18.dp))
                     Text(
                         text = if (strings.isThai) "สตูดิโอ" else "Studios",
                         color = Color.White,
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
@@ -1216,15 +1200,15 @@ fun DetailScreen(
 
                 // 5. Tags
                 if (activeItem.tags.isNotEmpty()) {
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(18.dp))
                     Text(
                         text = if (strings.isThai) "แท็ก" else "Tags",
                         color = Color.White,
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     FlowRow(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1261,15 +1245,15 @@ fun DetailScreen(
                     }
                 }
                 if (extLinks.isNotEmpty()) {
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(18.dp))
                     Text(
                         text = if (strings.isThai) "ลิงก์" else "Links",
                         color = Color.White,
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1277,22 +1261,23 @@ fun DetailScreen(
                         items(extLinks, key = { "${it.first}_${it.second}" }) { (label, url) ->
                             Row(
                                 modifier = Modifier
+                                    .height(32.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .border(0.9.dp, Color(0x45FFFFFF), RoundedCornerShape(8.dp))
+                                    .border(1.dp, Color(0xFF44474F), RoundedCornerShape(8.dp))
                                     .bounceClickable {
                                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                    .padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_yamby_link),
                                     contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.88f),
-                                    modifier = Modifier.size(16.dp),
+                                    tint = accent,
+                                    modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(Modifier.width(7.dp))
-                                Text(label, color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp, fontWeight = FontWeight.Normal)
+                                Spacer(Modifier.width(8.dp))
+                                Text(label, color = Color.White.copy(alpha = 0.92f), fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                             }
                         }
                     }
@@ -1300,15 +1285,15 @@ fun DetailScreen(
 
                 // 7. Recommended / Similar (Yamby "แนะนำ")
                 if (similar.isNotEmpty()) {
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(18.dp))
                     Text(
                         text = if (strings.isThai) "แนะนำ" else "Recommended",
                         color = Color.White,
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1331,15 +1316,15 @@ fun DetailScreen(
                 // 8. Media Info — Exact Yamby m5383 layout: plain file header + horizontal 180x300 stream cards
                 val sourcesToShow = playableTarget?.mediaSources.orEmpty()
                 if (sourcesToShow.isNotEmpty()) {
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(18.dp))
                     Text(
                         text = if (strings.isThai) "ข้อมูลสื่อ" else "Media Info",
                         color = Color.White,
-                        fontSize = 18.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     sourcesToShow.forEach { ms ->
                         YambyMediaInfoBlock(
                             source = ms,
@@ -1365,11 +1350,11 @@ fun DetailScreen(
             IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, tint = Color.White)
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(16.dp))
             Text(
                 text = item?.name.orEmpty(),
                 color = Color.White.copy(alpha = barAlpha),
-                fontSize = 17.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1384,7 +1369,7 @@ fun DetailScreen(
                 modifier = Modifier.size(40.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.CheckCircle,
+                    painter = painterResource(if (isPlayed) R.drawable.ic_yamby_done else R.drawable.ic_yamby_undone),
                     contentDescription = null,
                     tint = if (isPlayed) accent else Color.White,
                     modifier = Modifier.size(24.dp),
@@ -1500,10 +1485,12 @@ internal fun formatEmbyDateTime(iso: String?, zoneId: ZoneId = ZoneId.systemDefa
     }.getOrNull()
 }
 
-private fun formatStreamBitrate(bps: Long?): String? {
+internal fun formatStreamBitrate(bps: Long?): String? {
     if (bps == null || bps <= 0L) return null
-    return if (bps >= 1_000_000L) String.format(Locale.US, "%.2f Mbps", bps / 1_000_000.0)
-    else "${bps / 1000L} kbps"
+    val kbps = bps / 1024.0
+    val mbps = kbps / 1024.0
+    return if (mbps > 1.0) String.format(Locale.US, "%.2f Mbps", mbps)
+    else "${kbps.toInt()} kbps"
 }
 
 @Composable
@@ -1605,41 +1592,29 @@ private fun YambyStreamInfoCard(
         modifier = Modifier
             .width(180.dp)
             .height(300.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(Color(0xFF1B1E24))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+            .padding(12.dp),
     ) {
-        when {
-            stream.type.equals("Video", ignoreCase = true) -> Icon(
-                imageVector = Icons.Rounded.Movie,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.88f),
-                modifier = Modifier.size(18.dp),
-            )
-            stream.type.equals("Audio", ignoreCase = true) -> Icon(
-                imageVector = Icons.Rounded.MusicNote,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.88f),
-                modifier = Modifier.size(18.dp),
-            )
-            else -> Icon(
-                painter = painterResource(R.drawable.ic_yamby_subtitles),
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.88f),
-                modifier = Modifier.size(18.dp),
-            )
+        val streamIconRes = when {
+            stream.type.equals("Video", ignoreCase = true) -> R.drawable.ic_yamby_video_stream
+            stream.type.equals("Audio", ignoreCase = true) -> R.drawable.ic_yamby_audio_stream
+            else -> R.drawable.ic_yamby_subtitle_stream
         }
+        Icon(
+            painter = painterResource(streamIconRes),
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.88f),
+            modifier = Modifier.size(24.dp),
+        )
         Spacer(Modifier.height(4.dp))
-        lines.forEach { line ->
-            Text(
-                text = line,
-                color = Color.White.copy(alpha = 0.72f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Normal,
-                lineHeight = 16.5.sp,
-            )
-        }
+        Text(
+            text = lines.joinToString("\n"),
+            color = Color.White.copy(alpha = 0.72f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Normal,
+            lineHeight = 16.sp,
+        )
     }
 }
 
@@ -1722,9 +1697,9 @@ private fun YambySpecChip(
                 text = primary,
                 color = Color.White.copy(alpha = 0.94f),
                 style = TextStyle(
-                    fontSize = 12.sp,
-                    lineHeight = 14.5.sp,
-                    fontWeight = FontWeight.Normal,
+                    fontSize = 13.5.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
                     platformStyle = noPad,
                     lineHeightStyle = compactLineStyle,
                 ),

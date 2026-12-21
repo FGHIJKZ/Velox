@@ -12,6 +12,7 @@ import com.velox.player.data.model.VeloxBackupPayload
 import com.velox.player.data.model.normalizeServerUrl
 import com.velox.player.ui.i18n.formatYambyTrackLabels
 import com.velox.player.ui.screens.formatEmbyDateTime
+import com.velox.player.ui.screens.formatStreamBitrate
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -159,5 +160,12 @@ class VeloxCoreTest {
             "2024/12/29 17:28",
             formatEmbyDateTime("2024-12-29T10:28:15+00:00", bangkok),
         )
+    }
+
+    @Test
+    fun formatStreamBitrateUsesBase1024LikeYamby() {
+        assertEquals("3.29 Mbps", formatStreamBitrate(3_450_000L))
+        assertEquals("187 kbps", formatStreamBitrate(192_000L))
+        assertEquals(null, formatStreamBitrate(0L))
     }
 }

@@ -50,13 +50,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ManageSearch
-import androidx.compose.material.icons.automirrored.rounded.ManageSearch
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -484,6 +478,7 @@ fun BoxScope.YambyPosterOverlays(
     }
 
     if (showRating && item.communityRating != null && item.communityRating > 0.0) {
+        val ratingAccent = LocalVeloxAccent.current
         val ratingText = if (item.communityRating >= 9.95) {
             "10"
         } else {
@@ -500,7 +495,7 @@ fun BoxScope.YambyPosterOverlays(
                         lineTo(0f, size.height)
                         close()
                     }
-                    drawPath(p, color = Color(0xFFC4D5E8))
+                    drawPath(p, color = ratingAccent)
                 },
         ) {
             Text(
@@ -551,7 +546,7 @@ fun VeloxPosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .background(VeloxColors.Elevated),
         ) {
             AsyncImage(
@@ -593,11 +588,12 @@ fun VeloxPosterCard(
             }
             YambyPosterOverlays(item = item, showRating = showRating)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(5.dp))
         Text(
             text = item.name,
             color = VeloxColors.Foreground,
             fontSize = 12.5.sp,
+            lineHeight = 16.sp,
             fontWeight = if (centerText) FontWeight.Normal else FontWeight.Medium,
             textAlign = if (centerText) TextAlign.Center else TextAlign.Start,
             maxLines = 1,
@@ -609,6 +605,7 @@ fun VeloxPosterCard(
                 text = "${item.effectiveYear}",
                 color = VeloxColors.Muted,
                 fontSize = 11.5.sp,
+                lineHeight = 14.sp,
                 textAlign = if (centerText) TextAlign.Center else TextAlign.Start,
                 maxLines = 1,
                 modifier = Modifier.fillMaxWidth(),
@@ -757,9 +754,9 @@ fun VeloxFloatingNavBar(
 ) {
     val accent = LocalVeloxAccent.current
     val items = listOf(
-        Triple(Icons.Rounded.Home, Icons.Outlined.Home, "Home"),
-        Triple(Icons.AutoMirrored.Rounded.ManageSearch, Icons.AutoMirrored.Outlined.ManageSearch, "Search"),
-        Triple(Icons.Rounded.Star, Icons.Outlined.StarOutline, "Favorites"),
+        R.drawable.ic_yamby_nav_home to "Home",
+        R.drawable.ic_yamby_nav_search to "Search",
+        R.drawable.ic_yamby_nav_favorite to "Favorites",
     )
 
     if (!floating) {
@@ -777,7 +774,7 @@ fun VeloxFloatingNavBar(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                items.forEachIndexed { idx, (activeIcon, idleIcon, desc) ->
+                items.forEachIndexed { idx, (iconRes, desc) ->
                     val selected = idx == selectedIndex
                     val tint by animateColorAsState(
                         targetValue = if (selected) accent else Color(0xFFB4BCD0),
@@ -792,7 +789,7 @@ fun VeloxFloatingNavBar(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = if (selected) activeIcon else idleIcon,
+                            painter = painterResource(iconRes),
                             contentDescription = desc,
                             tint = tint,
                             modifier = Modifier.size(24.dp),
@@ -855,7 +852,7 @@ fun VeloxFloatingNavBar(
                     horizontalArrangement = Arrangement.spacedBy(slotGap),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    items.forEachIndexed { idx, (activeIcon, idleIcon, desc) ->
+                    items.forEachIndexed { idx, (iconRes, desc) ->
                         val selected = idx == selectedIndex
                         val tint by animateColorAsState(
                             targetValue = if (selected) Color.White else Color(0xFFD0D6E0),
@@ -869,7 +866,7 @@ fun VeloxFloatingNavBar(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = if (selected) activeIcon else idleIcon,
+                                painter = painterResource(iconRes),
                                 contentDescription = desc,
                                 tint = tint,
                                 modifier = Modifier.size(24.dp),
