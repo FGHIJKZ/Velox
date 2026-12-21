@@ -149,7 +149,9 @@ data class MediaItem(
     val productionYear: Int? = null,
     val premiereDate: String? = null,
     val communityRating: Double? = null,
+    val criticRating: Int? = null,
     val officialRating: String? = null,
+    val tagline: String? = null,
     val runTimeTicks: Long? = null,
     val seriesId: String? = null,
     val seriesName: String? = null,
@@ -162,11 +164,15 @@ data class MediaItem(
     val collectionType: String? = null,
     val primaryImageTag: String? = null,
     val backdropImageTag: String? = null,
+    val backdropImageTags: List<String> = emptyList(),
     val logoImageTag: String? = null,
     val parentLogoImageTag: String? = null,
     val parentBackdropImageTag: String? = null,
     val parentBackdropItemId: String? = null,
     val genres: List<String> = emptyList(),
+    val studios: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val externalUrls: List<ExternalLink> = emptyList(),
     val people: List<PersonRef> = emptyList(),
     val mediaSources: List<MediaSource> = emptyList(),
     val chapters: List<ChapterItem> = emptyList(),
@@ -219,6 +225,12 @@ data class MediaItem(
 }
 
 @Serializable
+data class ExternalLink(
+    val name: String = "",
+    val url: String = "",
+)
+
+@Serializable
 data class PersonRef(
     val id: String = "",
     val name: String = "",
@@ -231,6 +243,7 @@ data class PersonRef(
 data class MediaSource(
     val id: String = "",
     val name: String = "",
+    val path: String? = null,
     val container: String? = null,
     val size: Long? = null,
     val bitrate: Long? = null,
@@ -247,11 +260,15 @@ data class MediaSource(
     val shortBadge: String
         get() {
             val v = videoStream
+            val serverLabel = v?.displayTitle?.trim()?.takeIf { it.isNotEmpty() }
+            if (serverLabel != null) return serverLabel
+            val w = v?.width ?: 0
             val h = v?.height ?: 0
             val res = when {
-                h >= 2000 -> "4K"
-                h >= 1000 -> "1080p"
-                h >= 700 -> "720p"
+                w >= 3800 || h >= 2000 -> "4K"
+                w >= 2500 || h >= 1400 -> "2K"
+                w >= 1900 || h >= 1000 -> "1080p"
+                w >= 1200 || h >= 700 -> "720p"
                 h > 0 -> "${h}p"
                 else -> container?.uppercase() ?: "HD"
             }
@@ -287,6 +304,7 @@ data class MediaStream(
 data class ChapterItem(
     val name: String = "",
     val startPositionTicks: Long = 0L,
+    val imageTag: String? = null,
 ) {
     val startMs: Long get() = startPositionTicks / 10_000L
 }

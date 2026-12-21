@@ -3,6 +3,8 @@ package com.velox.player
 import com.velox.player.data.api.deduplicateItems
 import com.velox.player.data.model.AppSettings
 import com.velox.player.data.model.MediaItem
+import com.velox.player.data.model.MediaSource
+import com.velox.player.data.model.MediaStream
 import com.velox.player.data.model.PlayerEngine
 import com.velox.player.data.model.ServerProfile
 import com.velox.player.data.model.ServerType
@@ -117,5 +119,29 @@ class VeloxCoreTest {
         val legacyJson = """{"id":"s2","name":"Old","baseUrl":"http://x","userId":"u","username":"a","accessToken":"t"}"""
         val legacy = json.decodeFromString<ServerProfile>(legacyJson)
         assertTrue(legacy.hiddenLibraryIds.isEmpty())
+    }
+
+    @Test
+    fun shortBadgePrefersServerDisplayTitleAndDetectsScope4KByWidth() {
+        val withDisplayTitle = MediaSource(
+            mediaStreams = listOf(
+                MediaStream(type = "Video", codec = "h264", width = 3840, height = 1608, displayTitle = "4K H264"),
+            ),
+        )
+        assertEquals("4K H264", withDisplayTitle.shortBadge)
+
+        val scope4KFallback = MediaSource(
+            mediaStreams = listOf(
+                MediaStream(type = "Video", codec = "hevc", width = 3840, height = 1600, displayTitle = null),
+            ),
+        )
+        assertEquals("4K HEVC", scope4KFallback.shortBadge)
+
+        val fhdFallback = MediaSource(
+            mediaStreams = listOf(
+                MediaStream(type = "Video", codec = "h264", width = 1920, height = 804, displayTitle = null),
+            ),
+        )
+        assertEquals("1080p H264", fhdFallback.shortBadge)
     }
 }

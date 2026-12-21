@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,6 +79,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,6 +89,7 @@ import coil3.compose.AsyncImage
 import com.velox.player.data.api.MediaServerApi
 import com.velox.player.data.model.AppSettings
 import com.velox.player.data.model.MediaItem
+import com.velox.player.data.model.MediaSource
 import com.velox.player.data.model.PlayerEngine
 import com.velox.player.ui.components.VeloxExpressiveLoader
 import com.velox.player.ui.components.VeloxMiniWavyProgress
@@ -134,6 +137,7 @@ fun DetailScreen(
     var selectedSeasonIdx by remember(itemId) { mutableIntStateOf(0) }
     var episodes by remember(itemId) { mutableStateOf<List<MediaItem>>(emptyList()) }
     var similar by remember(itemId) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var collections by remember(itemId) { mutableStateOf<List<MediaItem>>(emptyList()) }
     var isFav by remember(itemId) { mutableStateOf(false) }
     var isPlayed by remember(itemId) { mutableStateOf(false) }
     var engineMenuOpen by remember { mutableStateOf(false) }
@@ -153,6 +157,7 @@ fun DetailScreen(
             coroutineScope {
                 val verDef = async { api.findAlternateVersions(detail) }
                 val simDef = async { api.getSimilar(detail.id) }
+                val colDef = async { api.getItemCollections(detail.id) }
                 val seriesTargetId = if (detail.isSeries) detail.id else detail.seriesId
                 val seaDef = async {
                     if (!seriesTargetId.isNullOrBlank()) runCatching { api.getSeasons(seriesTargetId) }.getOrDefault(emptyList())
@@ -169,6 +174,7 @@ fun DetailScreen(
                     if (matchIdx >= 0) selectedVersionIdx = matchIdx
                 }
                 similar = simDef.await()
+                collections = colDef.await()
                 val loadedSeasons = seaDef.await()
                 seasons = loadedSeasons
                 if (loadedSeasons.isNotEmpty() && !seriesTargetId.isNullOrBlank()) {
@@ -310,27 +316,111 @@ fun DetailScreen(
                     }
 
                     Spacer(Modifier.height(6.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         if (activeItem.communityRating != null && activeItem.communityRating > 0) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Star, contentDescription = null, tint = VeloxColors.Amber, modifier = Modifier.size(16.dp))
+                            Row(
+                                modifier = Modifier.align(Alignment.CenterVertically),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.Star, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(3.dp))
                                 Text(
                                     text = String.format(Locale.US, "%.1f", activeItem.communityRating),
                                     color = Color.White,
                                     fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
+                        if (activeItem.criticRating != null && activeItem.criticRating > 0) {
+                            Row(
+                                modifier = Modifier.align(Alignment.CenterVertically),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(accent),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "RT",
+                                        color = Color(0xFF071B36),
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "${activeItem.criticRating}%",
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
+                        val officialRating = activeItem.officialRating?.trim()?.takeIf { it.isNotEmpty() }
+                        if (officialRating != null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                            ) {
+                                Text(
+                                    text = officialRating,
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
                                 )
                             }
                         }
                         if (activeItem.effectiveYear != null) {
-                            Text("${activeItem.effectiveYear}", color = Color.White.copy(alpha = 0.88f), fontSize = 14.sp)
+                            Text(
+                                text = "${activeItem.effectiveYear}",
+                                color = Color.White.copy(alpha = 0.88f),
+                                fontSize = 14.sp,
+                                modifier = Modifier.align(Alignment.CenterVertically),
+                            )
                         }
                         if (activeItem.runtimeMinutes != null) {
-                            Text(strings.durationLabel(activeItem.runtimeMinutes!!), color = Color.White.copy(alpha = 0.88f), fontSize = 14.sp)
+                            Text(
+                                text = strings.durationLabel(activeItem.runtimeMinutes!!),
+                                color = Color.White.copy(alpha = 0.88f),
+                                fontSize = 14.sp,
+                                modifier = Modifier.align(Alignment.CenterVertically),
+                            )
+                        }
+                    }
+
+                    // Yamby Genre Pills — directly below metadata, above spec chips
+                    if (activeItem.genres.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            activeItem.genres.take(6).forEach { g ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFF1F3854))
+                                        .bounceClickable { onOpenGenre(g) }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Text(
+                                        text = g,
+                                        color = Color.White.copy(alpha = 0.92f),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Normal,
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -658,41 +748,42 @@ fun DetailScreen(
                         }
                     }
 
-                    // Overview
+                    // Yamby Tagline + Overview (3 lines expandable) + Director
+                    val tagline = activeItem.tagline?.trim().orEmpty()
+                    if (tagline.isNotEmpty()) {
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = tagline,
+                            color = Color.White,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontStyle = FontStyle.Italic,
+                        )
+                    }
+
                     val overview = activeItem.overview?.trim().orEmpty()
                     if (overview.isNotEmpty()) {
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(if (tagline.isNotEmpty()) 6.dp else 16.dp))
                         Text(
                             text = overview,
                             color = Color.White.copy(alpha = 0.86f),
                             fontSize = 14.sp,
                             lineHeight = 20.sp,
-                            maxLines = if (expandOverview) Int.MAX_VALUE else 4,
+                            maxLines = if (expandOverview) Int.MAX_VALUE else 3,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.clickable { expandOverview = !expandOverview },
                         )
                     }
 
-                    // Tappable Genre chips
-                    if (activeItem.genres.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            activeItem.genres.take(6).forEach { g ->
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(VeloxColors.SkyAccentSoft.copy(alpha = 0.45f))
-                                        .border(0.8.dp, VeloxColors.SkyAccent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
-                                        .bounceClickable { onOpenGenre(g) }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                                ) {
-                                    Text(g, color = VeloxColors.SkyAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
+                    val director = activeItem.people.firstOrNull { it.type.equals("Director", ignoreCase = true) }
+                    if (director != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "${if (strings.isThai) "ผู้กำกับ" else "Director"}: ${director.name}",
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 13.5.sp,
+                            modifier = Modifier.clickable { onOpenPerson(director.id, director.name) },
+                        )
                     }
                 }
 
@@ -813,14 +904,14 @@ fun DetailScreen(
                     }
                 }
 
-                // Cast & Crew
+                // Cast — Yamby Portrait Rounded-Rect Cards
                 if (activeItem.people.isNotEmpty()) {
                     Spacer(Modifier.height(22.dp))
                     Text(
-                        text = strings.castAndCrew,
+                        text = if (strings.isThai) "นักแสดง" else "Cast",
                         color = Color.White,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 24.dp),
                     )
                     Spacer(Modifier.height(10.dp))
@@ -828,14 +919,13 @@ fun DetailScreen(
                         contentPadding = PaddingValues(horizontal = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(activeItem.people.take(18), key = { "${it.id}_${it.name}" }) { person ->
+                        items(activeItem.people.take(20), key = { "${it.id}_${it.name}" }) { person ->
                             val pUrl = remember(person.id, person.primaryImageTag) {
-                                api.buildImageUrl(person.id, "Primary", person.primaryImageTag, 300)
+                                api.buildImageUrl(person.id, "Primary", person.primaryImageTag, 320)
                             }
                             Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
-                                    .width(84.dp)
+                                    .width(100.dp)
                                     .bounceClickable { onOpenPerson(person.id, person.name) },
                             ) {
                                 AsyncImage(
@@ -843,12 +933,13 @@ fun DetailScreen(
                                     contentDescription = person.name,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(74.dp)
-                                        .clip(CircleShape)
+                                        .fillMaxWidth()
+                                        .aspectRatio(2f / 3f)
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(VeloxColors.Elevated),
                                 )
                                 Spacer(Modifier.height(6.dp))
-                                Text(person.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(person.name, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (!person.role.isNullOrBlank()) {
                                     Text(person.role, color = VeloxColors.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
@@ -857,82 +948,248 @@ fun DetailScreen(
                     }
                 }
 
-                // Yamby Horizontal Media Info Cards
-                if (src != null) {
+                // 1. Chapters — 16:9 Scene Cards (tap to jump straight to timestamp)
+                if (activeItem.chapters.isNotEmpty() && playableTarget != null) {
                     Spacer(Modifier.height(22.dp))
                     Text(
-                        text = if (strings.isThai) "ข้อมูลไฟล์สื่อ" else "Media Info",
+                        text = if (strings.isThai) "บท" else "Chapters",
                         color = Color.White,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 24.dp),
                     )
                     Spacer(Modifier.height(10.dp))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        src.videoStream?.let { v ->
-                            item {
-                                MediaInfoCard(
-                                    title = if (strings.isThai) "วิดีโอ" else "Video",
-                                    lines = listOfNotNull(
-                                        "${v.width ?: 0}x${v.height ?: 0}",
-                                        v.codec?.uppercase(),
-                                        v.videoRange?.takeIf { it.isNotBlank() },
-                                        src.size?.let { "${String.format(Locale.US, "%.2f", it / 1_073_741_824.0)} GB" },
-                                    ),
-                                )
+                        itemsIndexed(activeItem.chapters, key = { idx, ch -> "ch_${idx}_${ch.startPositionTicks}" }) { idx, ch ->
+                            val chUrl = remember(activeItem.id, idx, ch.imageTag) {
+                                api.buildIndexedImageUrl(activeItem.id, "Chapter", idx, ch.imageTag, 460)
                             }
-                        }
-                        if (audioStreams.isNotEmpty()) {
-                            item {
-                                MediaInfoCard(
-                                    title = if (strings.isThai) "เสียง (${audioStreams.size})" else "Audio (${audioStreams.size})",
-                                    lines = audioStreams.take(3).map { it.bestTitle },
-                                )
-                            }
-                        }
-                        if (subStreams.isNotEmpty()) {
-                            item {
-                                MediaInfoCard(
-                                    title = if (strings.isThai) "ซับไตเติล (${subStreams.size})" else "Subtitles (${subStreams.size})",
-                                    lines = subStreams.take(3).map { it.bestTitle },
+                            Column(
+                                modifier = Modifier
+                                    .width(176.dp)
+                                    .bounceClickable {
+                                        onPlay(
+                                            playableTarget,
+                                            playableTarget.mediaSources.firstOrNull()?.id,
+                                            settings.defaultEngine,
+                                            ch.startMs,
+                                            chosenAudio?.language,
+                                            if (selectedSubIdx == -1) "off" else chosenSub?.language,
+                                        )
+                                    },
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(16f / 9f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(VeloxColors.Elevated),
+                                ) {
+                                    AsyncImage(
+                                        model = chUrl,
+                                        contentDescription = ch.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(7.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color(0xB8000000))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    ) {
+                                        Text(
+                                            text = formatChapterTime(ch.startMs),
+                                            color = Color.White,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = ch.name.ifBlank { "${if (strings.isThai) "บทที่" else "Chapter"} ${idx + 1}" },
+                                    color = VeloxColors.Foreground,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
                     }
                 }
 
-                // External Links (IMDb / TMDB)
-                val extLinks = buildList {
-                    activeItem.providerIds.entries.firstOrNull { it.key.equals("imdb", true) }?.value?.takeIf { it.isNotBlank() }?.let {
-                        add("IMDb" to "https://www.imdb.com/title/$it")
+                // 2. Backdrop Gallery (when item has multiple backdrops)
+                if (activeItem.backdropImageTags.size > 1 && settings.showFanart) {
+                    Spacer(Modifier.height(22.dp))
+                    Text(
+                        text = if (strings.isThai) "ภาพพื้นหลัง" else "Backdrops",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        itemsIndexed(activeItem.backdropImageTags, key = { idx, tag -> "bg_${idx}_$tag" }) { idx, tag ->
+                            val bgUrl = remember(activeItem.id, idx, tag) {
+                                api.buildIndexedImageUrl(activeItem.id, "Backdrop", idx, tag, 720)
+                            }
+                            AsyncImage(
+                                model = bgUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .width(220.dp)
+                                    .aspectRatio(16f / 9f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(VeloxColors.Elevated),
+                            )
+                        }
                     }
-                    activeItem.providerIds.entries.firstOrNull { it.key.equals("tmdb", true) }?.value?.takeIf { it.isNotBlank() }?.let {
-                        val kind = if (activeItem.isSeries || activeItem.isEpisode) "tv" else "movie"
-                        add("TMDB" to "https://www.themoviedb.org/$kind/$it")
+                }
+
+                // 3. Included In Collections (BoxSets)
+                if (collections.isNotEmpty()) {
+                    Spacer(Modifier.height(22.dp))
+                    Text(
+                        text = if (strings.isThai) "รวมอยู่ในคอลเลกชัน" else "Included In",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(collections, key = { "col_${it.id}" }) { col ->
+                            VeloxPosterCard(
+                                item = col,
+                                api = api,
+                                showRating = settings.showRatingOnPoster,
+                                blurRating = settings.blurRating,
+                                blurRadius = settings.blurRadius,
+                            ) {
+                                onOpenItem(col.id)
+                            }
+                        }
+                    }
+                }
+
+                // 4. Studios
+                if (activeItem.studios.isNotEmpty()) {
+                    Spacer(Modifier.height(22.dp))
+                    Text(
+                        text = if (strings.isThai) "สตูดิโอ" else "Studios",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    FlowRow(
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        activeItem.studios.take(10).forEach { studio ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0x661C222D))
+                                    .border(0.8.dp, Color(0x28FFFFFF), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(studio, color = Color.White.copy(alpha = 0.90f), fontSize = 12.5.sp)
+                            }
+                        }
+                    }
+                }
+
+                // 5. Tags
+                if (activeItem.tags.isNotEmpty()) {
+                    Spacer(Modifier.height(22.dp))
+                    Text(
+                        text = if (strings.isThai) "แท็ก" else "Tags",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    FlowRow(
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        activeItem.tags.take(16).forEach { tag ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0x661C222D))
+                                    .border(0.8.dp, Color(0x28FFFFFF), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                            ) {
+                                Text(tag, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+
+                // 6. External Links (prefer Emby ExternalUrls, fallback to IMDb / TMDB ProviderIds)
+                val extLinks = remember(activeItem.externalUrls, activeItem.providerIds, activeItem.type) {
+                    if (activeItem.externalUrls.isNotEmpty()) {
+                        activeItem.externalUrls.map { it.name to it.url }
+                    } else {
+                        buildList {
+                            activeItem.providerIds.entries.firstOrNull { it.key.equals("imdb", true) }?.value?.takeIf { it.isNotBlank() }?.let {
+                                add("IMDb" to "https://www.imdb.com/title/$it")
+                            }
+                            activeItem.providerIds.entries.firstOrNull { it.key.equals("tmdb", true) }?.value?.takeIf { it.isNotBlank() }?.let {
+                                val kind = if (activeItem.isSeries || activeItem.isEpisode) "tv" else "movie"
+                                add("TMDB" to "https://www.themoviedb.org/$kind/$it")
+                            }
+                        }
                     }
                 }
                 if (extLinks.isNotEmpty()) {
-                    Spacer(Modifier.height(20.dp))
-                    Row(
+                    Spacer(Modifier.height(22.dp))
+                    Text(
+                        text = if (strings.isThai) "ลิงก์ภายนอก" else "External Links",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    FlowRow(
                         modifier = Modifier.padding(horizontal = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         extLinks.forEach { (label, url) ->
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(VeloxColors.Surface)
-                                    .border(0.8.dp, VeloxColors.CardBorder, RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0x661C222D))
+                                    .border(0.8.dp, Color(0x28FFFFFF), RoundedCornerShape(8.dp))
                                     .bounceClickable {
                                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(label, color = VeloxColors.SkyAccent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                Text(label, color = accent, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
                                 Spacer(Modifier.width(5.dp))
                                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = VeloxColors.Muted, modifier = Modifier.size(14.dp))
                             }
@@ -940,20 +1197,20 @@ fun DetailScreen(
                     }
                 }
 
-                // Similar
+                // 7. Similar / More Like This (above Media Info, matching Yamby order)
                 if (similar.isNotEmpty()) {
                     Spacer(Modifier.height(22.dp))
                     Text(
                         text = strings.similar,
                         color = Color.White,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 24.dp),
                     )
                     Spacer(Modifier.height(10.dp))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(similar, key = { it.id }) { sim ->
                             VeloxPosterCard(
@@ -965,6 +1222,28 @@ fun DetailScreen(
                             ) {
                                 onOpenItem(sim.id)
                             }
+                        }
+                    }
+                }
+
+                // 8. Media Info — At the very bottom (Yamby full-width MediaSource cards)
+                val sourcesToShow = playableTarget?.mediaSources.orEmpty()
+                if (sourcesToShow.isNotEmpty()) {
+                    Spacer(Modifier.height(22.dp))
+                    Text(
+                        text = if (strings.isThai) "ข้อมูลสื่อ" else "Media Info",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        sourcesToShow.forEach { ms ->
+                            YambyMediaInfoBlock(source = ms, isThai = strings.isThai, accent = accent)
                         }
                     }
                 }
@@ -1023,20 +1302,86 @@ fun DetailScreen(
     }
 }
 
+private fun formatChapterTime(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val h = totalSec / 3600L
+    val m = (totalSec % 3600L) / 60L
+    val s = totalSec % 60L
+    return if (h > 0L) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+    else String.format(Locale.US, "%02d:%02d", m, s)
+}
+
 @Composable
-private fun MediaInfoCard(title: String, lines: List<String>) {
+private fun YambyMediaInfoBlock(
+    source: MediaSource,
+    isThai: Boolean,
+    accent: Color,
+) {
     Column(
         modifier = Modifier
-            .width(172.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(VeloxColors.Surface)
-            .border(0.8.dp, VeloxColors.CardBorder, RoundedCornerShape(12.dp))
-            .padding(12.dp),
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0x551C222D))
+            .border(0.8.dp, Color(0x22FFFFFF), RoundedCornerShape(10.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(title, color = VeloxColors.SkyAccent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        lines.forEach { line ->
-            Text(line, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (source.name.isNotBlank()) {
+            Text(
+                text = source.name,
+                color = Color.White,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val metaParts = buildList {
+            source.container?.uppercase()?.takeIf { it.isNotBlank() }?.let { add(it) }
+            source.size?.takeIf { it > 0L }?.let {
+                add("${String.format(Locale.US, "%.2f", it / 1_073_741_824.0)} GB")
+            }
+            source.bitrate?.takeIf { it > 0L }?.let {
+                add("${String.format(Locale.US, "%.1f", it / 1_000_000.0)} Mbps")
+            }
+        }
+        if (metaParts.isNotEmpty()) {
+            Text(
+                text = metaParts.joinToString(" • "),
+                color = accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+        source.videoStream?.let { v ->
+            val videoDetail = listOfNotNull(
+                v.displayTitle?.takeIf { it.isNotBlank() } ?: source.shortBadge,
+                if ((v.width ?: 0) > 0 && (v.height ?: 0) > 0) "${v.width}×${v.height}" else null,
+                v.videoRange?.takeIf { it.isNotBlank() },
+            ).joinToString(" • ")
+            Text(
+                text = "${if (isThai) "วิดีโอ" else "Video"}: $videoDetail",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 12.sp,
+            )
+        }
+        if (source.audioStreams.isNotEmpty()) {
+            Text(
+                text = "${if (isThai) "เสียง" else "Audio"} (${source.audioStreams.size}): ${source.audioStreams.take(4).joinToString(" / ") { it.bestTitle }}",
+                color = Color.White.copy(alpha = 0.78f),
+                fontSize = 12.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (source.subtitleStreams.isNotEmpty()) {
+            Text(
+                text = "${if (isThai) "ซับไตเติล" else "Subtitles"} (${source.subtitleStreams.size}): ${source.subtitleStreams.take(4).joinToString(" / ") { it.bestTitle }}",
+                color = Color.White.copy(alpha = 0.78f),
+                fontSize = 12.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

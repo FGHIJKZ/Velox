@@ -1,6 +1,7 @@
 package com.velox.player.data.api
 
 import com.velox.player.data.model.ChapterItem
+import com.velox.player.data.model.ExternalLink
 import com.velox.player.data.model.MediaItem
 import com.velox.player.data.model.MediaSource
 import com.velox.player.data.model.MediaStream
@@ -42,7 +43,7 @@ private const val LIST_FIELDS =
     "Overview,PrimaryImageAspectRatio,ProductionYear,PremiereDate,CommunityRating,OfficialRating,RunTimeTicks,Genres,ProviderIds,RecursiveItemCount,ChildCount,UserData"
 
 private const val DETAIL_FIELDS =
-    "Overview,Genres,People,MediaSources,MediaStreams,Chapters,ProductionYear,PremiereDate,CommunityRating,OfficialRating,RunTimeTicks,ProviderIds,RecursiveItemCount,ChildCount,UserData"
+    "Overview,Genres,People,MediaSources,MediaStreams,Chapters,ProductionYear,PremiereDate,CommunityRating,CriticRating,OfficialRating,Taglines,Studios,Tags,TagItems,ExternalUrls,Path,RunTimeTicks,ProviderIds,RecursiveItemCount,ChildCount,UserData"
 
 private val jsonParser = Json { ignoreUnknownKeys = true; isLenient = true }
 private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -129,6 +130,19 @@ class MediaServerApi(
         maxWidth: Int = 500,
     ): String {
         val sb = StringBuilder("$apiBase/Items/$itemId/Images/$type?maxWidth=$maxWidth&quality=90")
+        if (!tag.isNullOrBlank()) sb.append("&tag=$tag")
+        sb.append("&api_key=${server.accessToken}")
+        return sb.toString()
+    }
+
+    fun buildIndexedImageUrl(
+        itemId: String,
+        type: String,
+        index: Int,
+        tag: String? = null,
+        maxWidth: Int = 720,
+    ): String {
+        val sb = StringBuilder("$apiBase/Items/$itemId/Images/$type/$index?maxWidth=$maxWidth&quality=90")
         if (!tag.isNullOrBlank()) sb.append("&tag=$tag")
         sb.append("&api_key=${server.accessToken}")
         return sb.toString()
@@ -430,6 +444,21 @@ class MediaServerApi(
         }.getOrDefault(emptyList())
     }
 
+    suspend fun getItemCollections(itemId: String): List<MediaItem> {
+        return runCatching {
+            val obj = getJson(
+                "/Users/${server.userId}/Items",
+                mapOf(
+                    "IncludeItemTypes" to "BoxSet",
+                    "Recursive" to "true",
+                    "ListItemIds" to itemId,
+                    "Fields" to LIST_FIELDS,
+                ),
+            )
+            parseItems(obj["Items"]?.jsonArray)
+        }.getOrDefault(emptyList())
+    }
+
     suspend fun getPersonDetail(personId: String): MediaItem {
         val obj = getJson(
             "/Users/${server.userId}/Items/$personId",
@@ -684,6 +713,26 @@ private fun parseItem(o: JsonObject): MediaItem {
         it.key to (it.value.jsonPrimitive.contentOrNull.orEmpty())
     }.orEmpty()
 
+    val backdropTagsList = backdrops?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty()
+    val studiosList = o["Studios"]?.jsonArray?.mapNotNull {
+        runCatching { it.jsonObject["Name"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+    }.orEmpty()
+    val tagsFromStrings = o["Tags"]?.jsonArray?.mapNotNull {
+        runCatching { it.jsonPrimitive.contentOrNull }.getOrNull()
+    }.orEmpty()
+    val tagsFromItems = o["TagItems"]?.jsonArray?.mapNotNull {
+        runCatching { it.jsonObject["Name"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+    }.orEmpty()
+    val tagsList = (tagsFromStrings + tagsFromItems).distinct()
+    val extUrlsList = o["ExternalUrls"]?.jsonArray?.mapNotNull {
+        runCatching {
+            val u = it.jsonObject
+            val n = u["Name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val href = u["Url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            if (n.isNotBlank() && href.isNotBlank()) ExternalLink(n, href) else null
+        }.getOrNull()
+    }.orEmpty()
+
     return MediaItem(
         id = o["Id"]?.jsonPrimitive?.contentOrNull.orEmpty(),
         name = o["Name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
@@ -692,7 +741,9 @@ private fun parseItem(o: JsonObject): MediaItem {
         productionYear = o["ProductionYear"]?.jsonPrimitive?.intOrNull,
         premiereDate = o["PremiereDate"]?.jsonPrimitive?.contentOrNull,
         communityRating = o["CommunityRating"]?.jsonPrimitive?.doubleOrNull,
+        criticRating = o["CriticRating"]?.jsonPrimitive?.intOrNull,
         officialRating = o["OfficialRating"]?.jsonPrimitive?.contentOrNull,
+        tagline = o["Taglines"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull,
         runTimeTicks = o["RunTimeTicks"]?.jsonPrimitive?.longOrNull,
         seriesId = o["SeriesId"]?.jsonPrimitive?.contentOrNull,
         seriesName = o["SeriesName"]?.jsonPrimitive?.contentOrNull,
@@ -704,12 +755,16 @@ private fun parseItem(o: JsonObject): MediaItem {
         recursiveItemCount = o["RecursiveItemCount"]?.jsonPrimitive?.intOrNull,
         collectionType = o["CollectionType"]?.jsonPrimitive?.contentOrNull,
         primaryImageTag = imageTags?.get("Primary")?.jsonPrimitive?.contentOrNull,
-        backdropImageTag = backdrops?.firstOrNull()?.jsonPrimitive?.contentOrNull,
+        backdropImageTag = backdropTagsList.firstOrNull(),
+        backdropImageTags = backdropTagsList,
         logoImageTag = imageTags?.get("Logo")?.jsonPrimitive?.contentOrNull,
         parentLogoImageTag = o["ParentLogoImageTag"]?.jsonPrimitive?.contentOrNull,
         parentBackdropImageTag = parentBackdrops?.firstOrNull()?.jsonPrimitive?.contentOrNull,
         parentBackdropItemId = o["ParentBackdropItemId"]?.jsonPrimitive?.contentOrNull,
         genres = o["Genres"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty(),
+        studios = studiosList,
+        tags = tagsList,
+        externalUrls = extUrlsList,
         people = o["People"]?.jsonArray?.mapNotNull {
             runCatching {
                 val p = it.jsonObject
@@ -731,6 +786,7 @@ private fun parseItem(o: JsonObject): MediaItem {
                 ChapterItem(
                     name = c["Name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                     startPositionTicks = c["StartPositionTicks"]?.jsonPrimitive?.longOrNull ?: 0L,
+                    imageTag = c["ImageTag"]?.jsonPrimitive?.contentOrNull,
                 )
             }.getOrNull()
         }.orEmpty(),
@@ -747,6 +803,7 @@ private fun parseMediaSource(o: JsonObject): MediaSource {
     return MediaSource(
         id = o["Id"]?.jsonPrimitive?.contentOrNull.orEmpty(),
         name = o["Name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        path = o["Path"]?.jsonPrimitive?.contentOrNull,
         container = o["Container"]?.jsonPrimitive?.contentOrNull,
         size = o["Size"]?.jsonPrimitive?.longOrNull,
         bitrate = o["Bitrate"]?.jsonPrimitive?.longOrNull,
