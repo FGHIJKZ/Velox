@@ -44,7 +44,7 @@ private const val LIST_FIELDS =
     "Overview,PrimaryImageAspectRatio,ProductionYear,PremiereDate,CommunityRating,OfficialRating,RunTimeTicks,Genres,ProviderIds,RecursiveItemCount,ChildCount,UserData"
 
 private const val DETAIL_FIELDS =
-    "Overview,Genres,People,MediaSources,MediaStreams,Chapters,ProductionYear,PremiereDate,DateCreated,CommunityRating,CriticRating,OfficialRating,Taglines,Studios,Tags,TagItems,ExternalUrls,Path,RunTimeTicks,ProviderIds,RecursiveItemCount,ChildCount,UserData"
+    "Overview,Genres,People,MediaSources,MediaStreams,Chapters,ProductionYear,PremiereDate,EndDate,Status,DateCreated,CommunityRating,CriticRating,OfficialRating,Taglines,Studios,Tags,TagItems,ExternalUrls,Path,RunTimeTicks,ProviderIds,RecursiveItemCount,ChildCount,UserData"
 
 private val jsonParser = Json { ignoreUnknownKeys = true; isLenient = true }
 private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -437,6 +437,22 @@ class MediaServerApi(
         return parseItems(obj["Items"]?.jsonArray)
     }
 
+    suspend fun getSeriesNextUp(seriesId: String, limit: Int = 20): List<MediaItem> {
+        return runCatching {
+            val obj = getJson(
+                "/Shows/NextUp",
+                mapOf(
+                    "UserId" to server.userId,
+                    "SeriesId" to seriesId,
+                    "Limit" to "$limit",
+                    "Fields" to DETAIL_FIELDS,
+                    "EnableUserData" to "true",
+                ),
+            )
+            parseItems(obj["Items"]?.jsonArray)
+        }.getOrDefault(emptyList())
+    }
+
     suspend fun getSimilar(itemId: String, limit: Int = 14): List<MediaItem> {
         return runCatching {
             val obj = getJson(
@@ -743,6 +759,8 @@ private fun parseItem(o: JsonObject): MediaItem {
         overview = o["Overview"]?.jsonPrimitive?.contentOrNull,
         productionYear = o["ProductionYear"]?.jsonPrimitive?.intOrNull,
         premiereDate = o["PremiereDate"]?.jsonPrimitive?.contentOrNull,
+        endDate = o["EndDate"]?.jsonPrimitive?.contentOrNull,
+        status = o["Status"]?.jsonPrimitive?.contentOrNull,
         dateCreated = o["DateCreated"]?.jsonPrimitive?.contentOrNull,
         communityRating = o["CommunityRating"]?.jsonPrimitive?.doubleOrNull,
         criticRating = o["CriticRating"]?.jsonPrimitive?.intOrNull,
@@ -755,6 +773,7 @@ private fun parseItem(o: JsonObject): MediaItem {
         seasonName = o["SeasonName"]?.jsonPrimitive?.contentOrNull,
         parentIndexNumber = o["ParentIndexNumber"]?.jsonPrimitive?.intOrNull,
         indexNumber = o["IndexNumber"]?.jsonPrimitive?.intOrNull,
+        indexNumberEnd = o["IndexNumberEnd"]?.jsonPrimitive?.intOrNull,
         childCount = o["ChildCount"]?.jsonPrimitive?.intOrNull,
         recursiveItemCount = o["RecursiveItemCount"]?.jsonPrimitive?.intOrNull,
         collectionType = o["CollectionType"]?.jsonPrimitive?.contentOrNull,
@@ -811,6 +830,7 @@ private fun parseMediaSource(o: JsonObject): MediaSource {
         container = o["Container"]?.jsonPrimitive?.contentOrNull,
         size = o["Size"]?.jsonPrimitive?.longOrNull,
         bitrate = o["Bitrate"]?.jsonPrimitive?.longOrNull,
+        runTimeTicks = o["RunTimeTicks"]?.jsonPrimitive?.longOrNull,
         directStreamUrl = o["DirectStreamUrl"]?.jsonPrimitive?.contentOrNull,
         transcodingUrl = o["TranscodingUrl"]?.jsonPrimitive?.contentOrNull,
         supportsDirectPlay = o["SupportsDirectPlay"]?.jsonPrimitive?.booleanOrNull ?: true,

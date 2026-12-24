@@ -25,11 +25,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -48,6 +49,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -110,6 +113,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -143,7 +147,7 @@ fun DetailScreen(
     var selectedAudioIdx by remember(itemId) { mutableIntStateOf(0) }
     var selectedSubIdx by remember(itemId) { mutableIntStateOf(0) }
     var seasons by remember(itemId) { mutableStateOf<List<MediaItem>>(emptyList()) }
-    var selectedSeasonIdx by remember(itemId) { mutableIntStateOf(0) }
+    var nextUp by remember(itemId) { mutableStateOf<List<MediaItem>>(emptyList()) }
     var episodes by remember(itemId) { mutableStateOf<List<MediaItem>>(emptyList()) }
     var similar by remember(itemId) { mutableStateOf<List<MediaItem>>(emptyList()) }
     var collections by remember(itemId) { mutableStateOf<List<MediaItem>>(emptyList()) }
@@ -174,6 +178,9 @@ fun DetailScreen(
                     if (!seriesTargetId.isNullOrBlank()) runCatching { api.getSeasons(seriesTargetId) }.getOrDefault(emptyList())
                     else emptyList()
                 }
+                val nextUpDef = async {
+                    if (detail.isSeries) api.getSeriesNextUp(detail.id) else emptyList()
+                }
                 val loadedVersions = verDef.await()
                 versions = loadedVersions
                 if (loadedVersions.size > 1 && settings.preferMediaSource.isNotBlank()) {
@@ -188,21 +195,21 @@ fun DetailScreen(
                 collections = colDef.await()
                 val loadedSeasons = seaDef.await()
                 seasons = loadedSeasons
-                if (loadedSeasons.isNotEmpty() && !seriesTargetId.isNullOrBlank()) {
-                    val matchIdx = loadedSeasons.indexOfFirst { it.id == detail.seasonId }.takeIf { it >= 0 } ?: 0
-                    selectedSeasonIdx = matchIdx
-                    episodes = runCatching { api.getEpisodes(seriesTargetId, loadedSeasons[matchIdx].id) }.getOrDefault(emptyList())
+                val loadedNextUp = nextUpDef.await()
+                nextUp = loadedNextUp
+
+                episodes = when {
+                    detail.isSeason && !seriesTargetId.isNullOrBlank() ->
+                        runCatching { api.getEpisodes(seriesTargetId, detail.id) }.getOrDefault(emptyList())
+                    detail.isEpisode && !seriesTargetId.isNullOrBlank() ->
+                        runCatching { api.getEpisodes(seriesTargetId, detail.seasonId ?: loadedSeasons.firstOrNull()?.id) }.getOrDefault(emptyList())
+                    detail.isSeries && loadedSeasons.isNotEmpty() && loadedNextUp.isEmpty() ->
+                        runCatching { api.getEpisodes(detail.id, loadedSeasons.first().id) }.getOrDefault(emptyList())
+                    else -> emptyList()
                 }
             }
         }
         loading = false
-    }
-
-    LaunchedEffect(selectedSeasonIdx, seasons) {
-        val current = item ?: return@LaunchedEffect
-        val seriesTargetId = if (current.isSeries) current.id else current.seriesId ?: return@LaunchedEffect
-        val season = seasons.getOrNull(selectedSeasonIdx) ?: return@LaunchedEffect
-        episodes = runCatching { api.getEpisodes(seriesTargetId, season.id) }.getOrDefault(emptyList())
     }
 
     val scroll = rememberScrollState()
@@ -231,18 +238,26 @@ fun DetailScreen(
             }
         } else {
             val activeItem = versions.getOrNull(selectedVersionIdx) ?: item!!
-            val playableTarget = if (activeItem.isSeries) {
-                episodes.firstOrNull { it.playbackPositionTicks > 0L }
+            val seriesNextUpList = remember(nextUp, episodes) {
+                if (nextUp.isNotEmpty()) nextUp else episodes
+            }
+            val playableTarget = when {
+                activeItem.isSeries -> seriesNextUpList.firstOrNull()
+                activeItem.isSeason -> episodes.firstOrNull { it.playbackPositionTicks > 0L }
                     ?: episodes.firstOrNull { !it.played }
                     ?: episodes.firstOrNull()
-            } else activeItem
+                else -> activeItem
+            }
 
-            val src = playableTarget?.mediaSources?.firstOrNull()
+            // Yamby m5348 & m5344: only show spec chips & Media Info when the item itself owns MediaSources
+            val ownMediaSources = activeItem.mediaSources
+            val src = ownMediaSources.firstOrNull()
             val audioStreams = src?.audioStreams.orEmpty()
             val subStreams = src?.subtitleStreams.orEmpty()
             val chosenAudio = audioStreams.getOrNull(selectedAudioIdx) ?: audioStreams.firstOrNull()
             val chosenSub = if (selectedSubIdx == -1) null else (subStreams.getOrNull(selectedSubIdx) ?: subStreams.firstOrNull())
 
+            // Yamby m5347: Episode prefers Primary -> Backdrop -> ParentBackdrop when detailUseEpThumb = true
             val useEpBg = settings.detailUseEpThumb && activeItem.isEpisode && activeItem.primaryImageTag != null
             val backdropId = when {
                 useEpBg -> activeItem.id
@@ -250,11 +265,17 @@ fun DetailScreen(
                 activeItem.parentBackdropItemId != null -> activeItem.parentBackdropItemId
                 else -> activeItem.id
             }
-            val backdropType = if (useEpBg) "Primary"
-            else if (activeItem.backdropImageTag != null || activeItem.parentBackdropImageTag != null) "Backdrop"
-            else "Primary"
-            val backdropTag = if (useEpBg) activeItem.primaryImageTag
-            else activeItem.backdropImageTag ?: activeItem.parentBackdropImageTag ?: activeItem.primaryImageTag
+            val backdropType = when {
+                useEpBg -> "Primary"
+                activeItem.backdropImageTag != null || activeItem.parentBackdropImageTag != null -> "Backdrop"
+                else -> "Primary"
+            }
+            val backdropTag = when {
+                useEpBg -> activeItem.primaryImageTag
+                activeItem.backdropImageTag != null -> activeItem.backdropImageTag
+                activeItem.parentBackdropImageTag != null -> activeItem.parentBackdropImageTag
+                else -> activeItem.primaryImageTag
+            }
             val backdropUrl = remember(backdropId, backdropType, backdropTag) {
                 api.buildImageUrl(backdropId, backdropType, backdropTag, 1080)
             }
@@ -309,6 +330,13 @@ fun DetailScreen(
                     .padding(top = contentTopPadding, bottom = 112.dp),
             ) {
                 Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+                    val parentSeriesId = if ((activeItem.isEpisode || activeItem.isSeason) && !activeItem.seriesId.isNullOrBlank()) {
+                        activeItem.seriesId
+                    } else null
+                    val logoClickModifier = if (parentSeriesId != null) {
+                        Modifier.clickable { onOpenItem(parentSeriesId) }
+                    } else Modifier
+
                     if (logoUrl != null) {
                         AsyncImage(
                             model = logoUrl,
@@ -318,25 +346,44 @@ fun DetailScreen(
                             modifier = Modifier
                                 .height(120.dp)
                                 .widthIn(max = 280.dp)
+                                .then(logoClickModifier)
                                 .padding(bottom = 16.dp),
                         )
                     } else {
+                        val headerTitle = if ((activeItem.isEpisode || activeItem.isSeason) && !activeItem.seriesName.isNullOrBlank()) {
+                            activeItem.seriesName
+                        } else {
+                            activeItem.name
+                        }
                         Text(
-                            text = if (activeItem.isEpisode && !activeItem.seriesName.isNullOrBlank()) activeItem.seriesName else activeItem.name,
+                            text = headerTitle,
                             color = Color.White.copy(alpha = 0.80f),
                             fontSize = 30.sp,
                             lineHeight = 36.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(bottom = 8.dp),
+                            modifier = Modifier
+                                .then(logoClickModifier)
+                                .padding(bottom = 8.dp),
                         )
                     }
 
                     if (activeItem.isEpisode) {
                         Spacer(Modifier.height(2.dp))
+                        val epHeading = if (activeItem.episodeCode.isNotBlank()) {
+                            "${activeItem.episodeCode} : ${activeItem.name}"
+                        } else activeItem.name
                         Text(
-                            text = "${activeItem.episodeCode} : ${activeItem.name}",
+                            text = epHeading,
+                            color = Color.White,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Normal,
+                        )
+                    } else if (activeItem.isSeason && !activeItem.seriesName.isNullOrBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = activeItem.name,
                             color = Color.White,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Normal,
@@ -408,23 +455,57 @@ fun DetailScreen(
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
-                        if (activeItem.effectiveYear != null) {
+                        val dateOrYearText = when {
+                            activeItem.isEpisode ->
+                                formatEmbyDateOnly(activeItem.premiereDate) ?: activeItem.effectiveYear?.toString()
+                            activeItem.isSeries ->
+                                formatSeriesYearRange(
+                                    year = activeItem.effectiveYear,
+                                    status = activeItem.status,
+                                    endDate = activeItem.endDate,
+                                    isThai = strings.isThai,
+                                )
+                            else -> activeItem.effectiveYear?.toString()
+                        }
+                        if (!dateOrYearText.isNullOrBlank()) {
                             Text(
-                                text = "${activeItem.effectiveYear}",
+                                text = dateOrYearText,
                                 color = Color.White.copy(alpha = 0.88f),
                                 fontSize = 14.sp,
+                                lineHeight = 20.sp,
                                 fontWeight = FontWeight.Normal,
                                 modifier = Modifier.align(Alignment.CenterVertically),
                             )
                         }
-                        if (activeItem.runtimeMinutes != null) {
-                            Text(
-                                text = strings.durationLabel(activeItem.runtimeMinutes!!),
-                                color = Color.White.copy(alpha = 0.88f),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Normal,
-                                modifier = Modifier.align(Alignment.CenterVertically),
-                            )
+                        if (activeItem.isSeries) {
+                            if (seasons.isNotEmpty()) {
+                                Text(
+                                    text = if (strings.isThai) "${seasons.size} ซีซัน"
+                                    else if (seasons.size == 1) "1 Season"
+                                    else "${seasons.size} Seasons",
+                                    color = accent,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterVertically)
+                                        .border(1.dp, accent, RoundedCornerShape(4.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        } else if (!activeItem.isSeason) {
+                            val durationTicks = src?.runTimeTicks ?: activeItem.runTimeTicks
+                            val durationText = formatYambyDuration(durationTicks, strings.isThai)
+                            if (durationText.isNotEmpty()) {
+                                Text(
+                                    text = durationText,
+                                    color = Color.White.copy(alpha = 0.88f),
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    modifier = Modifier.align(Alignment.CenterVertically),
+                                )
+                            }
                         }
                     }
 
@@ -775,10 +856,27 @@ fun DetailScreen(
                         }
                     }
 
+                    // Yamby m5348 lines 2203-2261: Next Up episode title below Play button on Series
+                    val hasNextUpHeading = activeItem.isSeries && playableTarget != null
+                    if (hasNextUpHeading) {
+                        Spacer(Modifier.height(12.dp))
+                        val nextHeading = if (playableTarget!!.episodeCode.isNotBlank()) {
+                            "${playableTarget.episodeCode} : ${playableTarget.name}"
+                        } else playableTarget.name
+                        Text(
+                            text = nextHeading,
+                            color = Color.White.copy(alpha = 0.80f),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
                     // Yamby Tagline + Overview (3 lines expandable) + Director (m5348 exact spacing)
                     val tagline = activeItem.tagline?.trim().orEmpty()
                     if (tagline.isNotEmpty()) {
-                        Spacer(Modifier.height(24.dp))
+                        Spacer(Modifier.height(if (hasNextUpHeading) 12.dp else 24.dp))
                         Text(
                             text = tagline,
                             color = Color.White,
@@ -790,7 +888,15 @@ fun DetailScreen(
 
                     val overview = activeItem.overview?.trim().orEmpty()
                     if (overview.isNotEmpty()) {
-                        Spacer(Modifier.height(if (tagline.isNotEmpty()) 4.dp else 24.dp))
+                        Spacer(
+                            Modifier.height(
+                                when {
+                                    tagline.isNotEmpty() -> 4.dp
+                                    hasNextUpHeading -> 12.dp
+                                    else -> 24.dp
+                                },
+                            ),
+                        )
                         Text(
                             text = overview,
                             color = Color.White.copy(alpha = 0.86f),
@@ -815,8 +921,116 @@ fun DetailScreen(
                     }
                 }
 
-                // Horizontal 16:9 Episodes Carousel with Yamby Duration Pill + Wavy Progress + < # > Switcher
-                if (episodes.isNotEmpty()) {
+                // Yamby m5344: Series -> Next Up + Seasons; Season -> Vertical Episodes; Episode -> Sibling Episodes
+                if (activeItem.isSeries) {
+                    if (seriesNextUpList.isNotEmpty()) {
+                        val nextUpRowState = rememberLazyListState()
+                        Spacer(Modifier.height(18.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (strings.isThai) "ดูต่อ" else "Next Up",
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (seriesNextUpList.size > 1) {
+                                YambyEpisodeJumpControls(
+                                    listState = nextUpRowState,
+                                    total = seriesNextUpList.size,
+                                    accent = accent,
+                                    isThai = strings.isThai,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        LazyRow(
+                            state = nextUpRowState,
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            itemsIndexed(seriesNextUpList, key = { _, ep -> "nu_${ep.id}" }) { idx, ep ->
+                                YambyEpisodeCard(
+                                    ep = ep,
+                                    api = api,
+                                    accent = accent,
+                                    isThai = strings.isThai,
+                                    highlightTitle = idx == 0,
+                                    showOverview = false,
+                                    onClick = { onOpenItem(ep.id) },
+                                )
+                            }
+                        }
+                    }
+
+                    if (seasons.isNotEmpty()) {
+                        Spacer(Modifier.height(18.dp))
+                        Text(
+                            text = if (strings.isThai) "ซีซัน" else "Seasons",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(seasons, key = { "sea_${it.id}" }) { season ->
+                                VeloxPosterCard(
+                                    item = season,
+                                    api = api,
+                                    showRating = settings.showRatingOnPoster,
+                                    blurRating = settings.blurRating,
+                                    blurRadius = settings.blurRadius,
+                                    centerText = true,
+                                ) {
+                                    onOpenItem(season.id)
+                                }
+                            }
+                        }
+                    }
+                } else if (activeItem.isSeason && episodes.isNotEmpty()) {
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        text = if (strings.isThai) "ตอน" else "Episodes",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        episodes.forEach { ep ->
+                            YambySeasonEpisodeRow(
+                                ep = ep,
+                                api = api,
+                                isThai = strings.isThai,
+                                onClick = { onOpenItem(ep.id) },
+                            )
+                        }
+                    }
+                } else if (activeItem.isEpisode && episodes.isNotEmpty()) {
+                    val siblingRowState = rememberLazyListState()
+                    val currentEpIdx = remember(episodes, activeItem.id) {
+                        episodes.indexOfFirst { it.id == activeItem.id }.coerceAtLeast(0)
+                    }
+                    LaunchedEffect(activeItem.id, episodes.size) {
+                        if (currentEpIdx > 0) {
+                            siblingRowState.scrollToItem(currentEpIdx)
+                        }
+                    }
                     Spacer(Modifier.height(18.dp))
                     Row(
                         modifier = Modifier
@@ -824,9 +1038,12 @@ fun DetailScreen(
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val seasonNum = activeItem.parentIndexNumber
                         val seasonLabel = when {
-                            strings.isThai && seasons.isNotEmpty() -> "ตอนจากซีซัน ${selectedSeasonIdx + 1}"
-                            else -> seasons.getOrNull(selectedSeasonIdx)?.name ?: strings.episodes
+                            strings.isThai && seasonNum != null -> "ตอนจากซีซัน $seasonNum"
+                            !activeItem.seasonName.isNullOrBlank() ->
+                                if (strings.isThai) "ตอนจาก ${activeItem.seasonName}" else "Episodes from ${activeItem.seasonName}"
+                            else -> strings.episodes
                         }
                         Text(
                             text = seasonLabel,
@@ -835,99 +1052,31 @@ fun DetailScreen(
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f),
                         )
-                        if (seasons.size > 1) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .border(0.8.dp, VeloxColors.CardBorder, CircleShape)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                IconButton(
-                                    onClick = { if (selectedSeasonIdx > 0) selectedSeasonIdx-- },
-                                    modifier = Modifier.size(28.dp),
-                                ) {
-                                    Icon(Icons.Rounded.ChevronLeft, contentDescription = null, tint = Color.White)
-                                }
-                                Text("${selectedSeasonIdx + 1}/${seasons.size}", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                                IconButton(
-                                    onClick = { if (selectedSeasonIdx < seasons.lastIndex) selectedSeasonIdx++ },
-                                    modifier = Modifier.size(28.dp),
-                                ) {
-                                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Color.White)
-                                }
-                            }
+                        if (episodes.size > 1) {
+                            YambyEpisodeJumpControls(
+                                listState = siblingRowState,
+                                total = episodes.size,
+                                accent = accent,
+                                isThai = strings.isThai,
+                            )
                         }
                     }
                     Spacer(Modifier.height(10.dp))
                     LazyRow(
+                        state = siblingRowState,
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(episodes, key = { it.id }) { ep ->
-                            val epImg = remember(ep.id, ep.primaryImageTag) {
-                                api.buildImageUrl(ep.id, "Primary", ep.primaryImageTag, 460)
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .width(190.dp)
-                                    .bounceClickable { onOpenItem(ep.id) },
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(16f / 9f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(VeloxColors.Elevated)
-                                        .border(
-                                            width = if (ep.id == activeItem.id) 1.5.dp else 0.8.dp,
-                                            color = if (ep.id == activeItem.id) accent else VeloxColors.CardBorder,
-                                            shape = RoundedCornerShape(10.dp),
-                                        ),
-                                ) {
-                                    AsyncImage(
-                                        model = epImg,
-                                        contentDescription = ep.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                    val badgeText = when {
-                                        ep.remainingSeconds > 0 -> strings.remainingLabel(ep.remainingSeconds)
-                                        ep.runtimeMinutes != null -> strings.durationLabel(ep.runtimeMinutes!!)
-                                        else -> null
-                                    }
-                                    if (badgeText != null) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.BottomStart)
-                                                .padding(start = 7.dp, bottom = if (ep.progressFraction > 0f) 11.dp else 7.dp)
-                                                .clip(RoundedCornerShape(7.dp))
-                                                .background(Color(0xC81C3A63))
-                                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                                        ) {
-                                            Text(badgeText, color = VeloxColors.SkyAccent, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
-                                        }
-                                    }
-                                    if (ep.progressFraction > 0f) {
-                                        VeloxMiniWavyProgress(
-                                            progress = ep.progressFraction,
-                                            modifier = Modifier
-                                                .align(Alignment.BottomCenter)
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = "${ep.episodeCode} : ${ep.name}",
-                                    color = if (ep.id == activeItem.id) accent else VeloxColors.Foreground,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                            YambyEpisodeCard(
+                                ep = ep,
+                                api = api,
+                                accent = accent,
+                                isThai = strings.isThai,
+                                highlightTitle = ep.id == activeItem.id,
+                                showOverview = true,
+                                onClick = { onOpenItem(ep.id) },
+                            )
                         }
                     }
                 }
@@ -1313,9 +1462,8 @@ fun DetailScreen(
                     }
                 }
 
-                // 8. Media Info — Exact Yamby m5383 layout: plain file header + horizontal 180x300 stream cards
-                val sourcesToShow = playableTarget?.mediaSources.orEmpty()
-                if (sourcesToShow.isNotEmpty()) {
+                // 8. Media Info — Exact Yamby m5383 layout: only when item itself owns MediaSources
+                if (ownMediaSources.isNotEmpty()) {
                     Spacer(Modifier.height(18.dp))
                     Text(
                         text = if (strings.isThai) "ข้อมูลสื่อ" else "Media Info",
@@ -1325,7 +1473,7 @@ fun DetailScreen(
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     Spacer(Modifier.height(8.dp))
-                    sourcesToShow.forEach { ms ->
+                    ownMediaSources.forEach { ms ->
                         YambyMediaInfoBlock(
                             source = ms,
                             dateCreated = activeItem.dateCreated,
@@ -1457,6 +1605,338 @@ fun DetailScreen(
                         },
                     )
                 }
+            }
+        }
+    }
+}
+
+internal fun formatYambyDuration(ticks: Long?, isThai: Boolean): String {
+    if (ticks == null || ticks <= 0L) return ""
+    val ms = ticks / 10_000L
+    if (ms <= 0L) return ""
+    val totalSec = ms / 1000L
+    val totalMin = totalSec / 60L
+    val hours = totalMin / 60L
+    val mins = totalMin % 60L
+    val secs = totalSec % 60L
+    return if (hours > 0L) {
+        if (isThai) "${hours}ชม. ${mins}น." else "${hours}h ${mins}m"
+    } else {
+        if (isThai) "${mins}น. ${secs}วิ." else "${mins}m ${secs}s"
+    }
+}
+
+internal fun formatEmbyDateOnly(iso: String?, zoneId: ZoneId = ZoneId.systemDefault()): String? {
+    if (iso.isNullOrBlank()) return null
+    val clean = iso.trim()
+    val formatter = DateTimeFormatter.ofPattern("yyyy/MM/dd", Locale.US)
+    val zoned = runCatching { Instant.parse(clean).atZone(zoneId) }.getOrNull()
+        ?: runCatching { OffsetDateTime.parse(clean).atZoneSameInstant(zoneId) }.getOrNull()
+    if (zoned != null) {
+        return if (zoned.year > 1800) zoned.format(formatter) else null
+    }
+    val year = clean.take(4).toIntOrNull() ?: return null
+    if (year <= 1800 || clean.length < 10) return null
+    return clean.substring(0, 10).replace("-", "/")
+}
+
+internal fun formatSeriesYearRange(
+    year: Int?,
+    status: String?,
+    endDate: String?,
+    isThai: Boolean,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): String? {
+    if (year == null) return null
+    if (status.equals("Continuing", ignoreCase = true)) {
+        return "$year - ${if (isThai) "ปัจจุบัน" else "Present"}"
+    }
+    val endYear = endDate?.let { raw ->
+        val clean = raw.trim()
+        runCatching { Instant.parse(clean).atZone(zoneId).year }.getOrNull()
+            ?: runCatching { OffsetDateTime.parse(clean).atZoneSameInstant(zoneId).year }.getOrNull()
+            ?: clean.take(4).toIntOrNull()
+    }
+    return if (endYear != null && endYear > year) "$year - $endYear" else "$year"
+}
+
+@Composable
+private fun YambyEpisodeCard(
+    ep: MediaItem,
+    api: MediaServerApi,
+    accent: Color,
+    isThai: Boolean,
+    highlightTitle: Boolean,
+    showOverview: Boolean,
+    onClick: () -> Unit,
+) {
+    val epImg = remember(ep.id, ep.primaryImageTag) {
+        api.buildImageUrl(ep.id, "Primary", ep.primaryImageTag, 460)
+    }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(190.dp)
+            .bounceClickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(VeloxColors.Elevated),
+        ) {
+            AsyncImage(
+                model = epImg,
+                contentDescription = ep.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            val badgeTicks = if (ep.remainingSeconds > 0L) ep.remainingSeconds * 10_000_000L else ep.runTimeTicks
+            val badgeText = formatYambyDuration(badgeTicks, isThai)
+            if (badgeText.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 7.dp, bottom = if (ep.progressFraction > 0f) 11.dp else 7.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color(0xFF1F3854))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = badgeText,
+                        color = Color(0xFFD3E3FD),
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Normal,
+                    )
+                }
+            }
+            if (ep.progressFraction > 0f) {
+                VeloxMiniWavyProgress(
+                    progress = ep.progressFraction,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        val epTitle = if (ep.episodeCode.isNotBlank()) "${ep.episodeCode} : ${ep.name}" else ep.name
+        Text(
+            text = epTitle,
+            color = if (highlightTitle) accent else VeloxColors.Foreground,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (showOverview) {
+            val ov = ep.overview?.trim().orEmpty()
+            if (ov.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = ov,
+                    color = Color.White.copy(alpha = 0.70f),
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun YambySeasonEpisodeRow(
+    ep: MediaItem,
+    api: MediaServerApi,
+    isThai: Boolean,
+    onClick: () -> Unit,
+) {
+    val epImg = remember(ep.id, ep.primaryImageTag) {
+        api.buildImageUrl(ep.id, "Primary", ep.primaryImageTag, 460)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .bounceClickable(scaleDown = 0.98f, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(160.dp)
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(VeloxColors.Elevated),
+        ) {
+            AsyncImage(
+                model = epImg,
+                contentDescription = ep.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            val badgeTicks = if (ep.remainingSeconds > 0L) ep.remainingSeconds * 10_000_000L else ep.runTimeTicks
+            val badgeText = formatYambyDuration(badgeTicks, isThai)
+            if (badgeText.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 6.dp, bottom = if (ep.progressFraction > 0f) 10.dp else 6.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color(0xFF1F3854))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = badgeText,
+                        color = Color(0xFFD3E3FD),
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Normal,
+                    )
+                }
+            }
+            if (ep.progressFraction > 0f) {
+                VeloxMiniWavyProgress(
+                    progress = ep.progressFraction,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            val epTitle = if (ep.episodeCode.isNotBlank()) "${ep.episodeCode} : ${ep.name}" else ep.name
+            Text(
+                text = epTitle,
+                color = Color.White,
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val ov = ep.overview?.trim().orEmpty()
+            if (ov.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = ov,
+                    color = Color.White.copy(alpha = 0.70f),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun YambyEpisodeJumpControls(
+    listState: LazyListState,
+    total: Int,
+    accent: Color,
+    isThai: Boolean,
+) {
+    val scope = rememberCoroutineScope()
+    var menuOpen by remember { mutableStateOf(false) }
+    var sliderIdx by remember(total) { mutableIntStateOf(0) }
+
+    Box {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(40.dp))
+                .border(1.dp, accent, RoundedCornerShape(40.dp))
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        val target = (listState.firstVisibleItemIndex - 1).coerceAtLeast(0)
+                        scope.launch { listState.animateScrollToItem(target) }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ChevronLeft,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .width(30.dp)
+                    .height(30.dp)
+                    .clickable {
+                        sliderIdx = listState.firstVisibleItemIndex.coerceIn(0, (total - 1).coerceAtLeast(0))
+                        menuOpen = true
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "#",
+                    color = accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        val target = (listState.firstVisibleItemIndex + 1).coerceAtMost((total - 1).coerceAtLeast(0))
+                        scope.launch { listState.animateScrollToItem(target) }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        DropdownMenu(
+            expanded = menuOpen,
+            onDismissRequest = { menuOpen = false },
+            containerColor = VeloxColors.Elevated,
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text(
+                    text = if (isThai) "ข้ามไปที่ ${sliderIdx + 1} / $total" else "Jump to ${sliderIdx + 1} / $total",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Slider(
+                    value = sliderIdx.toFloat(),
+                    onValueChange = { raw ->
+                        val target = raw.roundToInt().coerceIn(0, (total - 1).coerceAtLeast(0))
+                        sliderIdx = target
+                        scope.launch { listState.scrollToItem(target) }
+                    },
+                    valueRange = 0f..(total - 1).coerceAtLeast(1).toFloat(),
+                    colors = SliderDefaults.colors(
+                        thumbColor = accent,
+                        activeTrackColor = accent,
+                    ),
+                    modifier = Modifier.width(270.dp),
+                )
             }
         }
     }

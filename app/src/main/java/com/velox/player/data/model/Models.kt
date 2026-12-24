@@ -65,7 +65,7 @@ data class AppSettings(
     val showDailyRecommend: Boolean = true,
     val showFanart: Boolean = true,
     val useEpThumb: Boolean = false,
-    val detailUseEpThumb: Boolean = false,
+    val detailUseEpThumb: Boolean = true,
     val blurRating: String = "",
     val blurRadius: Float = 16f,
     // Interactive & Player UI
@@ -148,6 +148,8 @@ data class MediaItem(
     val overview: String? = null,
     val productionYear: Int? = null,
     val premiereDate: String? = null,
+    val endDate: String? = null,
+    val status: String? = null,
     val dateCreated: String? = null,
     val communityRating: Double? = null,
     val criticRating: Int? = null,
@@ -160,6 +162,7 @@ data class MediaItem(
     val seasonName: String? = null,
     val parentIndexNumber: Int? = null,
     val indexNumber: Int? = null,
+    val indexNumberEnd: Int? = null,
     val childCount: Int? = null,
     val recursiveItemCount: Int? = null,
     val collectionType: String? = null,
@@ -186,6 +189,7 @@ data class MediaItem(
     val alternateItemIds: List<String> = emptyList(),
 ) {
     val isSeries: Boolean get() = type.equals("Series", ignoreCase = true)
+    val isSeason: Boolean get() = type.equals("Season", ignoreCase = true)
     val isEpisode: Boolean get() = type.equals("Episode", ignoreCase = true)
     val isMovie: Boolean get() = type.equals("Movie", ignoreCase = true)
     val isPlayable: Boolean get() = isMovie || isEpisode
@@ -200,8 +204,11 @@ data class MediaItem(
         get() {
             val s = parentIndexNumber
             val e = indexNumber
+            val end = indexNumberEnd?.takeIf { e != null && it != e }
             return when {
+                s != null && e != null && end != null -> "S${s}E$e-E$end"
                 s != null && e != null -> "S${s}E$e"
+                e != null && end != null -> "E$e-E$end"
                 e != null -> "E$e"
                 else -> ""
             }
@@ -248,6 +255,7 @@ data class MediaSource(
     val container: String? = null,
     val size: Long? = null,
     val bitrate: Long? = null,
+    val runTimeTicks: Long? = null,
     val directStreamUrl: String? = null,
     val transcodingUrl: String? = null,
     val supportsDirectPlay: Boolean = true,

@@ -11,8 +11,11 @@ import com.velox.player.data.model.ServerType
 import com.velox.player.data.model.VeloxBackupPayload
 import com.velox.player.data.model.normalizeServerUrl
 import com.velox.player.ui.i18n.formatYambyTrackLabels
+import com.velox.player.ui.screens.formatEmbyDateOnly
 import com.velox.player.ui.screens.formatEmbyDateTime
+import com.velox.player.ui.screens.formatSeriesYearRange
 import com.velox.player.ui.screens.formatStreamBitrate
+import com.velox.player.ui.screens.formatYambyDuration
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -56,6 +59,7 @@ class VeloxCoreTest {
         assertEquals(PlayerEngine.MPV, emptySettings.defaultEngine)
         assertTrue(emptySettings.homeFloat)
         assertTrue(emptySettings.homeFloatHide)
+        assertTrue(emptySettings.detailUseEpThumb)
         assertFalse(emptySettings.mpvDebugStats)
 
         val customSettings = emptySettings.copy(
@@ -167,5 +171,54 @@ class VeloxCoreTest {
         assertEquals("3.29 Mbps", formatStreamBitrate(3_450_000L))
         assertEquals("187 kbps", formatStreamBitrate(192_000L))
         assertEquals(null, formatStreamBitrate(0L))
+    }
+
+    @Test
+    fun formatYambyDurationMatchesHoursAndMinutesSeconds() {
+        val twoHoursSevenMin = (2L * 3600L + 7L * 60L) * 10_000_000L
+        val fortyTwoMinThirtySevenSec = (42L * 60L + 37L) * 10_000_000L
+        assertEquals("2ชม. 7น.", formatYambyDuration(twoHoursSevenMin, isThai = true))
+        assertEquals("2h 7m", formatYambyDuration(twoHoursSevenMin, isThai = false))
+        assertEquals("42น. 37วิ.", formatYambyDuration(fortyTwoMinThirtySevenSec, isThai = true))
+        assertEquals("42m 37s", formatYambyDuration(fortyTwoMinThirtySevenSec, isThai = false))
+        assertEquals("", formatYambyDuration(0L, isThai = true))
+        assertEquals("", formatYambyDuration(null, isThai = true))
+    }
+
+    @Test
+    fun formatEmbyDateOnlyAndSeriesYearRangeAndMultiEpisodeCode() {
+        val bangkok = ZoneId.of("Asia/Bangkok")
+        assertEquals(
+            "2026/11/29",
+            formatEmbyDateOnly("2026-11-28T18:00:00.0000000Z", bangkok),
+        )
+        assertEquals(null, formatEmbyDateOnly("1799-01-01T00:00:00Z", bangkok))
+
+        assertEquals(
+            "2026 - ปัจจุบัน",
+            formatSeriesYearRange(2026, "Continuing", null, isThai = true, zoneId = bangkok),
+        )
+        assertEquals(
+            "2026 - Present",
+            formatSeriesYearRange(2026, "Continuing", null, isThai = false, zoneId = bangkok),
+        )
+        assertEquals(
+            "2020 - 2024",
+            formatSeriesYearRange(2020, "Ended", "2024-05-10T00:00:00Z", isThai = true, zoneId = bangkok),
+        )
+        assertEquals(
+            "2024",
+            formatSeriesYearRange(2024, "Ended", "2024-05-10T00:00:00Z", isThai = true, zoneId = bangkok),
+        )
+
+        val doubleEp = MediaItem(
+            id = "ep1",
+            name = "Pilot",
+            type = "Episode",
+            parentIndexNumber = 1,
+            indexNumber = 1,
+            indexNumberEnd = 2,
+        )
+        assertEquals("S1E1-E2", doubleEp.episodeCode)
     }
 }
